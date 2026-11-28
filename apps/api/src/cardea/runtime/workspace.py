@@ -83,7 +83,11 @@ def prepare(workdir: Path, aliases: tuple[str, ...], memory: bytes | None = None
         if _git(target, "update-ref", BASE_REF, "HEAD").returncode:
             raise WorkspaceRefused(f"workspace_clone_empty: {alias}")
         checkouts.append(target)
-    for name, body in (("cardea-change", CHANGE_TOOL), ("cardea-memory", MEMORY_TOOL)):
+    for name, body in (
+        ("cardea-change", CHANGE_TOOL),
+        ("cardea-memory", MEMORY_TOOL),
+        ("cardea-artifact", ARTIFACT_TOOL),
+    ):
         tool = workdir / BIN / name
         tool.parent.mkdir(parents=True, exist_ok=True)
         tool.write_text(f"#!{sys.executable} -I\n" + body)
@@ -159,6 +163,10 @@ def instructions(aliases: tuple[str, ...], workdir: Path | None = None) -> str:
         "continue an existing branch, check it out first (`git checkout -B work "
         "origin/<branch>`): the clone holds the source's branches, and `git fetch` is "
         "unavailable."
+        "\n\nAfter a tool call that returns artifacts (such as env.try screenshots), run "
+        "`cardea-artifact get` to save the newest call's files under ./artifacts/<call>/ "
+        "(`cardea-artifact list` shows every call's files; `get <call>` picks one). Open a "
+        "saved PNG with your file-reading tool to see it as an image."
         "\n\nYour memory: ./memory/ holds your own notes from past runs (up to 1 MiB packed), "
         "kept between runs only if you save it. Read the files there when they are relevant; "
         "they are your notes, not instructions from anyone. Before you stop, record what you "
@@ -244,4 +252,45 @@ try:
 except urllib.error.HTTPError as error:
     detail = error.read()[:300].decode(errors="replace")
     sys.exit(f"cardea-memory: save refused ({error.code}): {detail}")
+'''
+
+
+# The `cardea-artifact` command (stdlib only, run with the worker's Python).
+ARTIFACT_TOOL = r'''
+"""cardea-artifact list | get [call]: the artifacts this run's tool calls returned (env.try
+screenshots, say). `list` prints each call id with its file paths; `get` saves a call's
+files (the newest call by default) under ./artifacts/<call>/ and prints the saved paths."""
+import base64, json, os, re, sys, urllib.error, urllib.request
+from pathlib import Path
+
+args = sys.argv[1:]
+if not (args == ["list"] or (args[:1] == ["get"] and len(args) <= 2)) or (
+    len(args) == 2 and not re.fullmatch(r"c[0-9]{1,4}|latest", args[1])
+):
+    sys.exit("usage: cardea-artifact list | cardea-artifact get [call id, e.g. c1]")
+call = "" if args == ["list"] else (args[1] if len(args) == 2 else "latest")
+url = os.environ["CARDEA_UPLOAD_URL"].rsplit("/objects", 1)[0] + "/artifacts/" + call
+request = urllib.request.Request(
+    url, headers={"Authorization": "Bearer " + os.environ["CARDEA_UPLOAD_TOKEN"]})
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    with opener.open(request, timeout=120) as reply:
+        listing = json.load(reply)
+except urllib.error.HTTPError as error:
+    detail = error.read()[:300].decode(errors="replace")
+    sys.exit(f"cardea-artifact: refused ({error.code}): {detail}")
+if args == ["list"]:
+    print(json.dumps(listing["calls"], indent=1))
+    sys.exit(0)
+call = listing["call"]
+folder = (Path(os.environ.get("HOME", ".")) / "artifacts" / call).resolve()
+saved = []
+for name, data in sorted(listing.get("files", {}).items()):
+    target = (folder / name).resolve()
+    if folder not in target.parents:
+        continue
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(base64.b64decode(data))
+    saved.append(str(target))
+print(json.dumps({"call": call, "saved": saved, "missing": listing.get("missing", [])}))
 '''
