@@ -240,7 +240,7 @@ function timeline() {
     failuresOnly = !failuresOnly;
     timeline();
   });
-  controls.replaceChildren(el("span", liveRun && live ? "● Live " : "", "live"), liveButton, fails);
+  controls.replaceChildren(el("span", liveRun && live ? "Live " : "", "live"), liveButton, fails);
   const shown = failuresOnly ? calls.filter((c) => c.state === "failed" || c.failure_code) : calls;
   if (!callsTask) return target.replaceChildren(note("No tool calls yet: this member has not run."));
   const list = el("ul", null, "tl");
