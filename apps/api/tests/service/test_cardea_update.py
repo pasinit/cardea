@@ -105,3 +105,21 @@ def test_a_failed_migration_stops_the_deploy_before_the_kernel_restarts() -> Non
     else:
         raise AssertionError("deploy must fail when the store cannot be migrated")
     assert not any(c[:2] == ("systemctl", "restart") for c in calls)
+
+def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> None:
+    update = module()
+    log = tmp_path / "update.log"
+    rows = [
+        '{"to": "abc1234", "result": "deployed"}',
+        '{"to": "abc1234", "result": "rolled_back"}',
+        '{"to": "other00", "result": "deployed"}',
+        '{"to": "abc1234", "result": "rolled_back"}',
+        '{"to": "abc1234", "result": "rollback_failed"}',
+    ]
+    log.write_text("\n".join(rows) + "\n")
+    assert update.rollback_streak("abc1234" + "0" * 33, log) == 3
+    assert update.rollback_streak("other00" + "0" * 33, log) == 0
+    out = tmp_path / "alert"
+    message = update.alert("abc1234" + "0" * 33, 3, "kernel down", out)
+    assert "abc1234" in message and "3 times" in message
+    assert "kernel down" in out.read_text()
