@@ -106,6 +106,7 @@ def test_a_failed_migration_aborts_before_the_kernel_restart() -> None:
         raise AssertionError("a failed migration must abort the deploy")
     assert not any(c[1:3] == ("systemctl", "restart") for c in calls)
 
+
 def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> None:
     update = module()
     log = tmp_path / "update.log"
