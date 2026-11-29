@@ -22,13 +22,15 @@ passes again, for up to two minutes; if a check fails it goes back to the previo
 the same way and exits 1. A check that was already failing before (a lapsed token, a stale
 mirror) is not the deploy's doing and does not roll it back. With `--require-ci` a
 commit is deployed only when every GitHub check run on it succeeded (the repository is
-public, so no token is needed). Every run appends one JSON line to /var/log/cardea-update.log.
+public, so no token is needed). After 3 rollbacks of the same commit in a row it alerts the
+owner (stderr, /var/log/cardea-update.alert, and CARDEA_ALERT_COMMAND if set). Every run appends one JSON line to /var/log/cardea-update.log.
 """
 
 import argparse
 import fcntl
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import time
@@ -49,6 +51,9 @@ WORKERS_SOURCE = "deploy/small-host/cardea/cardea-host-workers.json"
 OPERATIONS = Path("/etc/cardea/operations")
 LOG = Path("/var/log/cardea-update.log")
 LOCK = Path("/run/cardea-update.lock")
+ALERT = Path("/var/log/cardea-update.alert")
+# Consecutive rollbacks of one target before the owner is alerted (and again at each multiple).
+ALERT_AFTER = 3
 KERNEL_USER = "cardea-kernel"
 
 # What runs as root on the host: deployed only with --approve.
@@ -402,11 +407,57 @@ def update(args: argparse.Namespace) -> int:
             }
         )
         print("rolled back" if back else f"ROLLBACK FAILED: {why}")
+        streak = rollback_streak(target)
+        if streak % ALERT_AFTER == 0:
+            alert(target, streak, str(failed)[:300])
         return 1
     print("\n".join(f"  {line}" for line in did))
     print(f"deployed {target[:7]}")
     _log({**entry, "result": "deployed", "did": did})
     return 0
+
+
+def rollback_streak(target: str, path: Path | None = None) -> int:
+    """How many deploys of `target` in a row (the newest log lines) ended in a rollback,
+    counting the one just logged."""
+    count = 0
+    try:
+        lines = (path or LOG).read_text().splitlines()
+    except OSError:
+        return 0
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get("to") != target[:7]:
+            continue
+        if entry.get("result") not in ("rolled_back", "rollback_failed"):
+            break
+        count += 1
+    return count
+
+
+def alert(target: str, streak: int, error: str, path: Path | None = None) -> str:
+    """Tell the owner: a loud line on stderr (journald), the alert file, and the command in
+    CARDEA_ALERT_COMMAND (if set) run with the message as its one argument."""
+    message = (
+        f"cardea-update: {target[:7]} was rolled back {streak} times in a row; "
+        f"the deploy keeps failing: {error}"
+    )
+    print(f"ALERT: {message}", file=sys.stderr)
+    try:
+        with (path or ALERT).open("a") as out:
+            out.write(json.dumps({"at": datetime.now(UTC).isoformat(), "alert": message}) + "\n")
+    except OSError as failed:
+        print(f"could not write the alert file: {failed}", file=sys.stderr)
+    command = os.environ.get("CARDEA_ALERT_COMMAND")
+    if command:
+        try:
+            subprocess.run([command, message], check=False, timeout=60)
+        except (OSError, subprocess.SubprocessError) as failed:
+            print(f"alert command failed: {failed}", file=sys.stderr)
+    return message
 
 
 def _log(entry: dict[str, Any]) -> None:
