@@ -89,8 +89,9 @@ function table(head, rows) {
   t.append(tr);
   rows.forEach((row) => {
     const r = el("tr");
-    row.forEach((cell) => {
+    row.forEach((cell, i) => {
       const td = el("td");
+      td.setAttribute("data-label", head[i]);
       td.append(cell instanceof Node ? cell : document.createTextNode(cell === null || cell === undefined ? "-" : String(cell)));
       r.append(td);
     });
@@ -120,7 +121,7 @@ function header() {
       document.createTextNode(`Running since `),
       when(run.created_at),
       document.createTextNode(` (${seconds(run.created_at, new Date().toISOString())}) · ${money(run.cost_usd)} this run${claims} · `),
-      el("span", live ? "● Live" : "Updates paused", live ? "live" : "muted"),
+      el("span", live ? "Live" : "Updates paused", live ? "live" : "muted"),
     );
   } else {
     const last = d.runs[0];
@@ -175,7 +176,7 @@ function capabilities() {
   const rows = list.map((c) => {
     const [action, scope] = describe(c.operation);
     const allowed = c.mode === "allow";
-    return [action, scope, el("span", allowed ? "✓ Allowed" : "✗ Not allowed", allowed ? "ok" : "no")];
+    return [action, scope, el("span", allowed ? "Allowed" : "Not allowed", allowed ? "ok" : "no")];
   });
   target.replaceChildren(table(["Action", "Scope", "Status"], rows));
   if (detail.capabilities_truncated) target.append(note(`${detail.capabilities_truncated} more not shown.`));
@@ -210,7 +211,7 @@ function callRow(c) {
   const box = el("details");
   const sum = el("summary");
   sum.append(when(c.created_at), el("span", c.tool || c.operation_id, "tool"));
-  const status = bad ? "✗ refused or failed" : ok ? "✓ done" : c.state || "running";
+  const status = bad ? "Refused or failed" : ok ? "Done" : c.state || "running";
   sum.append(el("span", `${status} · ${seconds(c.created_at, c.updated_at)}`, bad ? "no" : ok ? "ok" : "muted"));
   const lines = [];
   if (c.arguments) lines.push(`Asked: ${c.arguments}`);
