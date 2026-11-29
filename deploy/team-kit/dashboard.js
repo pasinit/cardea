@@ -114,8 +114,24 @@ function roleChoices(view) {
 
 const LIVE = ["message-box", "members", "approvals", "spend", "journal"];
 
+// The live sections are taken out of the page while paused (not just hidden), so what is
+// left in the page is exactly what a paused team shows; they go back where they were.
+const detached = new Map();
+
 function setPaused(paused) {
-  LIVE.forEach((id) => { $(id).hidden = paused; });
+  LIVE.forEach((id) => {
+    const node = $(id);
+    if (paused && node) {
+      detached.set(id, { parent: node.parentNode, next: node.nextSibling, node });
+      node.remove();
+    }
+  });
+  if (!paused) {
+    [...detached.values()].reverse().forEach(({ parent, next, node }) => {
+      parent.insertBefore(node, next && next.parentNode === parent ? next : null);
+    });
+    detached.clear();
+  }
   ["collections", "mailbox"].forEach((id) => { $(id).querySelector(".note").hidden = !paused; });
 }
 
@@ -134,7 +150,7 @@ function showPaused(found) {
     since.setAttribute("datetime", pause.since);
     when.append("Paused since ", since, ". ");
   }
-  when.append(`Reason: ${pause.reason || "not given"}.`);
+  when.append(`Reason: ${(pause.reason || "not given").replace(/\.+$/, "")}.`);
   const head = el("p", null, "headline");
   head.append(el("span", "⏸", "icon"), " Team paused");
   head.firstChild.setAttribute("aria-hidden", "true");
