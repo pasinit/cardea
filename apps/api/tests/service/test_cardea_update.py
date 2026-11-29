@@ -106,6 +106,7 @@ def test_a_failed_migration_stops_the_deploy_before_the_kernel_restarts() -> Non
         raise AssertionError("deploy must fail when the store cannot be migrated")
     assert not any(c[:2] == ("systemctl", "restart") for c in calls)
 
+
 def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> None:
     update = module()
     log = tmp_path / "update.log"
