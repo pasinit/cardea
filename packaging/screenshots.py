@@ -441,15 +441,23 @@ def dashboard_routes(root: Path) -> list[str]:
     return cleaned or ["/"]
 
 
-def start_dashboard(root: Path) -> tuple[subprocess.Popen[bytes], str] | None:
-    """The commit's dashboard on a free loopback port, reading its fixtures; None if it fails."""
+def start_dashboard(
+    root: Path, single: bool = False
+) -> tuple[subprocess.Popen[bytes], str] | None:
+    """The commit's dashboard on a free loopback port, reading its fixtures; None if it fails.
+    `single` starts the one-team page (dashboard.py) on the paused fixture instead."""
     probe = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
     port = probe.server_port
     probe.server_close()
     fixtures = [f"{name}={root / DASHBOARD / file}" for name, file in DASHBOARD_FIXTURES]
+    if single:
+        command = [sys.executable, "-I", str(root / DASHBOARD / "dashboard.py"), "--fixture",
+                   str(root / DASHBOARD / DASHBOARD_FIXTURES[0][1]), "--port", str(port)]
+    else:
+        command = [sys.executable, "-I", str(root / DASHBOARD_SERVER), "--fixtures", *fixtures,
+                   "--port", str(port)]
     process = subprocess.Popen(
-        [sys.executable, "-I", str(root / DASHBOARD_SERVER), "--fixtures", *fixtures,
-         "--port", str(port)],
+        command,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )  # fmt: skip
     url = f"http://127.0.0.1:{port}"
@@ -513,7 +521,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     server = serve(args.root)
     running = start_dashboard(args.root) if dashboard else None
-    if dashboard and running is None:
+    single = start_dashboard(args.root, single=True) if dashboard else None
+    if dashboard and (running is None or single is None):
+        for started in (running, single):
+            if started is not None:
+                started[0].kill()
         server.shutdown()
         sys.stdout.write("the dashboard did not start\nscreenshots: FAIL\n")
         return 1
@@ -522,14 +534,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         global RUNNER
         RUNNER = base
         urls = [f"{base}/{name}" for name in names]
+        if single is not None:  # the built one-team page, paused: first after the mocks
+            urls.append(single[1] + "/")
         if running is not None:
             urls += [running[1] + route for route in dashboard_routes(args.root)]
         skipped = urls[MAX_PAGES:]
         results = capture(binary, urls[:MAX_PAGES], args.out)
     finally:
         server.shutdown()
-        if running is not None:
-            running[0].kill()
+        for started in (running, single):
+            if started is not None:
+                started[0].kill()
     # The log reaches a reader even when an artifact does not: the layout report, bounded.
     sys.stdout.write("layout report:\n" + "\n".join(LINES)[:LOG_REPORT] + "\n")
     (args.out / REPORT).write_text("\n".join(LINES)[:REPORT_BYTES] + "\n")
