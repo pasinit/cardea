@@ -83,3 +83,25 @@ def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel() -> N
     calls.clear()
     update.deploy(Path("/x"), "new", "old", restart=False)
     assert not any("init" in c for c in calls)
+
+
+def test_a_failed_migration_stops_the_deploy_before_the_kernel_restarts() -> None:
+    update = module()
+    calls: list[tuple[str, ...]] = []
+    update.install = lambda target, old: []
+    update.helper_ok = lambda: True
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append(argv)
+        if "init" in argv:
+            raise RuntimeError("migration failed")
+        return ""
+
+    update.run = fake_run
+    try:
+        update.deploy(Path("/x"), "new", "old", restart=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("deploy must fail when the store cannot be migrated")
+    assert not any(c[:2] == ("systemctl", "restart") for c in calls)
