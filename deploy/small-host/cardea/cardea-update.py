@@ -50,6 +50,8 @@ OPERATIONS = Path("/etc/cardea/operations")
 LOG = Path("/var/log/cardea-update.log")
 LOCK = Path("/run/cardea-update.lock")
 KERNEL_USER = "cardea-kernel"
+KERNEL_CONFIG = "/etc/cardea/config.json"
+CARDEA_BIN = CHECKOUT / "apps/api/.venv/bin/cardea"
 
 # What runs as root on the host: deployed only with --approve.
 ROOT_PATHS = (LAUNCHER, "deploy/small-host/*", "packaging/debian/*")
@@ -322,6 +324,9 @@ def deploy(host: Path, target: str, old: str, restart: bool) -> list[str]:
     if not helper_ok():
         raise RuntimeError("host helper refuses its worker configuration")
     if restart:
+        # The new kernel refuses an old schema (unsupported_schema): migrate first.
+        run(str(CARDEA_BIN), "init", "--config", KERNEL_CONFIG, user=KERNEL_USER)
+        did.append("store initialized")
         run("systemctl", "restart", "cardea-kernel")
         did.append("kernel restarted")
     run("systemctl", "try-restart", "cardea-dashboard", check=False)

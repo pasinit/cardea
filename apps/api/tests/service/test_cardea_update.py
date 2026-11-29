@@ -58,3 +58,28 @@ def test_the_reference_fakes_are_never_installed() -> None:
     installed = {s.stem for s in sources if update.real_descriptor(s)}
     assert "broker.place_order" not in installed and "market.quotes" not in installed
     assert {"vcs.merge", "email.send", "env.try"} <= installed
+
+
+def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel() -> None:
+    update = module()
+    calls: list[tuple[str, ...]] = []
+    update.install = lambda target, old: []
+    update.helper_ok = lambda: True
+    update.time.sleep = lambda seconds: None
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append((user or "", *argv))
+        return "as of now"
+
+    update.run = fake_run
+    update.teamkit = lambda host, *args, check=True: "as of now"
+    did = update.deploy(Path("/x"), "new", "old", restart=True)
+    init = next(i for i, c in enumerate(calls) if "init" in c)
+    restart = next(i for i, c in enumerate(calls) if c[1:3] == ("systemctl", "restart"))
+    assert init < restart
+    assert calls[init][0] == "cardea-kernel"
+    assert calls[init][-2:] == ("--config", "/etc/cardea/config.json")
+    assert "store initialized" in did
+    calls.clear()
+    update.deploy(Path("/x"), "new", "old", restart=False)
+    assert not any("init" in c for c in calls)
