@@ -138,6 +138,14 @@ class FixtureBackend:
         return self.view
 
     def status(self) -> dict[str, Any]:
+        if team_state(self.view) == "paused":
+            reason = plain_reason(self.view.get("pause_reason"))
+            since = self.view.get("paused_at")
+            return {
+                "paused": True,
+                "pause": {"since": since if isinstance(since, str) else None, "reason": reason},
+                "view": self.view,
+            }
         return self.view
 
     def replies(self) -> list[dict[str, Any]]:

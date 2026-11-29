@@ -5,6 +5,8 @@
   "state": "paused",
   "generation": 3,
   "observed_generation": 3,
+  "paused_at": "2026-11-21T09:12:00+00:00",
+  "pause_reason": "The team has been paused by the owner.",
   "as_of": "2026-11-21T09:30:00+00:00",
   "cursor": 412,
   "pools": [
