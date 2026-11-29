@@ -60,6 +60,53 @@ def test_the_reference_fakes_are_never_installed() -> None:
     assert {"vcs.merge", "email.send", "env.try"} <= installed
 
 
+def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel() -> None:
+    update = module()
+    calls: list[tuple[str, ...]] = []
+    update.install = lambda target, old: []
+    update.helper_ok = lambda: True
+    update.time.sleep = lambda seconds: None
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append((user or "", *argv))
+        return "as of now"
+
+    update.run = fake_run
+    update.teamkit = lambda host, *args, check=True: "as of now"
+    did = update.deploy(Path("/x"), "new", "old", restart=True)
+    init = next(i for i, c in enumerate(calls) if "init" in c)
+    restart = next(i for i, c in enumerate(calls) if c[1:3] == ("systemctl", "restart"))
+    assert init < restart
+    assert calls[init][0] == "cardea-kernel"
+    assert calls[init][-2:] == ("--config", "/etc/cardea/config.json")
+    assert "store initialized" in did
+    calls.clear()
+    update.deploy(Path("/x"), "new", "old", restart=False)
+    assert not any("init" in c for c in calls)
+
+
+def test_a_failed_migration_stops_the_deploy_before_the_kernel_restarts() -> None:
+    update = module()
+    calls: list[tuple[str, ...]] = []
+    update.install = lambda target, old: []
+    update.helper_ok = lambda: True
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append(argv)
+        if "init" in argv:
+            raise RuntimeError("migration failed")
+        return ""
+
+    update.run = fake_run
+    try:
+        update.deploy(Path("/x"), "new", "old", restart=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("deploy must fail when the store cannot be migrated")
+    assert not any(c[:2] == ("systemctl", "restart") for c in calls)
+
+
 def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> None:
     update = module()
     log = tmp_path / "update.log"
