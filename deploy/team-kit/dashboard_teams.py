@@ -304,7 +304,7 @@ def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
 
 
 def server(backend: TeamsBackend, port: int = DEFAULT_PORT, bind: str = base.LOOPBACK) -> Any:
-    return base.server(backend, port, bind, static=STATIC, writable=False)  # settings, release: own routes
+    return base.server(backend, port, bind, static=STATIC, writable=False)  # own routes
 
 
 def main(argv: list[str]) -> int:

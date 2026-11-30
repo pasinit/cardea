@@ -382,6 +382,7 @@ def test_the_member_page_is_served_and_its_data_comes_from_the_teams_reader() ->
         assert call(b, method, "/api/member?team=dev&member=a", {})[0] in (404, 501)
 
 
+@pytest.mark.loopback
 def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
     seen: list[tuple[str, str, str]] = []
 
@@ -406,7 +407,7 @@ def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
         assert call(web, "POST", "/api/release", bad)[0] == 400
     assert call(web, "POST", "/api/release", {**body, "team": "nope"})[0] == 404
     assert len(seen) == 1
-    # Without a reader for the team, or without the JSON content type, nothing is sent.
+    # Without a reader for the team, nothing is sent.
     bare = module.TeamsBackend({"dev": lambda: fixture()})
     assert call(bare, "POST", "/api/release", body)[0] == 404
     assert len(seen) == 1
