@@ -82,6 +82,63 @@ function plain(state) {
   return String(state).replace(/_/g, " ");
 }
 
+const WAITING_WHO = ["dev", "ux", "pe", "tl", "owner", "merger"];
+const STALE_MS = 24 * 3600 * 1000;
+
+// Age as "40 min", "3 h 10 min", "2 d 4 h".
+function span(ms) {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  if (min < 60) return `${min} min`;
+  if (min < 1440) return `${Math.floor(min / 60)} h ${min % 60} min`;
+  return `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h`;
+}
+
+function waitingCells(w) {
+  const since = w ? Date.parse(w.since) : NaN;
+  if (!w || Number.isNaN(since)) return { who: null, cells: [el("span", "not recorded", "muted"), el("span", "–", "muted")], wait: -1 };
+  const wait = Math.max(0, Date.now() - since);
+  const badge = el("span", w.who, `who who-${w.who}`);
+  const first = el("span");
+  first.append(badge);
+  if (w.reason) first.append(" ", el("span", w.reason, "muted hide-sm"));
+  const stale = wait > STALE_MS;
+  return { who: w.who, cells: [first, el("span", stale ? `${span(wait)} (stale)` : span(wait), stale ? "stale" : null)], wait };
+}
+
+function waitBoard(c) {
+  const box = el("div");
+  const items = (c.claimed || []).filter((r) => r.state === "in_progress" || r.state === "in_review");
+  const rows = items
+    .map((r) => ({ r, w: waitingCells(r.waiting_on) }))
+    .sort((a, b) => b.w.wait - a.w.wait);
+  const filter = el("select");
+  filter.setAttribute("aria-label", "Waiting on");
+  ["Anyone", ...WAITING_WHO].forEach((v) => filter.append(el("option", v)));
+  const label = el("label", "Waiting on ");
+  label.append(filter);
+  const bar = el("div", null, "filters");
+  bar.append(label);
+  const out = el("div");
+  const draw = () => {
+    const want = filter.value;
+    const shown = rows.filter(({ w }) => want === "Anyone" || w.who === want);
+    if (!shown.length) {
+      out.replaceChildren(note(want === "Anyone" ? "No items are in progress or in review." : `No items are waiting on ${want}.`));
+      return;
+    }
+    out.replaceChildren(
+      table(
+        ["Item", "State", "Holder", "Waiting on", "For"],
+        shown.map(({ r, w }) => [r.title || r.record_id, r.state, r.holder, ...w.cells]),
+      ),
+    );
+  };
+  filter.addEventListener("change", draw);
+  draw();
+  box.append(el("h4", `${c.name}: waiting on`), bar, out);
+  return box;
+}
+
 function work(view) {
   const box = el("div");
   view.collections.forEach((c) => {
@@ -109,6 +166,7 @@ function work(view) {
       board.append(col);
     });
     box.append(board);
+    box.append(waitBoard(c));
     if (c.truncated) box.append(note(`${c.truncated} more claimed items not shown.`));
   });
   return view.collections.length ? box : note("No work yet.");

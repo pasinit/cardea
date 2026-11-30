@@ -136,6 +136,7 @@ def test_the_overview_shows_members_work_mail_and_journal(team: tuple[Kernel, st
     (claim,) = work["claimed"]
     assert claim["record_id"] == item and claim["holder"] == "eng-team.dev.0"
     assert claim["claim_epoch"] == 1 and claim["age_seconds"] is not None
+    assert claim["waiting_on"] is None
     assert decisions == {
         "name": "decisions",
         "status": "ok",
@@ -246,3 +247,19 @@ def test_spend_and_open_approvals_appear_for_the_desk(setup: tuple[Kernel, Any, 
     assert held["state"] == "pending" and held["resource"] == "record:orders/approve"
     risk = next(p for p in view["pools"] if p["name"] == "risk")["members"][0]
     assert risk["active_task_id"] == held["task_id"]
+
+
+def test_waiting_on_is_read_from_the_record_data_and_never_trusted() -> None:
+    from cardea.service.group_overview import _waiting_on
+
+    good = '{"who": "merger", "since": "2026-11-30T01:00:00+00:00", "reason": "approved"}'
+    assert _waiting_on(good) == {
+        "who": "merger",
+        "since": "2026-11-30T01:00:00+00:00",
+        "reason": "approved",
+    }
+    assert _waiting_on('{"who": "ux", "since": "x"}') == {"who": "ux", "since": "x", "reason": None}
+    assert _waiting_on('{"who": "nobody", "since": "x"}') is None
+    assert _waiting_on('{"who": "dev"}') is None
+    assert _waiting_on("not json") is None
+    assert _waiting_on(None) is None
