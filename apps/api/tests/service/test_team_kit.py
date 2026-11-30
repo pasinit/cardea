@@ -741,7 +741,10 @@ def test_disabling_the_supervisor_cancels_its_unfinished_runs(
                 expires_at=start + timedelta(milliseconds=50),
             ),
         )
-    time.sleep(0.1)
+    # now() never steps back, so wait on it, not on the wall clock: an earlier test in this
+    # process may have left it ahead.
+    while now() <= start + timedelta(milliseconds=60):
+        time.sleep(0.01)
     provision_team(kernel, paused=True)
     with kernel.database.read() as conn:
         requests = conn.exec_driver_sql(
