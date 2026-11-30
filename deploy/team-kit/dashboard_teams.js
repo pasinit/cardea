@@ -15,10 +15,17 @@ function table(head, rows) {
   t.append(tr);
   rows.forEach((row) => {
     const r = el("tr");
-    row.forEach((cell) => r.append(el("td", cell === null || cell === undefined ? "-" : cell)));
+    row.forEach((cell) => {
+      const td = el("td", cell instanceof Node || cell === null || cell === undefined ? null : cell);
+      if (cell instanceof Node) td.append(cell);
+      else if (cell === null || cell === undefined) td.textContent = "-";
+      r.append(td);
+    });
     t.append(r);
   });
-  return t;
+  const box = el("div", null, "scroll");
+  box.append(t);
+  return box;
 }
 
 function section(title, node) {
@@ -29,12 +36,20 @@ function note(text) {
   return el("p", text, "muted");
 }
 
-function members(view) {
+// The member's own page. It opens by a button, not a link: nothing from the API becomes a link.
+// The team and member go in the query as encoded data, never as markup.
+function memberLink(team, id) {
+  const open = el("button", id);
+  open.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team, member: id })}`));
+  return open;
+}
+
+function members(view, team) {
   const rows = [];
   view.pools.forEach((pool) =>
     pool.members.forEach((m) => {
       const last = m.last_run ? m.last_run.outcome + (m.last_run.failure_code ? ` (${m.last_run.failure_code})` : "") : "-";
-      rows.push([pool.name, m.principal_id, m.disabled ? `${m.state}, disabled` : m.state, m.active_task_id || "idle", last]);
+      rows.push([pool.name, memberLink(team, m.principal_id), m.disabled ? `${m.state}, disabled` : m.state, m.active_task_id || "idle", last]);
     }),
   );
   return rows.length ? table(["Pool", "Member", "State", "Running", "Last run"], rows) : note("No members.");
@@ -120,8 +135,15 @@ function spend(view) {
 }
 
 function events(view) {
-  const rows = view.journal.events.map((e) => [e.cursor, e.at, e.type, e.subject]);
-  return rows.length ? table(["#", "At", "Event", "Subject"], rows) : note("No events.");
+  const items = view.journal.events;
+  if (!items.length) return note("No events.");
+  const list = el("ul", null, "tl");
+  items.forEach((e) => {
+    const row = el("li");
+    row.append(el("span", `#${e.cursor}`, "id"), el("time", e.at, "when"), el("span", e.type, "tool"), el("span", e.subject));
+    list.append(row);
+  });
+  return list;
 }
 
 const ROLE_WORDS = { dev: "developer", pm: "product manager", tl: "team lead", pe: "principal engineer", ux: "designer" };
@@ -225,7 +247,7 @@ function memberCard(pool, m) {
   const running = Boolean(m.active_task_id);
   const state = m.disabled ? "paused" : running ? "running" : "idle";
   const head = el("div");
-  head.append(el("b", shortName(m.principal_id)), document.createTextNode(" "), el("span", ROLE_WORDS[pool] || pool, "muted"));
+  head.append(memberLink(selected, m.principal_id), document.createTextNode(" "), el("span", ROLE_WORDS[pool] || pool, "muted"));
   head.append(el("span", state, `state state-${state}`));
   card.append(head);
   const claim = m.claims && m.claims[0];
@@ -371,18 +393,25 @@ function tabs() {
   );
 }
 
-// One message: every string is put in as text, never as markup, and nothing becomes a link.
+// One message, collapsed to a heading line; the body opens on tap. Every string is put in as text,
+// never as markup, and nothing becomes a link.
 function message(m) {
-  const box = el("div", null, "message");
+  const box = el("details", null, "message");
   const who = (p) => (p.role ? `${p.role} (${p.address})` : p.address);
   const kind = m.kind === "notice" ? " [notice]" : "";
   const item = m.item ? `; about ${m.item.collection}/${m.item.record_id}` : "";
   const delivery = Object.entries(m.deliveries).map(([k, v]) => `${k} ${v}`).join(", ");
-  box.append(el("div", `${m.sent_at}${kind}: ${who(m.from)} to ${who(m.to)}${item}${delivery ? `; ${delivery}` : ""}`, "head"));
-  m.parts.forEach((part) => {
-    const text = typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2);
-    box.append(el("pre", text));
-  });
+  const texts = m.parts.map((part) =>
+    typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2),
+  );
+  const first = (texts[0] || "").split("\n").find((l) => l.trim()) || "(no text)";
+  const summary = el("summary");
+  summary.append(
+    el("span", `${m.sent_at}${kind}: ${who(m.from)} to ${who(m.to)}${item}${delivery ? `; ${delivery}` : ""}`, "head"),
+    el("span", first.length > 100 ? `${first.slice(0, 100)}…` : first, "first"),
+  );
+  box.append(summary);
+  texts.forEach((text) => box.append(el("pre", text)));
   return box;
 }
 

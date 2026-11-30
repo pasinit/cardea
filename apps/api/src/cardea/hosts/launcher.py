@@ -40,6 +40,10 @@ ROOT = Path("/var/lib/cardea-host")
 # Host-owner worker profiles and installed worker commands (ADR-028). Root-owned; a caller
 # names a profile and a worker, never a command line, mount, limit or network rule.
 WORKERS_CONFIG = Path("/etc/cardea-host-workers.json")
+# The host's repository registry (ADR-037): each alias's read-only mirror and its host.
+REPOSITORIES = Path("/opt/cardea-code/repositories.json")
+MIRRORS = Path("/opt/cardea-code/repos")
+REFRESH_TIMEOUT = 15
 OPERATION = "host.sha256"
 WORKER = (
     "import hashlib,json,sys,time;assert time.time()<float(sys.argv[1]);"
@@ -1098,6 +1102,77 @@ def refusal(error: Exception) -> "Rejected":
     return Rejected(reason if re.fullmatch(r"[a-z_]{1,64}", reason) else "start_rejected")
 
 
+def refresh_mirror(
+    alias: str, registry: Path = REPOSITORIES, mirrors: Path = MIRRORS, owner: int = 0
+) -> dict[str, Any]:
+    """Fetch the repository host's branch heads into the alias's mirror, as root, so the
+    kernel (and no agent) keeps the mirror current. The source and URL come from the
+    root-owned registry, never from the request; the fetch has no credential and no hook.
+    Returns `{"refreshed": bool}`; a failed fetch is not an error, the mirror is just stale."""
+    info = registry.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o022:
+        raise ValueError("unsafe_configuration")
+    entry = json.loads(registry.read_text()).get("repositories", {}).get(alias)
+    if not isinstance(entry, dict):
+        raise Rejected("unknown_repository")
+    source, url = entry.get("source"), entry.get("git_url")
+    if not isinstance(source, str) or not isinstance(url, str) or not url:
+        return {"refreshed": False}
+    mirror = Path(source)
+    if mirror.parent != mirrors or not mirror.is_dir() or mirror.is_symlink():
+        return {"refreshed": False}
+    before = heads(mirror)
+    try:
+        done = subprocess.run(
+            ["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
+             "--git-dir", str(mirror), "fetch", "--quiet", "--no-tags", url,
+             "+refs/heads/*:refs/heads/*"],
+            env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_TERMINAL_PROMPT": "0",
+                 "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull},
+            capture_output=True, timeout=REFRESH_TIMEOUT, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return {"refreshed": False, "code": "timeout"}
+    except (OSError, subprocess.SubprocessError):
+        return {"refreshed": False, "code": "host_unreachable"}
+    if done.returncode != 0:
+        # A short code only: git's own message may carry the URL.
+        text = done.stderr.decode("utf-8", "replace").lower()
+        auth = "authentication" in text or "permission denied" in text or "403" in text
+        return {"refreshed": False, "code": "auth_failed" if auth else "host_unreachable"}
+    after = heads(mirror)
+    changed = sorted(name for name, sha in after.items() if before.get(name) != sha)
+    return {
+        "refreshed": True,
+        "refs": sorted(after.items())[:MAX_REFS],
+        "refs_total": len(after),
+        "changed": changed[:MAX_REFS],
+    }
+
+
+MAX_REFS = 200
+
+
+def heads(mirror: Path) -> dict[str, str]:
+    """Branch heads of a mirror, `{name: sha}`; empty when they cannot be read."""
+    try:
+        done = subprocess.run(
+            ["/usr/bin/git", "--git-dir", str(mirror), "for-each-ref",
+             "--format=%(objectname) %(refname:short)", "refs/heads"],
+            env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
+                 "GIT_CONFIG_GLOBAL": os.devnull},
+            capture_output=True, timeout=10, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    result: dict[str, str] = {}
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        sha, _, name = line.partition(" ")
+        if name and re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", sha):
+            result[name] = sha
+    return result
+
+
 def handle(request: dict[str, Any]) -> dict[str, Any]:
     action = request.get("action")
     if action == "probe" and set(request) == {"action"}:
@@ -1105,6 +1180,11 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
     if action == "profiles" and set(request) == {"action"}:
         preflight()
         return installed_profiles()
+    if action == "refresh_mirror" and set(request) == {"action", "alias"}:
+        alias = request["alias"]
+        if not isinstance(alias, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", alias):
+            raise Rejected("invalid_repository")
+        return refresh_mirror(alias)
     job = request.get("job")
     if not isinstance(job, str) or not re.fullmatch(r"[0-9a-f]{32}", job):
         raise Rejected("invalid_job")
@@ -1227,9 +1307,14 @@ def main() -> None:
     request = json.loads(data)
     if not isinstance(request, dict):
         raise ValueError("invalid_request")
-    with (ROOT / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    if request.get("action") == "refresh_mirror":
+        # A slow fetch must not hold the lock every job start and status call waits on; the
+        # kernel serializes refreshes per repository.
         response = handle(request)
+    else:
+        with (ROOT / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            response = handle(request)
     print(json.dumps(response))
 
 
