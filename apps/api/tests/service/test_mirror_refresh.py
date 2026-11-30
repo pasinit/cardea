@@ -30,7 +30,8 @@ def git(cwd: Path, *args: str) -> str:
 
 class Host:
     def __init__(self, results: list[Any]) -> None:
-        self.results, self.calls = results, []
+        self.results = results
+        self.calls: list[str] = []
 
     def refresh_mirror(self, alias: str) -> bool:
         self.calls.append(alias)

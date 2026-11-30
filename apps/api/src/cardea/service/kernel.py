@@ -705,7 +705,7 @@ class Kernel:
         if self._mirrors is None:
             self._mirrors = mirror.MirrorRefresher(self.workers.host)
         refresher = self._mirrors
-        return mirror.after(refresher, name, confined_handler(
+        handler = confined_handler(
             self.workers,
             executor.model_copy(update={"then": self.second_phase(name)}),
             descriptor.cardea.timeout_seconds,
@@ -715,7 +715,8 @@ class Kernel:
                 self.database, self.content_gate, context, self.endpoint_host
             ),
             on_rejected=mirror.lazy(refresher, name),
-        ))
+        )
+        return mirror.after(refresher, name, handler)
 
     def _artifact_store(self, limit: int) -> StoreArtifacts | None:
         """Where a confined operation's artifacts go: task-owned objects (ADR-037)."""

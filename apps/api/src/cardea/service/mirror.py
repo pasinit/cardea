@@ -14,7 +14,9 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, TypeVar, cast
+
+Handler = TypeVar("Handler", bound=Callable[..., Any])
 
 logger = logging.getLogger("cardea.mirror")
 
@@ -70,7 +72,7 @@ class MirrorRefresher:
             return bool(done)
 
 
-def after(refresher: MirrorRefresher, name: str, handler: Any) -> Any:
+def after(refresher: MirrorRefresher, name: str, handler: Handler) -> Handler:
     """`handler` followed by a refresh of the mirror, for the operations in `AFTER`."""
     if name not in AFTER:
         return handler
@@ -81,7 +83,7 @@ def after(refresher: MirrorRefresher, name: str, handler: Any) -> Any:
         await refresher.refresh(str(arguments.get(argument)))
         return output
 
-    return refreshed
+    return cast(Handler, refreshed)
 
 
 def lazy(refresher: MirrorRefresher, name: str) -> Any:
