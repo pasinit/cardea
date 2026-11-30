@@ -25,7 +25,7 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from functools import partial
 from typing import Any
@@ -527,6 +527,7 @@ def confined_handler(
     watch: Callable[[str, str], str | None],
     store_artifacts: StoreArtifacts | None = None,
     gate: Callable[[OperationContext], Any] | None = None,
+    on_rejected: Callable[[dict[str, JsonValue], OperationRejected], Awaitable[bool]] | None = None,
 ) -> Handler:
     """A handler with the in-process signature whose code runs in a confined worker.
 
@@ -540,12 +541,24 @@ def confined_handler(
     """
 
     async def run(arguments: dict[str, JsonValue], context: OperationContext) -> Any:
+        try:
+            return await _gated(arguments, context, "")
+        except OperationRejected as rejected:
+            # `on_rejected` may repair the cause (a stale mirror) and ask for one more run,
+            # under another helper job: the first one's id is spent.
+            if on_rejected is None or not await on_rejected(arguments, rejected):
+                raise
+        return await _gated(arguments, context, ":again")
+
+    async def _gated(
+        arguments: dict[str, JsonValue], context: OperationContext, attempt: str
+    ) -> Any:
         if gate is None:
-            return await _run(arguments, context, None)
+            return await _run(arguments, context, None, attempt)
         with gate(context) as endpoint:
             try:
                 output = await _run(
-                    arguments, context, {"url": endpoint.url, "token": endpoint.token}
+                    arguments, context, {"url": endpoint.url, "token": endpoint.token}, attempt
                 )
             except OperationRejected:
                 if endpoint.refusal is not None:
@@ -565,6 +578,7 @@ def confined_handler(
         arguments: dict[str, JsonValue],
         context: OperationContext,
         callback: dict[str, str] | None,
+        attempt: str,
     ) -> Any:
         manifest, staged = stage_inputs(context)
         payload = job_document(arguments, context, None)
@@ -572,7 +586,7 @@ def confined_handler(
             payload["context"]["content_gate"] = callback
         if manifest:
             payload["context"]["inputs"] = manifest
-        first = job_id("operation", context.receipt_id)
+        first = job_id("operation", context.receipt_id + attempt)
         status = await workers.status_of(
             first,
             payload,
@@ -588,7 +602,9 @@ def confined_handler(
             return await _finish(context, status, None)
         try:
             return await _finish(
-                context, status, await _second(arguments, context, executor.then, status)
+                context,
+                status,
+                await _second(arguments, context, executor.then, status, first, attempt),
             )
         finally:
             # The first phase's workspace lives until the second phase is done with it.
@@ -599,6 +615,8 @@ def confined_handler(
         context: OperationContext,
         then: FollowOn,
         status: dict[str, Any],
+        first: str,
+        attempt: str,
     ) -> dict[str, Any] | None:
         """The second phase's status, when the first worker asked for one (`next`)."""
         output, _ = _document(status)
@@ -608,14 +626,14 @@ def confined_handler(
         payload["context"]["previous"] = output
         remaining = context.deadline.timestamp() - time.time()
         return await workers.status_of(
-            job_id("then", context.receipt_id),
+            job_id("then", context.receipt_id + attempt),
             payload,
             profile=then.profile,
             worker=then.worker,
             deadline=context.deadline.timestamp(),
             timeout_seconds=max(1.0, min(float(timeout_seconds), remaining)),
             watch=lambda: watch(context.task_id, context.lease_id),
-            workspace_from=job_id("operation", context.receipt_id),
+            workspace_from=first,
         )
 
     async def _finish(
