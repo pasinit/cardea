@@ -5276,8 +5276,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whose turn it is, from the record's data; None if not recorded.",
-            "title": "Waiting On"
+            "description": "Whose turn it is, from the record's data; None if not recorded."
           }
         },
         "required": [
