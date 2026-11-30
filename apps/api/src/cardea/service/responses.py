@@ -256,6 +256,12 @@ class OverviewPool(Record):
     members: list[OverviewMember]
 
 
+class OverviewWaitingOn(Record):
+    who: Literal["dev", "ux", "pe", "tl", "owner", "merger"]
+    since: str
+    reason: str | None
+
+
 class OverviewClaim(Record):
     record_id: str
     title: str | None
@@ -265,6 +271,9 @@ class OverviewClaim(Record):
     claimed_at: str | None
     age_seconds: int | None
     lease_expires_at: str | None
+    waiting_on: OverviewWaitingOn | None = Field(
+        description="Whose turn it is, from the record's data; None if not recorded."
+    )
 
 
 class OverviewCollection(Record):

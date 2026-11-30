@@ -35,6 +35,25 @@ def _in(values: list[str]) -> str:
     return f"({','.join('?' * len(values))})" if values else "(NULL)"
 
 
+WAITING_WHO = ("dev", "ux", "pe", "tl", "owner", "merger")
+
+
+def _waiting_on(raw: object) -> dict[str, Any] | None:
+    """The record's `waiting_on` ({who, since, reason}), or None if absent or malformed."""
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+    if not isinstance(value, dict) or value.get("who") not in WAITING_WHO:
+        return None
+    since = value.get("since")
+    reason = value.get("reason")
+    if not isinstance(since, str):
+        return None
+    reason = reason if isinstance(reason, str) else None
+    return {"who": value["who"], "since": since, "reason": reason}
+
+
 def _age(at: datetime, stamp: str | None) -> int | None:
     if not stamp:
         return None
@@ -144,10 +163,12 @@ def _collections(
                 "claimed_at": row["claimed_at"],
                 "age_seconds": _age(at, row["claimed_at"]),
                 "lease_expires_at": row["lease_expires_at"],
+                "waiting_on": _waiting_on(row["waiting_on"]),
             }
             for row in conn.exec_driver_sql(
                 "SELECT r.record_id,r.state,r.holder,r.claim_epoch,r.lease_expires_at,"
                 "json_extract(r.data_json,'$.title') AS title,"
+                "json_extract(r.data_json,'$.waiting_on') AS waiting_on,"
                 "(SELECT MAX(e.at) FROM record_events e WHERE e.namespace=r.namespace "
                 "AND e.collection=r.collection AND e.record_id=r.record_id "
                 "AND e.kind IN ('claimed','transitioned')) AS claimed_at "

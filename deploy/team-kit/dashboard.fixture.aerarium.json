@@ -85,7 +85,8 @@
           "claim_epoch": 1,
           "claimed_at": "2026-11-21T09:10:00+00:00",
           "age_seconds": 1200,
-          "lease_expires_at": "2026-11-21T10:10:00+00:00"
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": {"who": "ux", "since": "2026-11-21T09:30:00+00:00", "reason": "review requested"}
         }
       ],
       "truncated": 0

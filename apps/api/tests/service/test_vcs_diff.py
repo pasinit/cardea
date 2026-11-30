@@ -370,3 +370,77 @@ def test_annotations_leave_room_for_the_diff(vcs: Vcs, host: FakeGitHub, tmp_pat
     assert kept <= vcs_ops.MAX_ANNOTATION_BYTES
     assert output["diff"]["patches"][0]["patch"]
     assert _size_of(output) <= MAX_RECORDED_OUTPUT_BYTES
+
+
+# vcs.pr_view, vcs.pr_checks, vcs.pr_diff, vcs.pr_reviews
+
+
+def pr(vcs: Vcs, name: str, number: int, **extra: JsonValue) -> dict[str, Any]:
+    arguments: dict[str, JsonValue] = {"repository": "cardea", "number": number, **extra}
+    result: dict[str, Any] = asyncio.run(getattr(vcs, name)(arguments, context()))
+    assert Registry(descriptors(), {}).check_output(f"vcs.{name}", result) is not None
+    return result
+
+
+def test_pr_tools_name_the_head_and_base_they_describe(
+    vcs: Vcs, host: FakeGitHub, tmp_path: Path
+) -> None:
+    number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
+    view = pr(vcs, "pr_view", number)
+    assert view["title"] == "Change" and LEAKED not in view["body"]
+    for name in ("pr_view", "pr_checks", "pr_diff", "pr_reviews"):
+        out = pr(vcs, name, number)
+        assert out["head_sha"] == view["head_sha"] and out["base_sha"] and out["fetched_at"]
+    assert pr(vcs, "pr_checks", number)["checks_total"] == 0
+
+
+def test_expect_head_mismatch_returns_head_changed_without_a_body(
+    vcs: Vcs, host: FakeGitHub, tmp_path: Path
+) -> None:
+    number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
+    head = pr(vcs, "pr_view", number)["head_sha"]
+    for name in ("pr_view", "pr_checks", "pr_diff", "pr_reviews"):
+        out = pr(vcs, name, number, expect_head="0" * 40)
+        assert out["head_changed"] is True and out["head_sha"] == head
+        assert not {"title", "checks", "diff", "reviews"} & set(out)
+    assert "head_changed" not in pr(vcs, "pr_view", number, expect_head=head)
+
+
+def test_pr_diff_pages_reassemble_the_whole_patch(
+    vcs: Vcs, host: FakeGitHub, tmp_path: Path
+) -> None:
+    text = "".join(f"line {i}\n" for i in range(3000)).encode()
+    number = change(host, tmp_path, {"a.txt": b""}, {"a.txt": text})
+    seen, offset, within = "", 0, 0
+    while True:
+        out = pr(vcs, "pr_diff", number, diff_offset=offset, patch_offset=within)["diff"]
+        seen += "".join(p["patch"] or "" for p in out["patches"])
+        if out["next_offset"] is None:
+            break
+        offset, within = out["next_offset"], out["next_patch_offset"]
+    assert seen.count("+line ") == 3000
+
+
+def test_pr_reviews_newest_first_and_paged(vcs: Vcs, host: FakeGitHub, tmp_path: Path) -> None:
+    number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
+    comments = host.repositories["acme/cardea"].comments.setdefault(number, [])
+    comments.extend({"id": i, "body": f"c{i}", "user": {"login": "x"}} for i in range(55))
+    first = pr(vcs, "pr_reviews", number)
+    assert first["reviews"][0]["body"] == "c54"
+    assert len(first["reviews"]) == 50 and first["next_cursor"] == 50 and first["total"] == 55
+    second = pr(vcs, "pr_reviews", number, cursor=50)
+    assert len(second["reviews"]) == 5 and second["next_cursor"] is None
+
+
+def test_pr_tools_use_only_get_requests(
+    vcs: Vcs, host: FakeGitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cardea_vcs_ops.github import GitHub
+
+    calls: list[str] = []
+    for name in ("create_pull", "create_comment", "create_review", "merge", "delete_branch"):
+        monkeypatch.setattr(GitHub, name, lambda *a, _n=name, **k: calls.append(_n))
+    number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
+    for name in ("pr_view", "pr_checks", "pr_diff", "pr_reviews"):
+        pr(vcs, name, number)
+    assert calls == []

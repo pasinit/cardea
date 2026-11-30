@@ -494,6 +494,8 @@ DASHBOARD_FIXTURES = (
 )
 # Extra routes a commit wants captured, one per line (for example a member page), else "/".
 DASHBOARD_ROUTES = f"{DASHBOARD}/screenshots.routes"
+# Fixture pages (paths under the root) always captured along with a changed dashboard.
+DASHBOARD_PAGES = f"{DASHBOARD}/screenshots.pages"
 
 
 def dashboard_changed(root: Path) -> bool:
@@ -522,6 +524,12 @@ def dashboard_routes(root: Path) -> list[str]:
     return cleaned or ["/"]
 
 
+def dashboard_pages(root: Path) -> list[str]:
+    path = root / DASHBOARD_PAGES
+    lines = path.read_text().splitlines() if path.is_file() else []
+    return [n.strip() for n in lines if n.strip() and (root / n.strip()).is_file()]
+
+
 def start_dashboard(root: Path) -> tuple[subprocess.Popen[bytes], str] | None:
     """The commit's dashboard on a free loopback port, reading its fixtures; None if it fails."""
     probe = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
@@ -530,7 +538,7 @@ def start_dashboard(root: Path) -> tuple[subprocess.Popen[bytes], str] | None:
     fixtures = [f"{name}={root / DASHBOARD / file}" for name, file in DASHBOARD_FIXTURES]
     process = subprocess.Popen(
         [sys.executable, "-I", str(root / DASHBOARD_SERVER), "--fixtures", *fixtures,
-         "--port", str(port)],
+         "--preview-controls", "--port", str(port)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )  # fmt: skip
     url = f"http://127.0.0.1:{port}"
@@ -573,6 +581,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     binary = browser()
     names = [] if binary is None else pages(args.root, args.page)
     dashboard = binary is not None and not args.page and dashboard_changed(args.root)
+    if dashboard:
+        names += [n for n in dashboard_pages(args.root) if n not in names]
     problem = ""
     if binary is None:
         problem = "no Chromium on PATH"

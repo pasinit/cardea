@@ -23,7 +23,9 @@ function table(head, rows) {
     });
     t.append(r);
   });
-  return t;
+  const box = el("div", null, "scroll");
+  box.append(t);
+  return box;
 }
 
 function section(title, node) {
@@ -80,6 +82,63 @@ function plain(state) {
   return String(state).replace(/_/g, " ");
 }
 
+const WAITING_WHO = ["dev", "ux", "pe", "tl", "owner", "merger"];
+const STALE_MS = 24 * 3600 * 1000;
+
+// Age as "40 min", "3 h 10 min", "2 d 4 h".
+function span(ms) {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  if (min < 60) return `${min} min`;
+  if (min < 1440) return `${Math.floor(min / 60)} h ${min % 60} min`;
+  return `${Math.floor(min / 1440)} d ${Math.floor((min % 1440) / 60)} h`;
+}
+
+function waitingCells(w) {
+  const since = w ? Date.parse(w.since) : NaN;
+  if (!w || Number.isNaN(since)) return { who: null, cells: [el("span", "not recorded", "muted"), el("span", "–", "muted")], wait: -1 };
+  const wait = Math.max(0, Date.now() - since);
+  const badge = el("span", w.who, `who who-${w.who}`);
+  const first = el("span");
+  first.append(badge);
+  if (w.reason) first.append(" ", el("span", w.reason, "muted hide-sm"));
+  const stale = wait > STALE_MS;
+  return { who: w.who, cells: [first, el("span", stale ? `${span(wait)} (stale)` : span(wait), stale ? "stale" : null)], wait };
+}
+
+function waitBoard(c) {
+  const box = el("div");
+  const items = (c.claimed || []).filter((r) => r.state === "in_progress" || r.state === "in_review");
+  const rows = items
+    .map((r) => ({ r, w: waitingCells(r.waiting_on) }))
+    .sort((a, b) => b.w.wait - a.w.wait);
+  const filter = el("select");
+  filter.setAttribute("aria-label", "Waiting on");
+  ["Anyone", ...WAITING_WHO].forEach((v) => filter.append(el("option", v)));
+  const label = el("label", "Waiting on ");
+  label.append(filter);
+  const bar = el("div", null, "filters");
+  bar.append(label);
+  const out = el("div");
+  const draw = () => {
+    const want = filter.value;
+    const shown = rows.filter(({ w }) => want === "Anyone" || w.who === want);
+    if (!shown.length) {
+      out.replaceChildren(note(want === "Anyone" ? "No items are in progress or in review." : `No items are waiting on ${want}.`));
+      return;
+    }
+    out.replaceChildren(
+      table(
+        ["Item", "State", "Holder", "Waiting on", "For"],
+        shown.map(({ r, w }) => [r.title || r.record_id, r.state, r.holder, ...w.cells]),
+      ),
+    );
+  };
+  filter.addEventListener("change", draw);
+  draw();
+  box.append(el("h4", `${c.name}: waiting on`), bar, out);
+  return box;
+}
+
 function work(view) {
   const box = el("div");
   view.collections.forEach((c) => {
@@ -107,6 +166,7 @@ function work(view) {
       board.append(col);
     });
     box.append(board);
+    box.append(waitBoard(c));
     if (c.truncated) box.append(note(`${c.truncated} more claimed items not shown.`));
   });
   return view.collections.length ? box : note("No work yet.");
@@ -133,8 +193,15 @@ function spend(view) {
 }
 
 function events(view) {
-  const rows = view.journal.events.map((e) => [e.cursor, e.at, e.type, e.subject]);
-  return rows.length ? table(["#", "At", "Event", "Subject"], rows) : note("No events.");
+  const items = view.journal.events;
+  if (!items.length) return note("No events.");
+  const list = el("ul", null, "tl");
+  items.forEach((e) => {
+    const row = el("li");
+    row.append(el("span", `#${e.cursor}`, "id"), el("time", e.at, "when"), el("span", e.type, "tool"), el("span", e.subject));
+    list.append(row);
+  });
+  return list;
 }
 
 const ROLE_WORDS = { dev: "developer", pm: "product manager", tl: "team lead", pe: "principal engineer", ux: "designer" };
@@ -282,6 +349,128 @@ async function get(path) {
   return body;
 }
 
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.code);
+  return result;
+}
+
+// A paused team's supervisor is disabled, so its overview cannot be read: that refusal means paused.
+function isPaused(team) {
+  return team.state === "paused" || team.error === "principal_disabled";
+}
+
+function controlKeyOf(team) {
+  if (!(team && team.controls && (!team.error || isPaused(team)))) return null;
+  return `${team.name}/${isPaused(team)}`;
+}
+
+let controlKey = null;
+let controlMessage = "";
+// `?confirm=pause` opens that dialog on load: for screenshots of the dialog.
+let autoOpen = new URLSearchParams(location.search).get("confirm");
+
+// `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
+function previewPaused(list) {
+  if (new URLSearchParams(location.search).get("view") !== "paused") return list;
+  return list.map((t) => {
+    if (!t.view) return t;
+    const view = { ...t.view, state: "paused" };
+    view.pools = (view.pools || []).map((p) => ({
+      ...p,
+      members: p.members.map((m) => ({ ...m, disabled: true, active_task_id: null })),
+    }));
+    return { ...t, state: "paused", view };
+  });
+}
+
+// The controls area; made if the page has none, so the page always draws.
+function controlsRoot() {
+  let root = document.getElementById("controls");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "controls";
+    document.body.insertBefore(root, document.getElementById("team"));
+  }
+  return root;
+}
+
+// Every action asks first; the kernel and the host decide, not this page. `ask` shows the
+// question, with an optional reason field, and runs `act(reason)` only on the confirming button.
+function ask(team, { title, text, yes, reasonField, act, done, failed }) {
+  const root = controlsRoot();
+  const box = el("div", null, "confirm");
+  box.setAttribute("role", "alertdialog");
+  box.setAttribute("aria-labelledby", "confirm-title");
+  const heading = el("b", title);
+  heading.id = "confirm-title";
+  const reason = el("input");
+  reason.placeholder = "Reason (optional)";
+  reason.maxLength = 200;
+  reason.setAttribute("aria-label", "Reason");
+  const confirm = el("button", yes, "danger");
+  const cancel = el("button", "Cancel");
+  cancel.addEventListener("click", () => controls(team));
+  confirm.addEventListener("click", async () => {
+    confirm.disabled = cancel.disabled = true;
+    try {
+      await act(reason.value);
+      controlMessage = done;
+    } catch (error) {
+      controlMessage = failed;
+    }
+    await refresh();
+    controls(teams.find((t) => t.name === team.name));
+  });
+  const row = el("div", null, "actions");
+  row.append(confirm, cancel);
+  box.append(heading, el("p", text));
+  if (reasonField) box.append(reason);
+  box.append(row);
+  const status = el("p", "", "muted");
+  status.setAttribute("role", "status");
+  root.replaceChildren(box, status);
+  (reasonField ? reason : confirm).focus();
+  box.scrollIntoView({ block: "center" });
+}
+
+// Team-wide Pause / Resume.
+function controls(team) {
+  const root = controlsRoot();
+  controlKey = controlKeyOf(team);
+  if (!controlKey) return root.replaceChildren();
+  const paused = isPaused(team);
+  const verb = paused ? "resume" : "pause";
+  const status = el("p", controlMessage, "muted");
+  status.setAttribute("role", "status");
+  const actions = el("div", null, "actions");
+  const start = el("button", paused ? "Resume team" : "Pause team", paused ? "" : "danger");
+  start.addEventListener("click", () => ask(team, {
+    title: paused ? `Resume ${team.name}?` : `Pause ${team.name}?`,
+    text: paused
+      ? "The members can start new runs again. This is recorded in the audit log."
+      : "Every unfinished run stops and nothing new starts until you resume. This is recorded in the audit log.",
+    yes: paused ? "Yes, resume the team" : "Yes, pause the team",
+    reasonField: !paused,
+    act: (reason) => post("/api/control", { team: team.name, action: verb, confirm: true, ...(paused ? {} : { reason }) }),
+    done: paused ? "Team resumed." : "Team paused.",
+    failed: `Could not ${verb} the team. Check the team status, then try again.`,
+  }));
+  actions.append(start);
+  root.replaceChildren(actions, status);
+  if (autoOpen) {
+    const wanted = start; // pause, or resume when paused
+    autoOpen = null;
+    if (wanted) wanted.click();
+  }
+}
+
 let teams = [];
 let selected = null;
 let filter = { member: "", item: "" };
@@ -309,18 +498,25 @@ function tabs() {
   );
 }
 
-// One message: every string is put in as text, never as markup, and nothing becomes a link.
+// One message, collapsed to a heading line; the body opens on tap. Every string is put in as text,
+// never as markup, and nothing becomes a link.
 function message(m) {
-  const box = el("div", null, "message");
+  const box = el("details", null, "message");
   const who = (p) => (p.role ? `${p.role} (${p.address})` : p.address);
   const kind = m.kind === "notice" ? " [notice]" : "";
   const item = m.item ? `; about ${m.item.collection}/${m.item.record_id}` : "";
   const delivery = Object.entries(m.deliveries).map(([k, v]) => `${k} ${v}`).join(", ");
-  box.append(el("div", `${m.sent_at}${kind}: ${who(m.from)} to ${who(m.to)}${item}${delivery ? `; ${delivery}` : ""}`, "head"));
-  m.parts.forEach((part) => {
-    const text = typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2);
-    box.append(el("pre", text));
-  });
+  const texts = m.parts.map((part) =>
+    typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2),
+  );
+  const first = (texts[0] || "").split("\n").find((l) => l.trim()) || "(no text)";
+  const summary = el("summary");
+  summary.append(
+    el("span", `${m.sent_at}${kind}: ${who(m.from)} to ${who(m.to)}${item}${delivery ? `; ${delivery}` : ""}`, "head"),
+    el("span", first.length > 100 ? `${first.slice(0, 100)}…` : first, "first"),
+  );
+  box.append(summary);
+  texts.forEach((text) => box.append(el("pre", text)));
   return box;
 }
 
@@ -387,11 +583,12 @@ function draw() {
   scroll.append(overview(team));
   target.replaceChildren(el("h2", team.name), scroll);
   mailView(team);
+  controls(team);
 }
 
 async function refresh() {
   try {
-    teams = (await get("/api/status")).teams;
+    teams = previewPaused((await get("/api/status")).teams);
     const before = selected;
     if (!teams.some((t) => t.name === selected)) selected = teams.length ? teams[0].name : null;
     if (before === selected && document.getElementById("team").firstChild) {
@@ -399,6 +596,7 @@ async function refresh() {
       tabs();
       const team = teams.find((t) => t.name === selected);
       if (team) document.querySelector("#team .scroll").replaceChildren(overview(team));
+      if (team && controlKeyOf(team) !== controlKey) controls(team);
     } else {
       draw();
     }
