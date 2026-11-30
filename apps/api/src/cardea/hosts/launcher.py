@@ -1121,6 +1121,7 @@ def refresh_mirror(
     mirror = Path(source)
     if mirror.parent != mirrors or not mirror.is_dir() or mirror.is_symlink():
         return {"refreshed": False}
+    before = heads(mirror)
     try:
         done = subprocess.run(
             ["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
@@ -1130,9 +1131,46 @@ def refresh_mirror(
                  "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull},
             capture_output=True, timeout=REFRESH_TIMEOUT, check=False,
         )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return {"refreshed": False, "code": "timeout"}
     except (OSError, subprocess.SubprocessError):
-        return {"refreshed": False}
-    return {"refreshed": done.returncode == 0}
+        return {"refreshed": False, "code": "host_unreachable"}
+    if done.returncode != 0:
+        # A short code only: git's own message may carry the URL.
+        text = done.stderr.decode("utf-8", "replace").lower()
+        auth = "authentication" in text or "permission denied" in text or "403" in text
+        return {"refreshed": False, "code": "auth_failed" if auth else "host_unreachable"}
+    after = heads(mirror)
+    changed = sorted(name for name, sha in after.items() if before.get(name) != sha)
+    return {
+        "refreshed": True,
+        "refs": sorted(after.items())[:MAX_REFS],
+        "refs_total": len(after),
+        "changed": changed[:MAX_REFS],
+    }
+
+
+MAX_REFS = 200
+
+
+def heads(mirror: Path) -> dict[str, str]:
+    """Branch heads of a mirror, `{name: sha}`; empty when they cannot be read."""
+    try:
+        done = subprocess.run(
+            ["/usr/bin/git", "--git-dir", str(mirror), "for-each-ref",
+             "--format=%(objectname) %(refname:short)", "refs/heads"],
+            env={"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
+                 "GIT_CONFIG_GLOBAL": os.devnull},
+            capture_output=True, timeout=10, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    result: dict[str, str] = {}
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        sha, _, name = line.partition(" ")
+        if name and re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", sha):
+            result[name] = sha
+    return result
 
 
 def handle(request: dict[str, Any]) -> dict[str, Any]:
