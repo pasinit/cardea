@@ -99,3 +99,44 @@ def test_without_a_host_file_there_are_no_controls(tmp_path: Path) -> None:
     assert call(backend, "GET", "/api/status")[1]["teams"][0]["controls"] is False
     script = (KIT / "dashboard_teams.js").read_text()
     assert "alertdialog" in script and "confirm: true" in script
+
+
+@pytest.mark.loopback
+def test_a_stuck_claim_is_released_through_the_kernel_and_audited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = make(tmp_path, monkeypatch)
+    released: list[Any] = []
+
+    def release(collection: str, record: str, reason: str) -> dict[str, Any]:
+        released.append((collection, record, reason))
+        return {"released": True}
+
+    backend.releases["dev"] = release
+    record = "rec-" + "a" * 32
+    ok = {"action": "release", "collection": "work", "record": record}
+    assert control(backend, **ok, reason="stuck") == (200, {"status": "released"})
+    assert released == [("work", record, "stuck")]
+    assert control(backend, **ok)[0] == 200 and released[1][2].startswith("released")
+    assert backend.audit.read_text().count('"outcome"') == 4
+    assert control(backend, **ok, confirm=False)[0] == 400
+    assert control(backend, action="release", collection="work", record="x")[0] == 400
+    assert control(backend, action="release", collection="work")[0] == 400
+    assert control(backend, **ok, extra=1)[0] == 400
+
+
+@pytest.mark.loopback
+def test_a_refused_release_is_reported_and_audited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend = make(tmp_path, monkeypatch)
+
+    def refuse(collection: str, record: str, reason: str) -> dict[str, Any]:
+        raise Refused("forbidden")
+
+    backend.releases["dev"] = refuse
+    body = {"action": "release", "collection": "work", "record": "rec-" + "b" * 32}
+    status, found = control(backend, **body)
+    assert (status, found["code"]) == (500, "control_failed")
+    assert '"failed"' in backend.audit.read_text()
+    assert control(make(tmp_path, monkeypatch), **body)[0] == 404  # no release route wired

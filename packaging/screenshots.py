@@ -530,7 +530,7 @@ def start_dashboard(root: Path) -> tuple[subprocess.Popen[bytes], str] | None:
     fixtures = [f"{name}={root / DASHBOARD / file}" for name, file in DASHBOARD_FIXTURES]
     process = subprocess.Popen(
         [sys.executable, "-I", str(root / DASHBOARD_SERVER), "--fixtures", *fixtures,
-         "--port", str(port)],
+         "--preview-controls", "--port", str(port)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )  # fmt: skip
     url = f"http://127.0.0.1:{port}"

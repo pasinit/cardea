@@ -299,62 +299,110 @@ function isPaused(team) {
   return team.state === "paused" || team.error === "principal_disabled";
 }
 
+// The work items a member holds, as the overview lists them: each can be released when stuck.
+function claimsOf(team) {
+  const view = team.view || {};
+  return (view.collections || []).flatMap((c) =>
+    c.status === "ok" ? (c.claimed || []).filter((r) => r.state === "in_progress").map((r) => ({ ...r, collection: c.name })) : []);
+}
+
 function controlKeyOf(team) {
-  return team && team.controls && (!team.error || isPaused(team)) ? `${team.name}/${isPaused(team)}` : null;
+  if (!(team && team.controls && (!team.error || isPaused(team)))) return null;
+  return `${team.name}/${isPaused(team)}/${claimsOf(team).map((r) => `${r.record_id}.${r.claim_epoch}`).join(",")}`;
 }
 
 let controlKey = null;
 let controlMessage = "";
+// `?confirm=pause` or `?confirm=release` opens that dialog on load: for screenshots of the dialog.
+let autoOpen = new URLSearchParams(location.search).get("confirm");
 
-// Team-wide Pause / Resume. Every action asks first; the kernel and the host decide, not this page.
+// Every action asks first; the kernel and the host decide, not this page. `ask` shows the
+// question, with an optional reason field, and runs `act(reason)` only on the confirming button.
+function ask(team, { title, text, yes, reasonField, act, done, failed }) {
+  const root = document.getElementById("controls");
+  const box = el("div", null, "confirm");
+  box.setAttribute("role", "alertdialog");
+  box.setAttribute("aria-labelledby", "confirm-title");
+  const heading = el("b", title);
+  heading.id = "confirm-title";
+  const reason = el("input");
+  reason.placeholder = "Reason (optional)";
+  reason.maxLength = 200;
+  reason.setAttribute("aria-label", "Reason");
+  const confirm = el("button", yes, "danger");
+  const cancel = el("button", "Cancel");
+  cancel.addEventListener("click", () => controls(team));
+  confirm.addEventListener("click", async () => {
+    confirm.disabled = cancel.disabled = true;
+    try {
+      await act(reason.value);
+      controlMessage = done;
+    } catch (error) {
+      controlMessage = failed;
+    }
+    await refresh();
+    controls(teams.find((t) => t.name === team.name));
+  });
+  const row = el("div", null, "actions");
+  row.append(confirm, cancel);
+  box.append(heading, el("p", text));
+  if (reasonField) box.append(reason);
+  box.append(row);
+  const status = el("p", "", "muted");
+  status.setAttribute("role", "status");
+  root.replaceChildren(box, status);
+  (reasonField ? reason : confirm).focus();
+}
+
+// Team-wide Pause / Resume, and Release for each stuck claim.
 function controls(team) {
   const root = document.getElementById("controls");
   controlKey = controlKeyOf(team);
   if (!controlKey) return root.replaceChildren();
   const paused = isPaused(team);
   const verb = paused ? "resume" : "pause";
-  const label = paused ? "Resume team" : "Pause team";
   const status = el("p", controlMessage, "muted");
   status.setAttribute("role", "status");
-  const start = el("button", label, paused ? "" : "danger");
   const actions = el("div", null, "actions");
-  actions.append(start);
-  start.addEventListener("click", () => {
-    const box = el("div", null, "confirm");
-    box.setAttribute("role", "alertdialog");
-    box.setAttribute("aria-labelledby", "confirm-title");
-    const title = el("b", paused ? `Resume ${team.name}?` : `Pause ${team.name}?`);
-    title.id = "confirm-title";
-    const text = paused
+  const start = el("button", paused ? "Resume team" : "Pause team", paused ? "" : "danger");
+  start.addEventListener("click", () => ask(team, {
+    title: paused ? `Resume ${team.name}?` : `Pause ${team.name}?`,
+    text: paused
       ? "The members can start new runs again. This is recorded in the audit log."
-      : "Every unfinished run stops and nothing new starts until you resume. This is recorded in the audit log.";
-    const reason = el("input");
-    reason.placeholder = "Reason (optional)";
-    reason.maxLength = 200;
-    reason.setAttribute("aria-label", "Reason");
-    const yes = el("button", paused ? "Yes, resume the team" : "Yes, pause the team", "danger");
-    const cancel = el("button", "Cancel");
-    cancel.addEventListener("click", () => controls(team));
-    yes.addEventListener("click", async () => {
-      yes.disabled = cancel.disabled = true;
-      try {
-        await post("/api/control", { team: team.name, action: verb, confirm: true, ...(paused ? {} : { reason: reason.value }) });
-        controlMessage = paused ? "Team resumed." : "Team paused.";
-      } catch (error) {
-        controlMessage = `Could not ${verb} the team. Check the team status, then try again.`;
-      }
-      await refresh();
-      controls(teams.find((t) => t.name === team.name));
+      : "Every unfinished run stops and nothing new starts until you resume. This is recorded in the audit log.",
+    yes: paused ? "Yes, resume the team" : "Yes, pause the team",
+    reasonField: !paused,
+    act: (reason) => post("/api/control", { team: team.name, action: verb, confirm: true, ...(paused ? {} : { reason }) }),
+    done: paused ? "Team resumed." : "Team paused.",
+    failed: `Could not ${verb} the team. Check the team status, then try again.`,
+  }));
+  actions.append(start);
+  const releases = [];
+  if (!paused) {
+    claimsOf(team).forEach((r) => {
+      const label = `Release claim: ${r.title || r.record_id}`;
+      const button = el("button", label, "danger");
+      button.setAttribute("aria-label", `${label} (held by ${shortName(r.holder)})`);
+      button.addEventListener("click", () => ask(team, {
+        title: `Release the claim on ${r.title || r.record_id}?`,
+        text: `${shortName(r.holder)} stops working on this item and anyone can pick it up. This is recorded in the audit log.`,
+        yes: "Yes, release claim",
+        reasonField: true,
+        act: (reason) => post("/api/control", { team: team.name, action: "release", collection: r.collection, record: r.record_id, confirm: true, reason }),
+        done: "Claim released.",
+        failed: "Could not release the claim. Nothing changed. Try again.",
+      }));
+      releases.push(button);
     });
-    const row = el("div", null, "actions");
-    row.append(yes, cancel);
-    box.append(title, el("p", text));
-    if (!paused) box.append(reason);
-    box.append(row);
-    root.replaceChildren(box, status);
-    (paused ? yes : reason).focus();
-  });
-  root.replaceChildren(actions, status);
+  }
+  const stuck = el("div", null, "actions");
+  stuck.append(...releases);
+  root.replaceChildren(actions, ...(releases.length ? [el("p", "Held items (release only if stuck):", "muted"), stuck] : []), status);
+  if (autoOpen) {
+    const wanted = autoOpen === "release" ? releases[0] : start;
+    autoOpen = null;
+    if (wanted) wanted.click();
+  }
 }
 
 let teams = [];

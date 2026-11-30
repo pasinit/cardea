@@ -49,6 +49,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_PORT = 8766
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONFIRM = re.compile(r"^[0-9a-f]{64}$")
+RECORD = re.compile(r"^rec-[0-9a-f]{32}$")
 STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
@@ -91,8 +92,11 @@ class TeamsBackend:
         hosts: dict[str, Path] | None = None,
         connect: Callable[[dict[str, Any]], Any] | None = None,
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
+        releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
+        preview_controls: bool = False,
     ) -> None:
         self.sources, self.mails = sources, mails or {}
+        self.releases, self.preview_controls = releases or {}, preview_controls
         self.details = details or {}
         self.hosts, self.connect = hosts or {}, connect
 
@@ -103,7 +107,7 @@ class TeamsBackend:
             found: dict[str, Any] = {"name": name, "state": state, "view": view}
         except Exception as error:  # an unreachable team must not hide the others
             found = {"name": name, "error": error_code(error)}
-        found["controls"] = name in self.hosts
+        found["controls"] = name in self.hosts or self.preview_controls
         return found
 
     def overview(self) -> dict[str, Any]:
@@ -121,7 +125,8 @@ class TeamsBackend:
         return read(query) if read else {"total": 0, "items": [], "next": None}
 
     def control(self, body: object) -> dict[str, Any]:
-        """Pause or resume the whole team: `{team, action, confirm: true[, reason]}`.
+        """Pause or resume the whole team: `{team, action, confirm: true[, reason]}`; or release
+        one stuck claim: `{team, action: "release", collection, record, confirm: true[, reason]}`.
 
         Nothing happens without `confirm: true` (the page asks first). Pausing needs the
         kernel to accept the supervisor's live read of the team. A paused team's supervisor is
@@ -131,10 +136,13 @@ class TeamsBackend:
         """
         if not isinstance(body, dict) or not {"team", "action", "confirm"} <= set(body):
             raise DashboardError("invalid_control")
-        if set(body) - {"team", "action", "confirm", "reason"}:
-            raise DashboardError("invalid_control")
         name, action, reason = body["team"], body["action"], body.get("reason")
-        if action not in ("pause", "resume") or body["confirm"] is not True:
+        allowed = {"team", "action", "confirm", "reason"}
+        if action == "release":
+            allowed |= {"collection", "record"}
+        if set(body) - allowed or body["confirm"] is not True:
+            raise DashboardError("invalid_control")
+        if action not in ("pause", "resume", "release"):
             raise DashboardError("invalid_control")
         if reason is not None and not isinstance(reason, str):
             raise DashboardError("invalid_control")
@@ -142,6 +150,8 @@ class TeamsBackend:
             raise DashboardError("unknown_team", 404)
         if name not in self.hosts:
             raise DashboardError("controls_unavailable", 404)
+        if action == "release":
+            return self.release(name, body, reason)
         try:
             self.sources[name]()  # the kernel decides, live, who may read the team
             readable = True
@@ -177,6 +187,39 @@ class TeamsBackend:
             raise DashboardError("control_failed", 500) from None
         record("done")
         return {"status": "paused" if action == "pause" else "resumed"}
+
+    def release(self, name: str, body: dict[str, Any], reason: str | None) -> dict[str, Any]:
+        """Take back one stuck claim. The kernel decides, live: only the collection's supervisor
+        may release, and the change is written to the record's history and the journal."""
+        collection, record = body.get("collection"), body.get("record")
+        if not (isinstance(collection, str) and NAME.match(collection)):
+            raise DashboardError("invalid_control")
+        if not (isinstance(record, str) and RECORD.match(record)):
+            raise DashboardError("invalid_control")
+        read = self.releases.get(name)
+        if read is None:
+            raise DashboardError("controls_unavailable", 404)
+        kit, _, applier = apply_modules()
+        audit = applier.audit_path(kit, kit.load_host(self.hosts[name]))
+
+        def write(outcome: str) -> None:
+            at = datetime.now(UTC).isoformat(timespec="seconds")
+            line = {"at": at, "control": "release", "by": "dashboard", "outcome": outcome}
+            line |= {"collection": collection, "record": record}
+            with audit.open("a") as out:
+                out.write(json.dumps(line) + "\n")
+
+        try:
+            write("started")  # a change that cannot be recorded is not made
+        except OSError:
+            raise DashboardError("audit_unavailable", 500) from None
+        try:
+            found = read(collection, record, reason or "released from the dashboard")
+        except Exception:
+            write("failed")
+            raise DashboardError("control_failed", 500) from None
+        write("done")
+        return {"status": "released" if found.get("released") else "not_claimed"}
 
     def detail(self, kind: str, query: dict[str, Any]) -> dict[str, Any]:
         """A member's page (`kind` "member") or one run's tool calls ("calls"), as the team's
@@ -313,6 +356,28 @@ def kernel_detail(host_file: Path) -> Callable[[str, dict[str, Any]], dict[str, 
     return read
 
 
+def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]:
+    """One team's stuck-claim release, as its supervisor through its host file."""
+    kit = load("teamkit")
+    host = kit.load_host(host_file)
+    namespace = kit._names(host)[0]
+
+    def release(collection: str, record: str, reason: str) -> dict[str, Any]:
+        kernel = kit.client(host)
+        try:
+            found: dict[str, Any] = kernel.request(
+                "POST",
+                f"/collections/{collection}/records/{record}/release",
+                params={"namespace": namespace},
+                json={"reason": reason},
+            )
+            return found
+        finally:
+            kernel.close()
+
+    return release
+
+
 def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
     view = json.loads(path.read_text())
     return lambda: view
@@ -327,6 +392,11 @@ def main(argv: list[str]) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--teams", type=Path, help="the teams file, naming one host file each")
     source.add_argument("--fixtures", nargs="+", metavar="NAME=FILE", help="recorded overviews")
+    parser.add_argument(
+        "--preview-controls",
+        action="store_true",
+        help="with --fixtures, show the controls (they do nothing): for screenshots",
+    )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=base.LOOPBACK, help="loopback only; others are refused")
     args = parser.parse_args(argv)
@@ -338,6 +408,7 @@ def main(argv: list[str]) -> int:
                 {n: mail for n, (_, mail) in kernels.items()},
                 dict(read_teams(args.teams)),
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
+                releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [item.partition("=") for item in args.fixtures]
@@ -345,6 +416,7 @@ def main(argv: list[str]) -> int:
             backend = TeamsBackend(
                 {n: fixture_source(Path(f)) for n, _, f in pairs},
                 details={n: base.FixtureBackend(v).detail for n, v in views.items()},
+                preview_controls=args.preview_controls,
             )
         httpd = server(backend, args.port, args.bind)
     except DashboardError as error:
