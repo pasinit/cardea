@@ -146,7 +146,10 @@ function showPaused(found) {
   const pause = found.pause || {};
   const when = el("p");
   if (pause.since) {
-    const since = el("time", pause.since);
+    const at = new Date(pause.since);
+    const words = Number.isNaN(at.getTime()) ? pause.since
+      : at.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+    const since = el("time", words);
     since.setAttribute("datetime", pause.since);
     when.append("Paused since ", since, ". ");
   }
