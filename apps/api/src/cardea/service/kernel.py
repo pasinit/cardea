@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -700,7 +700,7 @@ class Kernel:
             if self._mirrors is None:
                 host = self.workers.host if self.workers is not None else None
                 self._mirrors = mirror.MirrorRefresher(host)
-            return mirror.refresh_handler(self._mirrors)
+            return cast(Handler, mirror.refresh_handler(self._mirrors))
         descriptor = self.operations.get(name)
         executor = descriptor.cardea.executor
         if executor is None:
