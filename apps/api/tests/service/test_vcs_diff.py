@@ -3,6 +3,7 @@ the fake host over real git repositories."""
 
 import asyncio
 import subprocess
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -424,8 +425,8 @@ def test_pr_diff_pages_reassemble_the_whole_patch(
 def test_pr_reviews_newest_first_and_paged(vcs: Vcs, host: FakeGitHub, tmp_path: Path) -> None:
     number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
     for i in range(55):
-        asyncio.run(vcs.comment({"repository": "cardea", "number": number, "body": f"c{i}"},
-                                context().model_copy(update={"effect_key": f"k{i}"})))
+        arguments: dict[str, JsonValue] = {"repository": "cardea", "number": number, "body": "c"}
+        asyncio.run(vcs.comment(arguments, replace(context(), effect_key=f"k{i}")))
     first = pr(vcs, "pr_reviews", number)
     assert len(first["reviews"]) == 50 and first["next_cursor"] == 50 and first["total"] == 55
     second = pr(vcs, "pr_reviews", number, cursor=50)
