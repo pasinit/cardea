@@ -308,21 +308,14 @@ function isPaused(team) {
   return team.state === "paused" || team.error === "principal_disabled";
 }
 
-// The work items a member holds, as the overview lists them: each can be released when stuck.
-function claimsOf(team) {
-  const view = team.view || {};
-  return (view.collections || []).flatMap((c) =>
-    c.status === "ok" ? (c.claimed || []).filter((r) => r.state === "in_progress").map((r) => ({ ...r, collection: c.name })) : []);
-}
-
 function controlKeyOf(team) {
   if (!(team && team.controls && (!team.error || isPaused(team)))) return null;
-  return `${team.name}/${isPaused(team)}/${claimsOf(team).map((r) => `${r.record_id}.${r.claim_epoch}`).join(",")}`;
+  return `${team.name}/${isPaused(team)}`;
 }
 
 let controlKey = null;
 let controlMessage = "";
-// `?confirm=pause` or `?confirm=release` opens that dialog on load: for screenshots of the dialog.
+// `?confirm=pause` opens that dialog on load: for screenshots of the dialog.
 let autoOpen = new URLSearchParams(location.search).get("confirm");
 
 // `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
@@ -389,7 +382,7 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   box.scrollIntoView({ block: "center" });
 }
 
-// Team-wide Pause / Resume, and Release for each stuck claim.
+// Team-wide Pause / Resume.
 function controls(team) {
   const root = controlsRoot();
   controlKey = controlKeyOf(team);
@@ -412,29 +405,9 @@ function controls(team) {
     failed: `Could not ${verb} the team. Check the team status, then try again.`,
   }));
   actions.append(start);
-  const releases = [];
-  if (!paused) {
-    claimsOf(team).forEach((r) => {
-      const label = `Release claim: ${r.title || r.record_id}`;
-      const button = el("button", label, "danger");
-      button.setAttribute("aria-label", `${label} (held by ${shortName(r.holder)})`);
-      button.addEventListener("click", () => ask(team, {
-        title: `Release the claim on ${r.title || r.record_id}?`,
-        text: `${shortName(r.holder)} stops working on this item and anyone can pick it up. This is recorded in the audit log.`,
-        yes: "Yes, release claim",
-        reasonField: true,
-        act: (reason) => post("/api/control", { team: team.name, action: "release", collection: r.collection, record: r.record_id, confirm: true, reason }),
-        done: "Claim released.",
-        failed: "Could not release the claim. Nothing changed. Try again.",
-      }));
-      releases.push(button);
-    });
-  }
-  const stuck = el("div", null, "actions");
-  stuck.append(...releases);
-  root.replaceChildren(actions, ...(releases.length ? [el("p", "Held items (release only if stuck):", "muted"), stuck] : []), status);
+  root.replaceChildren(actions, status);
   if (autoOpen) {
-    const wanted = autoOpen === "release" ? releases[0] : start; // pause, or resume when paused
+    const wanted = start; // pause, or resume when paused
     autoOpen = null;
     if (wanted) wanted.click();
   }
