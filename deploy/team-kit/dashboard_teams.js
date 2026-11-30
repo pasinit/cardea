@@ -343,6 +343,7 @@ function previewPaused(list) {
 // question, with an optional reason field, and runs `act(reason)` only on the confirming button.
 function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   const root = document.getElementById("controls");
+  if (!root) return;
   const box = el("div", null, "confirm");
   box.setAttribute("role", "alertdialog");
   box.setAttribute("aria-labelledby", "confirm-title");
@@ -381,6 +382,7 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
 // Team-wide Pause / Resume, and Release for each stuck claim.
 function controls(team) {
   const root = document.getElementById("controls");
+  if (!root) return; // fixture pages that carry no controls area
   controlKey = controlKeyOf(team);
   if (!controlKey) return root.replaceChildren();
   const paused = isPaused(team);
