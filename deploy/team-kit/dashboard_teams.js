@@ -316,6 +316,20 @@ let controlMessage = "";
 // `?confirm=pause` or `?confirm=release` opens that dialog on load: for screenshots of the dialog.
 let autoOpen = new URLSearchParams(location.search).get("confirm");
 
+// `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
+function previewPaused(list) {
+  if (new URLSearchParams(location.search).get("view") !== "paused") return list;
+  return list.map((t) => {
+    if (!t.view) return t;
+    const view = { ...t.view, state: "paused" };
+    view.pools = (view.pools || []).map((p) => ({
+      ...p,
+      members: p.members.map((m) => ({ ...m, disabled: true, active_task_id: null })),
+    }));
+    return { ...t, state: "paused", view };
+  });
+}
+
 // Every action asks first; the kernel and the host decide, not this page. `ask` shows the
 // question, with an optional reason field, and runs `act(reason)` only on the confirming button.
 function ask(team, { title, text, yes, reasonField, act, done, failed }) {
@@ -352,6 +366,7 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   status.setAttribute("role", "status");
   root.replaceChildren(box, status);
   (reasonField ? reason : confirm).focus();
+  box.scrollIntoView({ block: "center" });
 }
 
 // Team-wide Pause / Resume, and Release for each stuck claim.
@@ -399,7 +414,7 @@ function controls(team) {
   stuck.append(...releases);
   root.replaceChildren(actions, ...(releases.length ? [el("p", "Held items (release only if stuck):", "muted"), stuck] : []), status);
   if (autoOpen) {
-    const wanted = autoOpen === "release" ? releases[0] : start;
+    const wanted = autoOpen === "release" ? releases[0] : start; // pause, or resume when paused
     autoOpen = null;
     if (wanted) wanted.click();
   }
@@ -515,7 +530,7 @@ function draw() {
 
 async function refresh() {
   try {
-    teams = (await get("/api/status")).teams;
+    teams = previewPaused((await get("/api/status")).teams);
     const before = selected;
     if (!teams.some((t) => t.name === selected)) selected = teams.length ? teams[0].name : null;
     if (before === selected && document.getElementById("team").firstChild) {
