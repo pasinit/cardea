@@ -272,7 +272,7 @@ class OverviewClaim(Record):
     age_seconds: int | None
     lease_expires_at: str | None
     waiting_on: OverviewWaitingOn | None = Field(
-        default=None, description="Whose turn it is, from the record's data; None if not recorded."
+        description="Whose turn it is, from the record's data; None if not recorded."
     )
 
 

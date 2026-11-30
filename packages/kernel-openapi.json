@@ -5276,7 +5276,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "description": "Whose turn it is, from the record's data; None if not recorded.",
             "title": "Waiting On"
           }
@@ -5289,7 +5288,8 @@
           "claim_epoch",
           "claimed_at",
           "age_seconds",
-          "lease_expires_at"
+          "lease_expires_at",
+          "waiting_on"
         ],
         "title": "OverviewClaim",
         "type": "object"
