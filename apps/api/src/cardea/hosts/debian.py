@@ -39,6 +39,8 @@ class WorkerHost(Protocol):
 # mutation), so they must give up before other writers' 10 s busy_timeout expires.
 START_TIMEOUT = 8
 CALL_TIMEOUT = 12
+# A mirror refresh is a git fetch bounded at launcher.REFRESH_TIMEOUT, run without the lock.
+MIRROR_TIMEOUT = launcher.REFRESH_TIMEOUT + 5
 # Base64 of the helper's largest output plus framing.
 MAX_RESPONSE = 4 * launcher.MAX_OUTPUT // 3 + 65536
 
@@ -52,7 +54,11 @@ class DebianHost:
                 input=json.dumps(request),
                 text=True,
                 capture_output=True,
-                timeout=START_TIMEOUT if starting else CALL_TIMEOUT,
+                timeout=MIRROR_TIMEOUT
+                if request.get("action") == "refresh_mirror"
+                else START_TIMEOUT
+                if starting
+                else CALL_TIMEOUT,
                 env={"PATH": "/usr/bin:/bin", "LANG": "C"},
                 check=False,
             )
@@ -113,6 +119,10 @@ class DebianHost:
                 **({"workspace_from": workspace_from} if workspace_from else {}),
             }
         )
+
+    def refresh_mirror(self, alias: str) -> bool:
+        """Ask the root helper to fetch the repository host into the alias's mirror."""
+        return bool(self.call({"action": "refresh_mirror", "alias": alias}).get("refreshed"))
 
     def status(self, job: str) -> dict[str, Any]:
         return self.call({"action": "status", "job": job})
