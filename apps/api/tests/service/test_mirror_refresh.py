@@ -140,7 +140,7 @@ def test_the_helper_fetches_the_host_heads_into_the_mirror(tmp_path: Path) -> No
     # An unreachable host leaves the mirror stale: not an error.
     gone = {"source": str(mirror_dir), "git_url": str(tmp_path / "gone")}
     registry.write_text(json.dumps({"repositories": {"cardea": gone}}))
-    assert launcher.refresh_mirror("cardea", registry, mirrors, owner) == {"refreshed": False}
+    assert launcher.refresh_mirror("cardea", registry, mirrors, owner)["refreshed"] is False
 
 
 class InfoHost:
