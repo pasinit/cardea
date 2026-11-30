@@ -320,6 +320,17 @@ class KernelBackend:
         )
         return page
 
+    def release(self, collection: str, record_id: str, reason: str) -> dict[str, Any]:
+        """Take a stuck claim back as the supervisor; the kernel checks the grant live and
+        records who released it and why."""
+        done: dict[str, Any] = self.request(
+            "POST",
+            f"/collections/{collection}/records/{record_id}/release",
+            params={"namespace": self.namespace},
+            json={"reason": reason},
+        )
+        return done
+
     def send(self, role: str, text: str, client_key: str) -> dict[str, Any]:
         return self.send_to({"pool": f"{self.group}.{role}"}, text, client_key)
 
@@ -426,6 +437,8 @@ def handler(
                 step = self.path.removeprefix("/api/settings/")
                 if step in ("preview", "apply") and hasattr(backend, "settings_change"):
                     pass
+                elif self.path == "/api/release" and hasattr(backend, "release_claim"):
+                    pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
                 # A cross-site form cannot send JSON, and a script cannot do so unpreflighted.
@@ -440,6 +453,8 @@ def handler(
                     raise DashboardError("invalid_message") from None
                 if step in ("preview", "apply"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).settings_change(step, body))
+                if self.path == "/api/release":
+                    return self.json(HTTPStatus.OK, cast(Any, backend).release_claim(body))
                 self.json(HTTPStatus.CREATED, send_message(backend, body))
 
             self.guarded(post)

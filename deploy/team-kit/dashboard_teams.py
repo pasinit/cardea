@@ -77,6 +77,11 @@ def error_code(error: Exception) -> str:
     return code if isinstance(code, str) and NAME.match(code) else "unreachable"
 
 
+_ORDER = ["team", "collection", "record_id", "reason"]
+COLLECTION = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+RECORD = re.compile(r"rec-[0-9a-f]{32}")
+
+
 class TeamsBackend:
     """Reads every team's overview; `sources` maps a team name to a function returning its view.
 
@@ -90,8 +95,10 @@ class TeamsBackend:
         hosts: dict[str, Path] | None = None,
         connect: Callable[[dict[str, Any]], Any] | None = None,
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
+        releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
     ) -> None:
         self.sources, self.mails = sources, mails or {}
+        self.releases = releases or {}
         self.details = details or {}
         self.hosts, self.connect = hosts or {}, connect
 
@@ -126,6 +133,28 @@ class TeamsBackend:
         if read is None:
             raise DashboardError("detail_unavailable", 404)
         return read(kind, query)
+
+    def release_claim(self, body: object) -> dict[str, Any]:
+        """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
+        wanted = {"team", "collection", "record_id", "reason"}
+        if not isinstance(body, dict) or set(body) != wanted:
+            raise DashboardError("invalid_release")
+        team, collection, record_id, reason = (body[k] for k in _ORDER)
+        if team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(collection, str)
+            and COLLECTION.fullmatch(collection)
+            and isinstance(record_id, str)
+            and RECORD.fullmatch(record_id)
+            and isinstance(reason, str)
+            and 1 <= len(reason.strip()) <= 500
+        ):
+            raise DashboardError("invalid_release")
+        release = self.releases.get(team)
+        if release is None:
+            raise DashboardError("release_unavailable", 404)
+        return release(collection, record_id, reason.strip())
 
     def _settings_team(self, name: object) -> Path:
         """The team's host file, once the kernel has confirmed the caller is its supervisor."""
@@ -251,13 +280,31 @@ def kernel_detail(host_file: Path) -> Callable[[str, dict[str, Any]], dict[str, 
     return read
 
 
+def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]:
+    """One team's claim release, sent as its supervisor through its host file."""
+    kit = load("teamkit")
+    host = kit.load_host(host_file)
+    namespace, group, _, _ = kit._names(host)
+
+    def release(collection: str, record_id: str, reason: str) -> dict[str, Any]:
+        kernel = kit.client(host)
+        try:
+            backend = base.KernelBackend(kernel.request, namespace, group)
+            done: dict[str, Any] = backend.release(collection, record_id, reason)
+            return done
+        finally:
+            kernel.close()
+
+    return release
+
+
 def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
     view = json.loads(path.read_text())
     return lambda: view
 
 
 def server(backend: TeamsBackend, port: int = DEFAULT_PORT, bind: str = base.LOOPBACK) -> Any:
-    return base.server(backend, port, bind, static=STATIC, writable=False)  # settings: own routes
+    return base.server(backend, port, bind, static=STATIC, writable=False)  # settings, release: own routes
 
 
 def main(argv: list[str]) -> int:
@@ -276,6 +323,7 @@ def main(argv: list[str]) -> int:
                 {n: mail for n, (_, mail) in kernels.items()},
                 dict(read_teams(args.teams)),
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
+                releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [item.partition("=") for item in args.fixtures]

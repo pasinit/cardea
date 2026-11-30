@@ -82,7 +82,51 @@ function plain(state) {
   return String(state).replace(/_/g, " ");
 }
 
-function work(view) {
+async function post(path, body) {
+  const response = await fetch(path, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const found = await response.json();
+  if (!response.ok) throw new Error(found.code);
+  return found;
+}
+
+// Taking a stuck claim back asks for a reason first; the kernel checks the supervisor live
+// and records the reason. Nothing changes until "Release claim" is pressed.
+function releaseControl(team, collection, record) {
+  const box = el("div", null, "release");
+  const open = el("button", "Release…");
+  open.addEventListener("click", () => {
+    const reason = el("input");
+    reason.placeholder = "Why take it back?";
+    reason.maxLength = 500;
+    const confirm = el("button", "Release claim");
+    const cancel = el("button", "Cancel");
+    const result = el("p", null, "muted");
+    cancel.addEventListener("click", () => box.replaceChildren(open));
+    confirm.addEventListener("click", async () => {
+      if (!reason.value.trim()) return result.replaceChildren(document.createTextNode("A reason is required."));
+      confirm.disabled = true;
+      try {
+        await post("/api/release", { team, collection, record_id: record.record_id, reason: reason.value.trim() });
+        box.replaceChildren(el("span", "Released", "muted"));
+        refresh();
+      } catch (error) {
+        confirm.disabled = false;
+        result.className = "bad";
+        result.textContent = `Not released: ${error.message}`;
+      }
+    });
+    box.replaceChildren(reason, confirm, cancel, result);
+  });
+  box.append(open);
+  return box;
+}
+
+function work(view, team) {
   const box = el("div");
   view.collections.forEach((c) => {
     if (c.status !== "ok") return box.append(el("p", `${c.name}: unavailable`, "bad"));
@@ -101,6 +145,7 @@ function work(view) {
       held.forEach((r) => {
         const item = el("div", null, "item");
         item.append(el("div", r.title || r.record_id), el("span", `${shortName(r.holder)}, ${ago(r.claimed_at)}`, "muted"));
+        if (team) item.append(releaseControl(team, c.name, r));
         col.append(item);
       });
       const rest = count - held.length;
@@ -279,7 +324,7 @@ function overview(team) {
   const grid = el("div", null, "grid");
   allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
   box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
-  box.append(...section("Work", work(view)), ...section("Mail", mail(view)));
+  box.append(...section("Work", work(view, team.name)), ...section("Mail", mail(view)));
   box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
   return box;
 }
