@@ -121,7 +121,11 @@ class DebianHost:
 
     def refresh_mirror(self, alias: str) -> bool:
         """Ask the root helper to fetch the repository host into the alias's mirror."""
-        return bool(self.call({"action": "refresh_mirror", "alias": alias}).get("refreshed"))
+        return bool(self.refresh_mirror_info(alias).get("refreshed"))
+
+    def refresh_mirror_info(self, alias: str) -> dict[str, Any]:
+        """The helper's answer: refreshed, and the branch heads and changed names or a code."""
+        return self.call({"action": "refresh_mirror", "alias": alias})
 
     def status(self, job: str) -> dict[str, Any]:
         return self.call({"action": "status", "job": job})

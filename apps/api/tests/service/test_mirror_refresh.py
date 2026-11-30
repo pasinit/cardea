@@ -54,7 +54,7 @@ def test_refresh_is_rate_limited_per_repository() -> None:
     assert asyncio.run(refresher.refresh("cardea")) is True
     assert asyncio.run(refresher.refresh("cardea")) is False  # inside the interval
     assert asyncio.run(refresher.refresh("other")) is True  # another repository
-    clock.now += 6
+    clock.now += 11
     assert asyncio.run(refresher.refresh("cardea")) is True
     assert host.calls == ["cardea", "other", "cardea"]
 
@@ -128,7 +128,7 @@ def test_the_helper_fetches_the_host_heads_into_the_mirror(tmp_path: Path) -> No
     with pytest.raises(subprocess.CalledProcessError):
         git(mirror_dir, "cat-file", "-e", head)
     done = launcher.refresh_mirror("cardea", registry, mirrors, owner)
-    assert done == {"refreshed": True}
+    assert done["refreshed"] is True
     git(mirror_dir, "cat-file", "-e", head)
     # The request names an alias, never a path or a URL; unknown aliases are refused.
     with pytest.raises(launcher.Rejected):
@@ -140,4 +140,74 @@ def test_the_helper_fetches_the_host_heads_into_the_mirror(tmp_path: Path) -> No
     # An unreachable host leaves the mirror stale: not an error.
     gone = {"source": str(mirror_dir), "git_url": str(tmp_path / "gone")}
     registry.write_text(json.dumps({"repositories": {"cardea": gone}}))
-    assert launcher.refresh_mirror("cardea", registry, mirrors, owner) == {"refreshed": False}
+    assert launcher.refresh_mirror("cardea", registry, mirrors, owner)["refreshed"] is False
+
+
+class InfoHost:
+    def __init__(self, results: list[dict[str, Any]]) -> None:
+        self.results = results
+        self.calls = 0
+
+    def refresh_mirror(self, alias: str) -> bool:
+        return bool(self.refresh_mirror_info(alias).get("refreshed"))
+
+    def refresh_mirror_info(self, alias: str) -> dict[str, Any]:
+        self.calls += 1
+        return self.results.pop(0)
+
+
+def test_vcs_refresh_lists_heads_and_is_cached_inside_the_window() -> None:
+    clock = Clock()
+    host = InfoHost(
+        [{"refreshed": True, "refs": [["main", "a" * 40]], "refs_total": 3, "changed": ["main"]}]
+    )
+    refresher = mirror.MirrorRefresher(host, clock=clock)
+    first = asyncio.run(refresher.refresh_now("cardea"))
+    assert first["refreshed"] and not first["cached"]
+    assert first["refs"] == [{"name": "main", "sha": "a" * 40}]
+    assert first["truncated"] == 2 and first["changed"] == ["main"]
+    clock.now += 3
+    second = asyncio.run(refresher.refresh_now("cardea"))
+    assert second["cached"] is True and second["age_seconds"] == 3 and host.calls == 1
+    assert second["refs"] == first["refs"]
+
+
+def test_vcs_refresh_failure_is_a_short_code() -> None:
+    host = InfoHost([{"refreshed": False, "code": "https://user:secret@host/x"}])
+    result = asyncio.run(mirror.MirrorRefresher(host, clock=Clock()).refresh_now("cardea"))
+    assert result["refreshed"] is False and result["code"] == "host_unreachable"
+    assert "secret" not in str(result)
+
+
+def test_vcs_refresh_without_a_host_reports_a_code() -> None:
+    result = asyncio.run(mirror.MirrorRefresher(None).refresh_now("cardea"))
+    assert result["refreshed"] is False and result["code"] == "host_unreachable"
+
+
+def test_vcs_refresh_descriptor_needs_the_repo_grant() -> None:
+    (descriptor,) = mirror.descriptors()
+    assert descriptor.name == "vcs.refresh" and descriptor.cardea.effect == "read"
+    assert descriptor.cardea.resource is not None
+    assert descriptor.cardea.resource.grant == "repo"
+
+
+def test_helper_returns_refs_and_changed(tmp_path: Path) -> None:
+    mirrors = tmp_path / "mirrors"
+    mirrors.mkdir()
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-b", "main")
+    (origin / "f").write_text("1")
+    git(origin, "add", "f")
+    git(origin, "commit", "-m", "one")
+    mirror_dir = mirrors / "cardea.git"
+    git(tmp_path, "init", "--bare", str(mirror_dir))
+    registry = tmp_path / "repos.json"
+    entry = {"source": str(mirror_dir), "git_url": str(origin)}
+    registry.write_text(json.dumps({"repositories": {"cardea": entry}}))
+    registry.chmod(0o644)
+    result = launcher.refresh_mirror("cardea", registry, mirrors, os.getuid())
+    assert result["refreshed"] is True and result["changed"] == ["main"]
+    assert [name for name, _ in result["refs"]] == ["main"]
+    again = launcher.refresh_mirror("cardea", registry, mirrors, os.getuid())
+    assert again["changed"] == []
