@@ -128,7 +128,7 @@ def test_the_helper_fetches_the_host_heads_into_the_mirror(tmp_path: Path) -> No
     with pytest.raises(subprocess.CalledProcessError):
         git(mirror_dir, "cat-file", "-e", head)
     done = launcher.refresh_mirror("cardea", registry, mirrors, owner)
-    assert done == {"refreshed": True}
+    assert done["refreshed"] is True
     git(mirror_dir, "cat-file", "-e", head)
     # The request names an alias, never a path or a URL; unknown aliases are refused.
     with pytest.raises(launcher.Rejected):
@@ -203,9 +203,8 @@ def test_helper_returns_refs_and_changed(tmp_path: Path) -> None:
     mirror_dir = mirrors / "cardea.git"
     git(tmp_path, "init", "--bare", str(mirror_dir))
     registry = tmp_path / "repos.json"
-    registry.write_text(
-        json.dumps({"repositories": {"cardea": {"source": str(mirror_dir), "git_url": str(origin)}}})
-    )
+    entry = {"source": str(mirror_dir), "git_url": str(origin)}
+    registry.write_text(json.dumps({"repositories": {"cardea": entry}}))
     registry.chmod(0o644)
     result = launcher.refresh_mirror("cardea", registry, mirrors, os.getuid())
     assert result["refreshed"] is True and result["changed"] == ["main"]

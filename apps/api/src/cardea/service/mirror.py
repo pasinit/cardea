@@ -13,8 +13,8 @@ never raised, because the mirror is only a cache of the repository host.
 import asyncio
 import logging
 import time
-from datetime import UTC, datetime
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, cast
 
 logger = logging.getLogger("cardea.mirror")
@@ -90,10 +90,7 @@ class MirrorRefresher:
         lock = self._locks.setdefault(alias, asyncio.Lock())
         async with lock:
             last = self._results.get(alias)
-            fresh = last is not None and self.clock() - self._last.get(alias, -1e18) < (
-                self.min_interval
-            )
-            if last is not None and fresh:
+            if last is not None and self.clock() - self._last[alias] < self.min_interval:
                 taken, result = last
                 return shape(alias, result, cached=True, age=self.clock() - taken)
             if not self.available():
