@@ -435,9 +435,8 @@ def handler(
         def do_POST(self) -> None:
             def post() -> None:
                 step = self.path.removeprefix("/api/settings/")
-                if step in ("preview", "apply") and hasattr(backend, "settings_change"):
-                    pass
-                elif self.path == "/api/release" and hasattr(backend, "release_claim"):
+                own = step in ("preview", "apply") and hasattr(backend, "settings_change")
+                if own or (self.path == "/api/release" and hasattr(backend, "release_claim")):
                     pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
