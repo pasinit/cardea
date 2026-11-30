@@ -24,6 +24,10 @@ dependencies = []
 "vcs.check_repository" = "cardea_vcs_ops:check_repository"
 "vcs.merge" = "cardea_vcs_ops:merge"
 "vcs.read_branch" = "cardea_vcs_ops:read_branch"
+"vcs.pr_view" = "cardea_vcs_ops:pr_view"
+"vcs.pr_checks" = "cardea_vcs_ops:pr_checks"
+"vcs.pr_diff" = "cardea_vcs_ops:pr_diff"
+"vcs.pr_reviews" = "cardea_vcs_ops:pr_reviews"
 "vcs.list_changes" = "cardea_vcs_ops:list_changes"
 "vcs.find_merge" = "cardea_vcs_ops:find_merge"
 
