@@ -82,7 +82,7 @@ function plain(state) {
   return String(state).replace(/_/g, " ");
 }
 
-function work(view) {
+function work(view, team) {
   const box = el("div");
   view.collections.forEach((c) => {
     if (c.status !== "ok") return box.append(el("p", `${c.name}: unavailable`, "bad"));
@@ -101,6 +101,7 @@ function work(view) {
       held.forEach((r) => {
         const item = el("div", null, "item");
         item.append(el("div", r.title || r.record_id), el("span", `${shortName(r.holder)}, ${ago(r.claimed_at)}`, "muted"));
+        if (team && team.controls) item.append(releaseButton(team, c.name, r));
         col.append(item);
       });
       const rest = count - held.length;
@@ -279,7 +280,7 @@ function overview(team) {
   const grid = el("div", null, "grid");
   allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
   box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
-  box.append(...section("Work", work(view)), ...section("Mail", mail(view)));
+  box.append(...section("Work", work(view, team)), ...section("Mail", mail(view)));
   box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
   return box;
 }
@@ -345,7 +346,7 @@ function controlsRoot() {
 
 // Every action asks first; the kernel and the host decide, not this page. `ask` shows the
 // question, with an optional reason field, and runs `act(reason)` only on the confirming button.
-function ask(team, { title, text, yes, reasonField, act, done, failed }) {
+function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, failed }) {
   const root = controlsRoot();
   const box = el("div", null, "confirm");
   box.setAttribute("role", "alertdialog");
@@ -353,9 +354,9 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   const heading = el("b", title);
   heading.id = "confirm-title";
   const reason = el("input");
-  reason.placeholder = "Reason (optional)";
-  reason.maxLength = 200;
-  reason.setAttribute("aria-label", "Reason");
+  reason.placeholder = reasonLabel || "Reason (optional)";
+  reason.maxLength = reasonLabel ? 500 : 200;
+  reason.setAttribute("aria-label", reasonLabel || "Reason");
   const confirm = el("button", yes, "danger");
   const cancel = el("button", "Cancel");
   cancel.addEventListener("click", () => controls(team));
@@ -380,6 +381,26 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   root.replaceChildren(box, status);
   (reasonField ? reason : confirm).focus();
   box.scrollIntoView({ block: "center" });
+}
+
+// Taking a stuck claim back: asks for a reason first; the kernel checks the supervisor live.
+function releaseButton(team, collection, record) {
+  const button = el("button", "Release claim…", "release");
+  button.setAttribute("aria-label", `Release claim on ${record.title || record.record_id}`);
+  button.addEventListener("click", () => ask(team, {
+    title: "Take this claim back?",
+    text: `${record.title || record.record_id} goes back to the queue and its holder stops working on it. This is recorded with your reason.`,
+    yes: "Yes, release the claim",
+    reasonField: true,
+    reasonLabel: "Reason (required)",
+    act: (reason) => {
+      if (!reason.trim()) return Promise.reject(new Error("reason"));
+      return post("/api/release", { team: team.name, collection, record_id: record.record_id, reason: reason.trim() });
+    },
+    done: "Claim released.",
+    failed: "Could not release the claim. Give a reason, check that it is still held, then try again.",
+  }));
+  return button;
 }
 
 // Team-wide Pause / Resume.

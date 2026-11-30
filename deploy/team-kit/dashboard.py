@@ -320,6 +320,17 @@ class KernelBackend:
         )
         return page
 
+    def release(self, collection: str, record_id: str, reason: str) -> dict[str, Any]:
+        """Take a stuck claim back as the supervisor; the kernel checks the grant live and
+        records who released it and why."""
+        done: dict[str, Any] = self.request(
+            "POST",
+            f"/collections/{collection}/records/{record_id}/release",
+            params={"namespace": self.namespace},
+            json={"reason": reason},
+        )
+        return done
+
     def send(self, role: str, text: str, client_key: str) -> dict[str, Any]:
         return self.send_to({"pool": f"{self.group}.{role}"}, text, client_key)
 
@@ -425,7 +436,8 @@ def handler(
             def post() -> None:
                 step = self.path.removeprefix("/api/settings/")
                 settings = step in ("preview", "apply") and hasattr(backend, "settings_change")
-                if settings or (self.path == "/api/control" and hasattr(backend, "control")):
+                own = {"/api/control": "control", "/api/release": "release_claim"}.get(self.path)
+                if settings or (own and hasattr(backend, own)):
                     pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
@@ -439,8 +451,8 @@ def handler(
                     body = json.loads(self.rfile.read(size))
                 except ValueError:
                     raise DashboardError("invalid_message") from None
-                if self.path == "/api/control":
-                    return self.json(HTTPStatus.OK, cast(Any, backend).control(body))
+                if own:
+                    return self.json(HTTPStatus.OK, getattr(backend, own)(body))
                 if step in ("preview", "apply"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).settings_change(step, body))
                 self.json(HTTPStatus.CREATED, send_message(backend, body))

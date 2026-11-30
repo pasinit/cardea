@@ -381,3 +381,34 @@ def test_the_member_page_is_served_and_its_data_comes_from_the_teams_reader() ->
     assert bare == (404, {"code": "detail_unavailable"})
     for method in ("POST", "PUT", "DELETE"):
         assert call(b, method, "/api/member?team=dev&member=a", {})[0] in (404, 501)
+
+
+@pytest.mark.loopback
+def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
+    seen: list[tuple[str, str, str]] = []
+
+    def release(collection: str, record_id: str, reason: str) -> dict[str, Any]:
+        seen.append((collection, record_id, reason))
+        return {"released": True}
+
+    record = "rec-" + "a" * 32
+    module = teams()
+    web = module.TeamsBackend({"dev": lambda: fixture()}, releases={"dev": release})
+    body = {"team": "dev", "collection": "work", "record_id": record, "reason": " stuck "}
+    assert call(web, "POST", "/api/release", body) == (200, {"released": True})
+    assert seen == [("work", record, "stuck")]
+    for bad in (
+        {**body, "record_id": "../x"},
+        {**body, "collection": "A b"},
+        {**body, "reason": "  "},
+        {**body, "reason": "x" * 501},
+        {**body, "extra": 1},
+        {"team": "dev"},
+    ):
+        assert call(web, "POST", "/api/release", bad)[0] == 400
+    assert call(web, "POST", "/api/release", {**body, "team": "nope"})[0] == 404
+    assert len(seen) == 1
+    # Without a reader for the team, nothing is sent.
+    bare = module.TeamsBackend({"dev": lambda: fixture()})
+    assert call(bare, "POST", "/api/release", body)[0] == 404
+    assert len(seen) == 1

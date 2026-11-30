@@ -50,6 +50,7 @@ DEFAULT_PORT = 8766
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONFIRM = re.compile(r"^[0-9a-f]{64}$")
 RECORD = re.compile(r"^rec-[0-9a-f]{32}$")
+COLLECTION = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
@@ -93,8 +94,10 @@ class TeamsBackend:
         connect: Callable[[dict[str, Any]], Any] | None = None,
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
         preview_controls: bool = False,
+        releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
     ) -> None:
         self.sources, self.mails = sources, mails or {}
+        self.releases = releases or {}
         self.preview_controls = preview_controls
         self.details = details or {}
         self.hosts, self.connect = hosts or {}, connect
@@ -122,6 +125,33 @@ class TeamsBackend:
             raise DashboardError("unknown_team", 404)
         read = self.mails.get(team)
         return read(query) if read else {"total": 0, "items": [], "next": None}
+
+    def release_claim(self, body: object) -> dict[str, Any]:
+        """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
+        wanted = {"team", "collection", "record_id", "reason"}
+        if not isinstance(body, dict) or set(body) != wanted:
+            raise DashboardError("invalid_release")
+        team, collection, record_id, reason = (
+            body["team"],
+            body["collection"],
+            body["record_id"],
+            body["reason"],
+        )
+        if not isinstance(team, str) or team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(collection, str)
+            and COLLECTION.match(collection)
+            and isinstance(record_id, str)
+            and RECORD.match(record_id)
+            and isinstance(reason, str)
+            and 1 <= len(reason.strip()) <= 500
+        ):
+            raise DashboardError("invalid_release")
+        release = self.releases.get(team)
+        if release is None:
+            raise DashboardError("release_unavailable", 404)
+        return release(collection, record_id, reason.strip())
 
     def control(self, body: object) -> dict[str, Any]:
         """Pause or resume the whole team: `{team, action, confirm: true[, reason]}`.
@@ -316,6 +346,24 @@ def kernel_detail(host_file: Path) -> Callable[[str, dict[str, Any]], dict[str, 
     return read
 
 
+def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]:
+    """One team's claim release, sent as its supervisor through its host file."""
+    kit = load("teamkit")
+    host = kit.load_host(host_file)
+    namespace, group, _, _ = kit._names(host)
+
+    def release(collection: str, record_id: str, reason: str) -> dict[str, Any]:
+        kernel = kit.client(host)
+        try:
+            backend = base.KernelBackend(kernel.request, namespace, group)
+            done: dict[str, Any] = backend.release(collection, record_id, reason)
+            return done
+        finally:
+            kernel.close()
+
+    return release
+
+
 def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
     view = json.loads(path.read_text())
     return lambda: view
@@ -346,6 +394,7 @@ def main(argv: list[str]) -> int:
                 {n: mail for n, (_, mail) in kernels.items()},
                 dict(read_teams(args.teams)),
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
+                releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [item.partition("=") for item in args.fixtures]
