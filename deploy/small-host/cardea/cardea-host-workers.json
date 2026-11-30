@@ -464,6 +464,90 @@
         "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
         "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
       }
+    },
+    "vcs-pr-view": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.operation_worker",
+        "vcs.pr_view"
+      ],
+      "profiles": [
+        "vcs"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-vcs",
+        "/opt/cardea-code/repositories.json"
+      ],
+      "env": {
+        "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
+    },
+    "vcs-pr-checks": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.operation_worker",
+        "vcs.pr_checks"
+      ],
+      "profiles": [
+        "vcs"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-vcs",
+        "/opt/cardea-code/repositories.json"
+      ],
+      "env": {
+        "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
+    },
+    "vcs-pr-diff": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.operation_worker",
+        "vcs.pr_diff"
+      ],
+      "profiles": [
+        "vcs"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-vcs",
+        "/opt/cardea-code/repositories.json"
+      ],
+      "env": {
+        "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
+    },
+    "vcs-pr-reviews": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.operation_worker",
+        "vcs.pr_reviews"
+      ],
+      "profiles": [
+        "vcs"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-vcs",
+        "/opt/cardea-code/repositories.json"
+      ],
+      "env": {
+        "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
     }
   }
 }

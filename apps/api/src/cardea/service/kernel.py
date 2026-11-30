@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from functools import partial
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import sqlalchemy as sa
@@ -24,6 +24,7 @@ from cardea.service import (
     host_budget,
     loopback,
     mailbox,
+    mirror,
     replies,
     spend,
 )
@@ -472,6 +473,7 @@ class Kernel:
         self.harnesses = harnesses
         # Confined operation workers under host-owner profiles (ADR-028).
         self.workers = workers
+        self._mirrors: mirror.MirrorRefresher | None = None
         # Concurrent agent sessions; each holds a model session and its tool endpoint.
         self.session_limit = 1
         # Attempt observability (heartbeat, harness output bounds, per-attempt files).
@@ -694,13 +696,21 @@ class Kernel:
             return self.recent_runs.handler
         if name in APPROVAL_OPERATIONS:
             return approval_requests.decide_handler(self)
+        if name == mirror.REFRESH:
+            if self._mirrors is None:
+                host = self.workers.host if self.workers is not None else None
+                self._mirrors = mirror.MirrorRefresher(host)
+            return cast(Handler, mirror.refresh_handler(self._mirrors))
         descriptor = self.operations.get(name)
         executor = descriptor.cardea.executor
         if executor is None:
             return self._gated(self.operations.handler(name), name)
         self.executor_record(name)
         assert self.workers is not None
-        return confined_handler(
+        if self._mirrors is None:
+            self._mirrors = mirror.MirrorRefresher(self.workers.host)
+        refresher = self._mirrors
+        handler = confined_handler(
             self.workers,
             executor.model_copy(update={"then": self.second_phase(name)}),
             descriptor.cardea.timeout_seconds,
@@ -709,7 +719,9 @@ class Kernel:
             gate=lambda context: content_gate.GateEndpoint(
                 self.database, self.content_gate, context, self.endpoint_host
             ),
+            on_rejected=mirror.lazy(refresher, name),
         )
+        return mirror.after(refresher, name, handler)
 
     def _artifact_store(self, limit: int) -> StoreArtifacts | None:
         """Where a confined operation's artifacts go: task-owned objects (ADR-037)."""

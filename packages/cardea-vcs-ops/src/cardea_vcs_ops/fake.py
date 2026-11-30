@@ -431,7 +431,7 @@ class FakeGitHub:
             "user": {"login": login},
             "html_url": f"https://github.test/{repo.owner}/{repo.name}/pull/{number}",
             "head": {"ref": head, "sha": repo.head(head)},
-            "base": {"ref": base},
+            "base": {"ref": base, "sha": repo.head(base) or ""},
         }
         repo.pulls.append(pull)
         return self._done("create_pull", httpx.Response(201, json=pull))
