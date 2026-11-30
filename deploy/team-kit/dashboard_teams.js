@@ -374,7 +374,9 @@ function ask(team, { title, text, yes, reasonField, act, done, failed }) {
   box.append(row);
   const status = el("p", "", "muted");
   status.setAttribute("role", "status");
-  root.replaceChildren(box, status);
+  // The action buttons stay visible above the question.
+  const keep = [...root.children].filter((c) => !c.classList.contains("confirm") && c.getAttribute("role") !== "status");
+  root.replaceChildren(...keep, box, status);
   (reasonField ? reason : confirm).focus();
   box.scrollIntoView({ block: "center" });
 }
