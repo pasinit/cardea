@@ -126,16 +126,17 @@ function waitBoard(c) {
       out.replaceChildren(note(want === "Anyone" ? "No items are in progress or in review." : `No items are waiting on ${want}.`));
       return;
     }
-    out.replaceChildren(
-      table(
-        ["Item", "State", "Holder", "Waiting on", "For"],
-        shown.map(({ r, w }) => [r.title || r.record_id, r.state, r.holder, ...w.cells]),
-      ),
+    const board = table(
+      ["Item", "State", "Holder", "Waiting on", "For"],
+      shown.map(({ r, w }) => [r.title || r.record_id, r.state, r.holder, ...w.cells]),
     );
+    board.classList.add("wait-scroll");
+    out.replaceChildren(board);
   };
   filter.addEventListener("change", draw);
   draw();
   box.append(el("h4", `${c.name}: waiting on`), bar, out);
+  box.append(note("In progress and in review, longest wait first"));
   return box;
 }
 
@@ -601,9 +602,10 @@ async function refresh() {
       draw();
     }
   } catch (error) {
-    document.getElementById("tabs").replaceChildren(el("p", `Cannot read the dashboard: ${error.message}`, "bad"));
+    document.getElementById("tabs").replaceChildren(el("p", `Could not load the work board. Reload to try again.`, "bad"));
   }
 }
 
+document.getElementById("tabs").replaceChildren(note("Loading work board…"));
 refresh();
 setInterval(refresh, 15000);
