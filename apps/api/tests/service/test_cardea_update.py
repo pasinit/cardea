@@ -5,6 +5,8 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 SCRIPT = Path(__file__).parents[4] / "deploy/small-host/cardea/cardea-update.py"
 
 
@@ -60,12 +62,14 @@ def test_the_reference_fakes_are_never_installed() -> None:
     assert {"vcs.merge", "email.send", "env.try"} <= installed
 
 
-def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel() -> None:
+def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     update = module()
     calls: list[tuple[str, ...]] = []
     update.install = lambda target, old: []
     update.helper_ok = lambda: True
-    update.time.sleep = lambda seconds: None
+    monkeypatch.setattr(update.time, "sleep", lambda seconds: None)
 
     def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
         calls.append((user or "", *argv))

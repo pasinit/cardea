@@ -59,7 +59,7 @@ RESERVED_PREFIXES = (
     # Built-in approval operations (ADR-036 slice 4).
     "approvals.",
 )
-BUILTIN_PREFIXES = ("mailbox.", "runs.")
+BUILTIN_PREFIXES = ("mailbox.", "runs.", "vcs.refresh")
 # Room in a receipt's 64 KiB result document for the output and its wrapper keys.
 MAX_RECORDED_OUTPUT_BYTES = MAX_DOCUMENT_BYTES - 64
 _NAME = TypeAdapter(OperationName)
@@ -457,9 +457,13 @@ class Registry:
             if descriptor.name in self.descriptors:
                 raise Fault("operation_duplicate", "Operation is installed twice", 500)
             self.descriptors[descriptor.name] = descriptor
-        from cardea.service import context_sources
+        from cardea.service import context_sources, mirror
 
-        for builtin in (*mailbox.descriptors(), *context_sources.DESCRIPTORS):
+        for builtin in (
+            *mailbox.descriptors(),
+            *context_sources.DESCRIPTORS,
+            *mirror.descriptors(),
+        ):
             # Always present; a copy of another registry's descriptors may carry them.
             self.descriptors.setdefault(builtin.name, builtin)
         self.handlers: dict[str, Any] = dict(handlers or {})
