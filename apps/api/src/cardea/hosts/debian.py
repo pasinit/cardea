@@ -48,17 +48,16 @@ MAX_RESPONSE = 4 * launcher.MAX_OUTPUT // 3 + 65536
 class DebianHost:
     def call(self, request: dict[str, Any]) -> dict[str, Any]:
         starting = request.get("action") in {"start", "start_confined"}
+        timeout = START_TIMEOUT if starting else CALL_TIMEOUT
+        if request.get("action") == "refresh_mirror":
+            timeout = MIRROR_TIMEOUT
         try:
             result = subprocess.run(
                 ["/usr/bin/sudo", "-n", "--", "/usr/libexec/cardea-host"],
                 input=json.dumps(request),
                 text=True,
                 capture_output=True,
-                timeout=MIRROR_TIMEOUT
-                if request.get("action") == "refresh_mirror"
-                else START_TIMEOUT
-                if starting
-                else CALL_TIMEOUT,
+                timeout=timeout,
                 env={"PATH": "/usr/bin:/bin", "LANG": "C"},
                 check=False,
             )

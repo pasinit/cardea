@@ -3,7 +3,7 @@
 The mirrors under `/opt/cardea-code/repos` are read-only to every worker and root-owned, so a
 push or a pull request only reaches them when the host fetches. The kernel asks the root
 helper to do that (`refresh_mirror`): after a successful `vcs.push_branch` or
-`vcs.open_change`, and once when `env.try` or `code.session` find a commit the mirror lacks.
+`vcs.open_change`, and once when `env.try` finds a commit the mirror lacks.
 No agent and no worker fetches into a mirror, and no credential leaves the helper.
 
 Refreshes are serialized per repository and rate limited; a failed one is logged and
@@ -14,9 +14,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from typing import Any, TypeVar, cast
-
-Handler = TypeVar("Handler", bound=Callable[..., Any])
+from typing import Any, cast
 
 logger = logging.getLogger("cardea.mirror")
 
@@ -72,7 +70,9 @@ class MirrorRefresher:
             return bool(done)
 
 
-def after(refresher: MirrorRefresher, name: str, handler: Handler) -> Handler:
+def after[Handler: Callable[..., Any]](
+    refresher: MirrorRefresher, name: str, handler: Handler
+) -> Handler:
     """`handler` followed by a refresh of the mirror, for the operations in `AFTER`."""
     if name not in AFTER:
         return handler
