@@ -696,6 +696,11 @@ class Kernel:
             return self.recent_runs.handler
         if name in APPROVAL_OPERATIONS:
             return approval_requests.decide_handler(self)
+        if name == mirror.REFRESH:
+            if self._mirrors is None:
+                host = self.workers.host if self.workers is not None else None
+                self._mirrors = mirror.MirrorRefresher(host)
+            return mirror.refresh_handler(self._mirrors)
         descriptor = self.operations.get(name)
         executor = descriptor.cardea.executor
         if executor is None:
