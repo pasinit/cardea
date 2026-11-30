@@ -432,17 +432,15 @@ def test_pr_reviews_newest_first_and_paged(vcs: Vcs, host: FakeGitHub, tmp_path:
     assert len(second["reviews"]) == 5 and second["next_cursor"] is None
 
 
-def test_pr_tools_use_only_get_requests(vcs: Vcs, host: FakeGitHub, tmp_path: Path) -> None:
+def test_pr_tools_use_only_get_requests(
+    vcs: Vcs, host: FakeGitHub, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from cardea_vcs_ops.github import GitHub
 
-    writers = {"create_pull", "create_comment", "create_review", "merge", "delete_branch"}
     calls: list[str] = []
-    for name in writers:
-        setattr(GitHub, name, lambda *a, _n=name, **k: calls.append(_n))
-    try:
-        number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
-        for name in ("pr_view", "pr_checks", "pr_diff", "pr_reviews"):
-            pr(vcs, name, number)
-    finally:
-        pass
+    for name in ("create_pull", "create_comment", "create_review", "merge", "delete_branch"):
+        monkeypatch.setattr(GitHub, name, lambda *a, _n=name, **k: calls.append(_n))
+    number = change(host, tmp_path, {"a.py": b"x = 1\n"}, {"a.py": b"x = 2\n"})
+    for name in ("pr_view", "pr_checks", "pr_diff", "pr_reviews"):
+        pr(vcs, name, number)
     assert calls == []
