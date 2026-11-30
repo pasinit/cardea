@@ -101,6 +101,22 @@ async def read_change(arguments: dict[str, JsonValue], ctx: OperationContext) ->
     return await _vcs().read_change(arguments, ctx)
 
 
+async def pr_view(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().pr_view(arguments, ctx)
+
+
+async def pr_checks(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().pr_checks(arguments, ctx)
+
+
+async def pr_diff(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().pr_diff(arguments, ctx)
+
+
+async def pr_reviews(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().pr_reviews(arguments, ctx)
+
+
 async def list_changes(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
     return await _vcs().list_changes(arguments, ctx)
 
