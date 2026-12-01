@@ -362,7 +362,7 @@ function controlKeyOf(team) {
 
 let controlKey = null;
 let controlMessage = "";
-// `?confirm=pause` opens that dialog on load: for screenshots of the dialog.
+// `?confirm=pause` (or `release`, the first board item's) opens that dialog on load: for screenshots of the dialog.
 let autoOpen = new URLSearchParams(location.search).get("confirm");
 
 // `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
@@ -482,7 +482,7 @@ function controls(team) {
   actions.append(start);
   root.replaceChildren(actions, status);
   if (autoOpen) {
-    const wanted = start; // pause, or resume when paused
+    const wanted = autoOpen === "release" ? document.querySelector("button.release") : start; // release, pause, or resume when paused
     autoOpen = null;
     if (wanted) wanted.click();
   }
