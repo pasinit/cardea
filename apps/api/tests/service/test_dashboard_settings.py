@@ -202,5 +202,6 @@ def test_the_page_is_served_and_the_read_only_page_stays_read_only() -> None:
     assert status == 200 and '<script src="/dashboard_settings.js">' in page
     assert call(backend, "GET", "/dashboard_settings.js")[0] == 200
     for read_only in ("dashboard_teams.html", "dashboard_teams.js"):
-        text = (KIT / read_only).read_text().replace('<a href="/settings">Settings</a>', "")
-        assert "settings" not in text.lower().replace("dashboard_", "")
+        text = (KIT / read_only).read_text().lower().replace("dashboard_", "")
+        text = text.replace('<a href="/settings">settings</a>', "")  # the header link
+        assert "settings" not in text

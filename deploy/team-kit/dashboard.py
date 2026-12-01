@@ -472,6 +472,9 @@ def handler(
                 if url.path in ("/api/member", "/api/calls") and hasattr(backend, "detail"):
                     found = cast(Any, backend).detail(url.path[5:], detail_query(url.query))
                     return self.json(HTTPStatus.OK, found)
+                if url.path == "/api/team-replies" and hasattr(backend, "team_replies"):
+                    found = cast(Any, backend).team_replies(mail_query(url.query))
+                    return self.json(HTTPStatus.OK, found)
                 if url.path == "/api/settings" and hasattr(backend, "settings_current"):
                     current = cast(Any, backend).settings_current(mail_query(url.query))
                     return self.json(HTTPStatus.OK, current)
@@ -490,7 +493,9 @@ def handler(
             def post() -> None:
                 step = self.path.removeprefix("/api/settings/")
                 settings = step in ("preview", "apply") and hasattr(backend, "settings_change")
-                if settings or (self.path == "/api/control" and hasattr(backend, "control")):
+                control = self.path == "/api/control" and hasattr(backend, "control")
+                team_message = self.path == "/api/team-message" and hasattr(backend, "team_message")
+                if settings or control or team_message:
                     pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
@@ -506,6 +511,8 @@ def handler(
                     raise DashboardError("invalid_message") from None
                 if self.path == "/api/control":
                     return self.json(HTTPStatus.OK, cast(Any, backend).control(body))
+                if self.path == "/api/team-message":
+                    return self.json(HTTPStatus.CREATED, cast(Any, backend).team_message(body))
                 if step in ("preview", "apply"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).settings_change(step, body))
                 self.json(HTTPStatus.CREATED, send_message(backend, body))

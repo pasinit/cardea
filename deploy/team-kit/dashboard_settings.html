@@ -20,15 +20,16 @@
   .ok { color: #1a7f37; }
   pre { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .5rem .7rem; white-space: pre-wrap; }
   #actions { display: flex; gap: .5rem; margin-top: 1rem; }
-  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; padding: 0 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
-  .top strong { font-size: 1rem; margin-right: auto; }
-  .top a, .back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .5rem; color: #0969da; text-decoration: none; border-bottom: 3px solid transparent; }
-  .top a[aria-current="page"] { color: #1b1f24; font-weight: 600; border-bottom-color: #0969da; }
-  .top a:focus-visible, .back:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
+  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .brand { font-weight: 700; padding: .7rem 0; }
+  .top a, .back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: #57606a; text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current] { color: #1f2328; border-color: #0969da; font-weight: 600; }
+  .top a:focus-visible, .back:focus-visible { outline: 3px solid #0969da; outline-offset: -3px; }
 </style>
 </head>
 <body>
-<header class="top"><strong>Team console</strong><nav aria-label="Main" style="display:flex;gap:.5rem"><a href="/">Teams</a><a href="/settings" aria-current="page">Settings</a></nav></header>
+<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/">Teams</a><a href="/settings" aria-current="page">Settings</a></nav></div></header>
 <a class="back" href="/">← Back to teams</a>
 <h1>Team settings</h1>
 <p class="muted">Only the team's supervisor may change these; the kernel checks that on every step. Nothing changes until you confirm a preview. Credentials are not settings and are never shown.</p>
