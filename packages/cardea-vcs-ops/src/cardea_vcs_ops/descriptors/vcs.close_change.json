@@ -55,7 +55,7 @@
     "executor": {
       "kind": "confined",
       "profile": "vcs",
-      "worker": "vcs-change-admin"
+      "worker": "vcs-close-change"
     },
     "timeout_seconds": 60,
     "idempotency_scope": [
