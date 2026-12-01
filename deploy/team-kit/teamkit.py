@@ -458,7 +458,9 @@ def developer_instructions(
         "its own. If vcs.merge refuses with merge_behind_base, the default branch moved "
         "since your branch was cut: merge the latest base into your branch (no rebase, no "
         "force-push) with a coding session from your branch (base_ref), fixing any "
-        "conflict, such as a duplicate migration revision; push it to the same branch, "
+        "conflict, such as a duplicate migration revision; a merge conflict with main is "
+        "always fixed this way, on the existing pull request, never with a new one; "
+        "push it to the same branch, "
         f"and move the item back to review with {call('resubmit')} and your claim_epoch, "
         "in the same run as that push, so it is reviewed at the new head; merge only once "
         "it is approved again and its checks are green. If a check on your pull request "
@@ -574,6 +576,11 @@ def tl_code_note() -> str:
     )
 
 
+TL_CONFLICT_NOTE = (
+    " When you look at the pull requests of approved items, flag each one that is not "
+    "mergeable (vcs.read_change shows a conflict with main or merge_behind_base) and tell "
+    "its holder to merge main into the existing branch and resubmit; no new pull request."
+)
 TL_MAIL_NOTE = (
     " Mail the UX designer only to ask for the review of a pull request that changes the "
     "interface, or for the design an item needs, never to acknowledge a message."
@@ -1089,6 +1096,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + review_rules
                 + tl_code_note()
                 + TL_MAIL_NOTE
+                + TL_CONFLICT_NOTE
                 + TL_BOARD_NOTE
                 + (TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
