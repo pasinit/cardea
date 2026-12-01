@@ -1147,3 +1147,20 @@ def test_check_state_summarises_completed_runs() -> None:
     assert check_state([run("success"), run("failure")]) == "failing"
     assert check_state([run("cancelled")]) == "failing"
     assert check_state([run("failure"), run(None, "in_progress")]) == "pending"
+
+
+def test_a_ux_mock_pull_request_does_not_hold_the_record(
+    host: FakeGitHub, vcs: Vcs, tmp_path: Path
+) -> None:
+    import asyncio
+    from dataclasses import replace
+
+    record = "rec-" + "c" * 32
+    for branch in (f"agent/eng/mock-{record}-v1", "agent/eng/code"):
+        branch_on_host(host, tmp_path, branch)
+    context = replace(caller("eng"), check_content=lambda **_: None)
+    mock_args = open_args(f"agent/eng/mock-{record}-v1", record)
+    mock = asyncio.run(vcs.open_change(mock_args, context))
+    seen = replace(context, evidence={"existing": (earlier_open(mock_args, mock),)})
+    code = asyncio.run(vcs.open_change(open_args("agent/eng/code", record), seen))
+    assert code["number"] == 2
