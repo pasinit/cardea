@@ -397,6 +397,10 @@ def test_each_team_reports_its_state() -> None:
 def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
     page = (KIT / "dashboard_teams.html").read_text()
+    body = page.replace("<style>", "", 1).split("</style>")[1]
+    # The one fixed header holds the two static page links; nothing else may link.
+    header, _, rest = body.partition("</header>")
+    assert header.count("href") == 2
     for unsafe in (
         "innerHTML",
         "outerHTML",
@@ -405,10 +409,7 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
         "eval(",
         "href",
     ):
-        assert (
-            unsafe not in script
-            and unsafe not in page.replace("<style>", "", 1).split("</style>")[1]
-        )
+        assert unsafe not in script and unsafe not in rest
     assert "createElement" in script and "textContent" in script
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page
     assert "@media (max-width: 600px)" in page and "overflow-x: auto" in page
