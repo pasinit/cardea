@@ -85,7 +85,6 @@ def error_code(error: Exception) -> str:
     return code if isinstance(code, str) and NAME.match(code) else "unreachable"
 
 
-_ORDER = ["team", "collection", "record_id", "reason"]
 COLLECTION = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 RECORD = re.compile(r"rec-[0-9a-f]{32}")
 
