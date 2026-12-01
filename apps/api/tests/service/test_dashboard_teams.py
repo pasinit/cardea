@@ -363,10 +363,7 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
         "eval(",
         "href",
     ):
-        assert (
-            unsafe not in script
-            and unsafe not in body
-        )
+        assert unsafe not in script and unsafe not in body
     assert "createElement" in script and "textContent" in script
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page
     assert "@media (max-width: 600px)" in page and "overflow-x: auto" in page
