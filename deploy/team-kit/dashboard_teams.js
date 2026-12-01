@@ -126,6 +126,99 @@ function work(view) {
   return view.collections.length ? box : note("No work items.");
 }
 
+// Whose turn it is on the items being worked (`waiting_on`), and for how long.
+const WAITING = ["dev", "ux", "pe", "tl", "owner", "merger"];
+const STALE_MS = 24 * 3600 * 1000;
+const WAIT_BOARD_ERROR = "Could not load the work board. Reload to try again.";
+let waitFilter = "";
+
+// "40 min", "3 h 10 min", "2 d 4 h"; a whole unit drops the smaller one ("1 h", "1 d").
+function waitAge(ms) {
+  const minutes = Math.max(0, Math.floor(ms / 60000));
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
+}
+
+// The items being worked, longest wait first; those without a recorded turn last.
+function waitingItems(view) {
+  const now = Date.parse(view.as_of);
+  const rows = [];
+  (view.collections || []).forEach((c) => {
+    if (c.status !== "ok") return;
+    (c.claimed || []).forEach((r) => {
+      if (r.state !== "in_progress" && r.state !== "in_review") return;
+      const since = Date.parse(r.waiting_since);
+      const known = WAITING.includes(r.waiting_on) && !Number.isNaN(since) && !Number.isNaN(now);
+      rows.push({ r, on: known ? r.waiting_on : null, ms: known ? Math.max(0, now - since) : null });
+    });
+  });
+  return rows.sort((a, b) => (a.ms === null) - (b.ms === null) || (b.ms || 0) - (a.ms || 0));
+}
+
+function waitingRows(rows) {
+  return rows.map(({ r, on, ms }) => {
+    const turn = el("td");
+    if (on) turn.append(el("span", on, `who who-${on}`));
+    else turn.append(el("span", "not recorded", "muted"));
+    const age = el("td");
+    if (ms === null) age.append(el("span", "\u2013", "muted"));
+    else if (ms > STALE_MS) age.append(el("span", `${waitAge(ms)} (stale)`, "stale"));
+    else age.append(waitAge(ms));
+    const tr = el("tr");
+    tr.append(el("td", r.title || r.record_id), el("td", r.state), el("td", r.holder), turn, age);
+    return tr;
+  });
+}
+
+function waitingBoard(view) {
+  const box = el("div");
+  const items = waitingItems(view);
+  const filters = el("div", null, "filters");
+  const label = el("label", "Waiting on ");
+  const select = el("select");
+  select.setAttribute("aria-label", "Waiting on");
+  ["Anyone", ...WAITING].forEach((w) => {
+    const option = el("option", w);
+    option.value = w === "Anyone" ? "" : w;
+    select.append(option);
+  });
+  select.value = waitFilter;
+  label.append(select);
+  filters.append(label);
+  const out = el("div");
+  const draw = () => {
+    out.textContent = "";
+    const shown = waitFilter ? items.filter((i) => i.on === waitFilter) : items;
+    if (!shown.length) {
+      out.append(note(waitFilter ? `No items are waiting on ${waitFilter}.` : "No items are in progress or in review."));
+      return;
+    }
+    const t = el("table");
+    t.append(el("caption", "In progress and in review, longest wait first", "muted"));
+    const head = el("tr");
+    ["Item", "State", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
+    const thead = el("thead");
+    thead.append(head);
+    const tbody = el("tbody");
+    tbody.append(...waitingRows(shown));
+    t.append(thead, tbody);
+    const wrap = el("div", null, "scroll");
+    wrap.append(t);
+    out.append(wrap);
+  };
+  select.addEventListener("change", () => {
+    waitFilter = select.value;
+    draw();
+  });
+  draw();
+  box.append(filters, out);
+  return box;
+}
+
 function mail(view) {
   const rows = view.mailbox.addresses.map((a) => [a.address, a.pending, a.in_flight, a.dead]);
   return rows.length ? table(["Address", "Pending", "In flight", "Dead"], rows) : note("No messages.");
@@ -280,6 +373,7 @@ function overview(team) {
   if (!team.view) {
     // Nothing could be read: each section says so, and the banner offers the retry.
     box.append(...heading("Work", paused), sectionError("work"), ...heading("Mail", paused), sectionError("mail"));
+    box.append(...section("Waiting on", el("p", WAIT_BOARD_ERROR, "bad")));
     return box;
   }
   const view = team.view;
@@ -288,7 +382,7 @@ function overview(team) {
   const grid = el("div", null, "grid");
   allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
   box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
-  box.append(...heading("Work", paused), work(view), ...heading("Mail", paused), mail(view));
+  box.append(...heading("Work", paused), work(view), ...section("Waiting on", waitingBoard(view)), ...heading("Mail", paused), mail(view));
   box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
   return box;
 }

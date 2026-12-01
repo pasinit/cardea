@@ -815,6 +815,10 @@ def work_collection(host: dict[str, Any]) -> dict[str, Any]:
                     "title": {"type": "string"},
                     "body": {"type": "string"},
                     "change": {"type": "integer"},
+                    "waiting_on": {
+                        "enum": ["dev", "ux", "pe", "tl", "owner", "merger"],
+                    },
+                    "waiting_since": {"type": "string"},
                 },
                 "required": ["title"],
             },
