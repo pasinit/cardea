@@ -46,7 +46,7 @@ MOCKS = "docs/mocks"
 # paths are fixed in the catalog: two per page, so at most 16 files, 8 pages.
 MAX_BYTES = 256 * 1024
 MAX_TOTAL = 1024 * 1024
-MAX_PAGES = 10
+MAX_PAGES = 7
 # A text report of what each page shows, for a reader who cannot open images: one artifact.
 REPORT = "report.txt"
 REPORT_BYTES = 64 * 1024
@@ -647,7 +647,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             proxy = measuring(running[1])
             origin = f"http://127.0.0.1:{proxy.server_port}"
             urls += [origin + route for route in dashboard_routes(args.root)]
-        urls += [f"{base}/{name}" for name in names]
+        room = max(MAX_PAGES - len(urls), 0) if running is not None else len(names)
+        urls += [f"{base}/{name}" for name in names[:room]]  # mocks fill the pages left over
         skipped = urls[MAX_PAGES:]
         results = capture(binary, urls[:MAX_PAGES], args.out)
     finally:
