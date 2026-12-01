@@ -46,7 +46,7 @@ MOCKS = "docs/mocks"
 # paths are fixed in the catalog: two per page, so at most 16 files, 8 pages.
 MAX_BYTES = 256 * 1024
 MAX_TOTAL = 1024 * 1024
-MAX_PAGES = 7
+MAX_PAGES = 10
 # A text report of what each page shows, for a reader who cannot open images: one artifact.
 REPORT = "report.txt"
 REPORT_BYTES = 64 * 1024
@@ -604,10 +604,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     dashboard = (
         binary is not None
         and not args.page
-        and (
-            dashboard_changed(args.root)
-            or (not names and (args.root / DASHBOARD_SERVER).is_file())
-        )
+        and (dashboard_changed(args.root) or (args.root / DASHBOARD_SERVER).is_file())
     )
     if dashboard:
         names += [n for n in dashboard_pages(args.root) if n not in names]
@@ -645,11 +642,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         base = f"http://127.0.0.1:{server.server_port}"
         global RUNNER
         RUNNER = base
-        urls = [f"{base}/{name}" for name in names]
-        if running is not None:
+        urls = []
+        if running is not None:  # the real dashboard first: it is what the review is for
             proxy = measuring(running[1])
             origin = f"http://127.0.0.1:{proxy.server_port}"
             urls += [origin + route for route in dashboard_routes(args.root)]
+        urls += [f"{base}/{name}" for name in names]
         skipped = urls[MAX_PAGES:]
         results = capture(binary, urls[:MAX_PAGES], args.out)
     finally:
