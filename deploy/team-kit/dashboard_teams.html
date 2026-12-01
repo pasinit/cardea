@@ -68,7 +68,21 @@
   .board h4 { margin: .1rem 0 .3rem; font-size: .85rem; color: #57606a; }
   .board .item { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .3rem .5rem; margin-bottom: .3rem; font-size: .85rem; }
   .board p { margin: .2rem 0; }
+  #messagebox .composer { background: #fff; border: 1px solid #d8dee4; border-radius: 10px; padding: .75rem 1rem; max-width: 28rem; }
+  #messagebox label { display: block; font-weight: 600; margin: .5rem 0 .25rem; }
+  #messagebox select, #messagebox textarea { font: inherit; width: 100%; padding: .4rem .5rem; border: 1px solid #d0d7de; border-radius: 6px; }
+  #messagebox select { min-height: 44px; }
+  #messagebox textarea { min-height: 6rem; resize: vertical; }
+  #messagebox .send { min-height: 44px; margin-top: .6rem; padding: .35rem 1.2rem; border: 1px solid #0969da; border-radius: 6px; background: #0969da; color: #fff; cursor: pointer; }
+  #messagebox .send:disabled, #messagebox select:disabled, #messagebox textarea:disabled { opacity: .55; cursor: not-allowed; }
+  #messagebox textarea:focus-visible, #messagebox .send:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+  #messagebox .ok { color: #1a7f37; margin: .5rem 0 0; }
+  #messagebox .bad { margin: .5rem 0 0; }
+  #messagebox .reply { border-left: 3px solid #d0d7de; padding-left: .6rem; margin: 0 0 .5rem; }
+  #messagebox .reply pre { margin: .1rem 0 0; font: inherit; white-space: pre-wrap; }
   @media (max-width: 600px) {
+    #messagebox .composer { max-width: none; }
+    #messagebox .send { width: 100%; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
     #tabs button { flex: 1 1 100%; text-align: left; }
@@ -81,6 +95,7 @@
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>
 <div id="team"><div class="banner" role="status">Checking team status…</div></div>
+<div id="messagebox"></div>
 <h3>Mail</h3>
 <p id="mail-note" class="muted small" hidden>Read-only while paused</p>
 <div id="mail"></div>

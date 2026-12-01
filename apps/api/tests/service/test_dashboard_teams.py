@@ -108,7 +108,51 @@ def test_the_page_is_read_only() -> None:
     assert "<form" not in page and "<button" not in page and "<a " not in page
     script = (KIT / "dashboard_teams.js").read_text()
     assert script.count("method:") == 1 and 'method: "POST"' in script  # only /api/control
+    assert call(b, "POST", "/api/team-message", {"team": "dev"})[0] == 404  # no messenger set up
     assert call(b, "GET", "/api/status", headers={"Host": "evil.example"})[0] == 403
+
+
+class Messenger:
+    def __init__(self) -> None:
+        self.sent: list[tuple[dict[str, str], str, str]] = []
+
+    def send_to(self, to: dict[str, str], text: str, key: str) -> dict[str, Any]:
+        self.sent.append((to, text, key))
+        return {"message_id": "m1"}
+
+    def replies(self) -> list[dict[str, Any]]:
+        return [{"sender_id": "dev-team.pm.0", "parts": [{"text": "ok"}]}]
+
+
+@pytest.mark.loopback
+def test_the_message_box_sends_to_a_pool_or_member_and_refuses_while_paused() -> None:
+    module = teams()
+    mess = Messenger()
+    b = module.TeamsBackend({"dev": lambda: fixture()}, messengers={"dev": mess})
+    group = fixture()["group"]
+    body = {"team": "dev", "to": {"pool": "dev"}, "text": "hello", "client_key": "dash-1"}
+    assert call(b, "POST", "/api/team-message", body)[0] == 201
+    assert mess.sent[-1] == ({"pool": f"{group}.dev"}, "hello", "dash-1")
+    member = {**body, "to": {"instance": "dev-team.pm.0"}}
+    assert call(b, "POST", "/api/team-message", member)[0] == 201
+    assert mess.sent[-1][0] == {"instance": "dev-team.pm.0"}
+    for bad, code in (
+        ({**body, "to": {"pool": "nope"}}, 404),
+        ({**body, "to": {"instance": "nobody"}}, 404),
+        ({**body, "text": "  "}, 400),
+        ({**body, "client_key": "a b"}, 400),
+        ({**body, "team": "other"}, 404),
+        ({"team": "dev"}, 400),
+    ):
+        assert call(b, "POST", "/api/team-message", bad)[0] == code
+    status, found = call(b, "GET", "/api/team-replies?team=dev")
+    assert status == 200 and found[0]["sender_id"] == "dev-team.pm.0"
+    assert call(b, "GET", "/api/team-replies?team=other")[0] == 404
+    paused = {**fixture(), "state": "paused"}
+    p = module.TeamsBackend({"dev": lambda: paused}, messengers={"dev": mess})
+    count = len(mess.sent)
+    assert call(p, "POST", "/api/team-message", body) == (409, {"code": "team_paused"})
+    assert len(mess.sent) == count
 
 
 def test_a_non_loopback_bind_is_refused() -> None:

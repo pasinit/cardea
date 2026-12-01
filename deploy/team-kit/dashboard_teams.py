@@ -7,7 +7,7 @@ One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's group 
 side. Each team is read through its own host file, the one `teamkit.py` uses: that file names the
 kernel socket and the supervisor's credential source, so the credential is read by this process
 and never reaches the page. The page and its API carry the overviews and, for a team that cannot
-be read, a short error code. There is no message box and no write route.
+be read, a short error code. The message box (`POST /api/team-message`) and the controls are the only write routes.
 
 Each team has a tab showing its state (running, stalled, paused or idle) and a mail view:
 `GET /api/mail?team=NAME[&member=ID][&item=COLLECTION/RECORD][&after=CURSOR][&limit=N]` returns
@@ -100,7 +100,9 @@ class TeamsBackend:
         guards: dict[str, Callable[[], Any]] | None = None,
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
         preview_controls: bool = False,
+        messengers: dict[str, Any] | None = None,
     ) -> None:
+        self.messengers = messengers or {}
         self.sources, self.mails = sources, mails or {}
         self.pauses, self.guards = pauses or {}, guards or {}
         self.preview_controls = preview_controls
@@ -146,6 +148,62 @@ class TeamsBackend:
 
     def send(self, role: str, text: str, client_key: str) -> dict[str, Any]:
         raise DashboardError("read_only", 405)
+
+    def team_replies(self, query: dict[str, Any]) -> list[dict[str, Any]]:
+        """The newest messages the team's members sent to the supervisor."""
+        team = query.get("team")
+        if team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        messenger = self.messengers.get(team)
+        if messenger is None:
+            return []
+        try:
+            found: list[dict[str, Any]] = messenger.replies()
+            return found
+        except Exception as error:
+            if error_code(error) == "principal_disabled":
+                return []
+            raise
+
+    def team_message(self, body: object) -> dict[str, Any]:
+        """Send one message as the team's supervisor: `{team, to, text, client_key}`, `to` being
+        `{"pool": ROLE}` or `{"instance": MEMBER}` of that team. Refused while the team is
+        paused (the same message box rules as the single-team dashboard: text, key, audit)."""
+        keys = {"team", "to", "text", "client_key"}
+        if not isinstance(body, dict) or set(body) != keys:
+            raise DashboardError("invalid_message")
+        name, to, text, key = body["team"], body["to"], body["text"], body["client_key"]
+        if not (isinstance(name, str) and isinstance(text, str) and isinstance(key, str)):
+            raise DashboardError("invalid_message")
+        if not isinstance(to, dict) or len(to) != 1:
+            raise DashboardError("invalid_message")
+        kind, target = next(iter(to.items()))
+        if kind not in ("pool", "instance") or not isinstance(target, str):
+            raise DashboardError("invalid_message")
+        if not base.IDENTIFIER.match(key):
+            raise DashboardError("invalid_client_key")
+        if not text.strip() or len(text) > base.MAX_MESSAGE_CHARS:
+            raise DashboardError("invalid_text")
+        if name not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        messenger = self.messengers.get(name)
+        if messenger is None:
+            raise DashboardError("messages_unavailable", 404)
+        try:
+            view = self.sources[name]()
+        except Exception as error:
+            if error_code(error) == "principal_disabled":
+                raise DashboardError("team_paused", 409) from None
+            raise
+        if base.team_state(view) == "paused":
+            raise DashboardError("team_paused", 409)
+        if kind == "pool" and target not in base.roles(view):
+            raise DashboardError("unknown_role", 404)
+        if kind == "instance" and target not in base.members(view):
+            raise DashboardError("unknown_member", 404)
+        address = {"pool": f"{view['group']}.{target}"} if kind == "pool" else {"instance": target}
+        sent: dict[str, Any] = messenger.send_to(address, text, key)
+        return sent
 
     def mail(self, query: dict[str, Any]) -> dict[str, Any]:
         team = query.get("team")
@@ -325,6 +383,44 @@ def kernel_source(
     return read, read_mail
 
 
+class KernelMessenger:
+    """Sends as, and reads replies to, one team's supervisor through its host file."""
+
+    def __init__(self, host_file: Path) -> None:
+        self.kit = load("teamkit")
+        self.host = self.kit.load_host(host_file)
+        self.namespace, self.group, _, _ = self.kit._names(self.host)
+
+    def call(self, name: str, *args: Any) -> Any:
+        kernel = self.kit.client(self.host)
+        try:
+            backend = base.KernelBackend(kernel.request, self.namespace, self.group)
+            return getattr(backend, name)(*args)
+        finally:
+            kernel.close()
+
+    def send_to(self, to: dict[str, str], text: str, key: str) -> dict[str, Any]:
+        sent: dict[str, Any] = self.call("send_to", to, text, key)
+        return sent
+
+    def replies(self) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = self.call("replies")
+        return found
+
+
+class FixtureMessenger:
+    """Preview only: keeps what is sent in memory and answers nothing."""
+
+    def __init__(self) -> None:
+        self.sent: dict[str, dict[str, Any]] = {}
+
+    def send_to(self, to: dict[str, str], text: str, key: str) -> dict[str, Any]:
+        return self.sent.setdefault(key, {"message_id": f"preview-{len(self.sent) + 1}", "to": to})
+
+    def replies(self) -> list[dict[str, Any]]:
+        return []
+
+
 def pause_source(host_file: Path) -> Callable[[], dict[str, Any]]:
     kit = load("teamkit")
     host = kit.load_host(host_file)
@@ -407,6 +503,7 @@ def main(argv: list[str]) -> int:
                 pauses={n: pause_source(h) for n, h in read_teams(args.teams)},
                 guards={n: guard_source(h) for n, h in read_teams(args.teams)},
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
+                messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [item.partition("=") for item in args.fixtures]
@@ -415,6 +512,7 @@ def main(argv: list[str]) -> int:
                 {n: fixture_source(Path(f)) for n, _, f in pairs},
                 details={n: base.FixtureBackend(v).detail for n, v in views.items()},
                 preview_controls=args.preview_controls,
+                messengers={n: FixtureMessenger() for n in views},
             )
         httpd = server(backend, args.port, args.bind)
     except DashboardError as error:
