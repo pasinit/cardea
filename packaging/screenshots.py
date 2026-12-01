@@ -487,7 +487,7 @@ def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, st
                 target = out / f"{label}.png"
                 problem = shoot(binary, Path(scratch), url, (label, width, tall), target, limit)
                 results.append((label, not problem, problem))
-                if named and not problem:  # the catalog fixes p<N>; this name is for readers
+                if named and target.is_file():  # the catalog fixes p<N>; this name is for readers
                     shutil.copyfile(target, out / f"{named}-{width}.png")
     return results
 

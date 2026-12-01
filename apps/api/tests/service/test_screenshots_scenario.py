@@ -469,4 +469,4 @@ def test_the_fixtures_show_a_paused_a_running_and_a_stalled_team() -> None:
     assert teams["running"] == "running"
     assert "banner banner-paused" in script and "state state-${team.state" in script
     routes = module.dashboard_routes(ROOT)
-    assert {f"/?team={name}" for name in teams} <= set(routes)
+    assert {f"/?team={name}" for name in ("paused", "running", "stalled")} <= set(routes)
