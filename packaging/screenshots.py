@@ -54,7 +54,7 @@ LOG_REPORT = 6000
 REPORT_TEXT = 3000
 # The rendered DOM of each page, scripts and external references removed, as one HTML file.
 DOM = "dom.html"
-DOM_BYTES = 128 * 1024
+DOM_BYTES = 64 * 1024
 # Tried in turn until the screenshot fits its share of the limit.
 SCALES = (1.0, 0.75, 0.5, 0.35, 0.25)
 MAX_HEIGHT = 10000
@@ -466,6 +466,12 @@ def log_report() -> str:
     return "\n".join("\n".join(page)[:share] for page in pages)
 
 
+def state_label(url: str) -> str:
+    """`overview-<team>` for a dashboard URL that names a team (`?team=paused`), else ''."""
+    team = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("team")
+    return f"overview-{team[0]}" if team and not url.startswith(RUNNER or "\0") else ""
+
+
 def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, str]]:
     results: list[tuple[str, bool, str]] = []
     limit = min(MAX_BYTES, (MAX_TOTAL - REPORT_BYTES - DOM_BYTES) // (2 * max(len(urls), 1)))
@@ -473,13 +479,16 @@ def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, st
         for number, url in enumerate(urls, 1):
             name = url.split("/", 3)[-1]
             shown = name if name.startswith("docs/") or name.endswith(".html") else f"/{name}"
-            sys.stdout.write(f"p{number}: {shown}\n")
+            named = state_label(url)
+            sys.stdout.write(f"p{number}: {shown}{' (' + named + ')' if named else ''}\n")
             LINES.append(f"p{number}: /{url.split('/', 3)[-1]}")
             for kind, width, tall in WIDTHS:
                 label = f"p{number}-{kind}"
                 target = out / f"{label}.png"
                 problem = shoot(binary, Path(scratch), url, (label, width, tall), target, limit)
                 results.append((label, not problem, problem))
+                if named and target.is_file():  # the catalog fixes p<N>; this name is for readers
+                    shutil.copyfile(target, out / f"{named}-{width}.png")
     return results
 
 
@@ -490,7 +499,8 @@ DASHBOARD_FILES = ("dashboard",)
 DASHBOARD_SERVER = f"{DASHBOARD}/dashboard_teams.py"
 DASHBOARD_FIXTURES = (
     ("paused", "dashboard.fixture.paused.json"),  # first: the page opens on a paused team
-    ("dev", "dashboard.fixture.json"),
+    ("running", "dashboard.fixture.json"),  # a member has a run in progress
+    ("stalled", "dashboard.fixture.stalled.json"),  # nothing runs, yet a claim and mail wait
     ("aerarium", "dashboard.fixture.aerarium.json"),
 )
 # Extra routes a commit wants captured, one per line (for example a member page), else "/".
@@ -589,7 +599,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     binary = browser()
     names = [] if binary is None else pages(args.root, args.page)
-    dashboard = binary is not None and not args.page and dashboard_changed(args.root)
+    # Default mode: with no mock and no --page, a checkout that has the dashboard still
+    # renders it (its fixtures: running, paused), so a review never gets nothing.
+    dashboard = (
+        binary is not None
+        and not args.page
+        and (dashboard_changed(args.root) or (args.root / DASHBOARD_SERVER).is_file())
+    )
     if dashboard:
         names += [n for n in dashboard_pages(args.root) if n not in names]
     problem = ""
@@ -613,8 +629,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     server = serve(args.root)
     running = start_dashboard(args.root) if dashboard else None
-    single = start_dashboard(args.root, single=True) if dashboard else None
-    if dashboard and (running is None or single is None):
+    single = None  # the one-team page is not captured: the team pages show every state
+    if dashboard and running is None:
         for started in (running, single):
             if started is not None:
                 started[0].kill()
@@ -626,13 +642,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         base = f"http://127.0.0.1:{server.server_port}"
         global RUNNER
         RUNNER = base
-        urls = [f"{base}/{name}" for name in names]
-        if single is not None:  # the built one-team page, paused: first after the mocks
-            urls.append(single[1] + "/")
-        if running is not None:
+        urls = []
+        if running is not None:  # the real dashboard first: it is what the review is for
             proxy = measuring(running[1])
             origin = f"http://127.0.0.1:{proxy.server_port}"
             urls += [origin + route for route in dashboard_routes(args.root)]
+        room = max(MAX_PAGES - len(urls), 0) if running is not None else len(names)
+        urls += [f"{base}/{name}" for name in names[:room]]  # mocks fill the pages left over
         skipped = urls[MAX_PAGES:]
         results = capture(binary, urls[:MAX_PAGES], args.out)
     finally:
@@ -642,21 +658,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         for started in (running, single):
             if started is not None:
                 started[0].kill()
+    # The verdict first, so a truncated log tail still names what failed.
+    for name, ok, problem in results:
+        sys.stdout.write(f"{name}: {'pass' if ok else 'FAIL ' + problem}\n")
+    for line in OVERFLOWS:
+        sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     # The log reaches a reader even when an artifact does not: the layout report, bounded.
     sys.stdout.write("layout report:\n" + log_report() + "\n")
     (args.out / REPORT).write_text("\n".join(LINES)[:REPORT_BYTES] + "\n")
     (args.out / DOM).write_text("\n".join(DOMS)[:DOM_BYTES] + "\n")
     if not all(ok for _, ok, _ in results):
         diagnose()
-    for name, ok, problem in results:
-        sys.stdout.write(f"{name}: {'pass' if ok else 'FAIL ' + problem}\n")
     sys.stdout.write("widths:\n" + "\n".join(DIGEST)[:1500] + "\n")
     sys.stdout.write("\n".join(TEXTS) + "\n")
     for url in skipped:
         sys.stdout.write(f"not captured, over {MAX_PAGES} pages: {url.split('/', 3)[-1]}\n")
-    for line in OVERFLOWS:
-        sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     passed = all(ok for _, ok, _ in results) and not skipped and not OVERFLOWS
+    if not passed:  # last lines survive a log cut in the middle
+        for name, ok, problem in results:
+            if not ok:
+                sys.stdout.write(f"FAILED {name}: {problem[:300]}\n")
+        for line in OVERFLOWS:
+            sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     sys.stdout.write(f"screenshots: {'PASS' if passed else 'FAIL'}\n")
     return 0 if passed else 1
 

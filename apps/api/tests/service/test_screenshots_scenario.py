@@ -430,3 +430,44 @@ def test_a_phone_width_page_of_the_runner_is_measured_in_a_frame_of_that_width(
     assert module.framed(url, 390, 844) == url + "?frame=390&tall=844"
     assert module.framed(url, 1280, 800) == url
     assert module.framed("http://127.0.0.1:2/", 390, 844) == "http://127.0.0.1:2/"
+
+
+@pytest.mark.loopback
+def test_an_unchanged_dashboard_is_still_rendered_when_nothing_else_is_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The default mode: no mock, no --page, dashboard unchanged: the real pages are captured
+    # from the fixtures, never "nothing to render".
+    module = runner()
+    stand_in(tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{Path(shutil.which('git') or '/usr/bin/git').parent}")
+    out = tmp_path / "o"
+    module.main(["--root", str(ROOT), "--out", str(out)])
+    shown = capsys.readouterr().out
+    assert "nothing to render" not in shown
+    assert (out / "p1-mobile-390.png").is_file() and (out / "p1-desktop-1280.png").is_file()
+    for state in ("paused", "running", "stalled"):
+        for width in (390, 1280):
+            assert (out / f"overview-{state}-{width}.png").is_file(), shown[-3000:]
+
+
+@pytest.mark.loopback
+def test_the_fixtures_show_a_paused_a_running_and_a_stalled_team() -> None:
+    # The paused fixture draws the paused banner and the stalled one the stall marker: the
+    # state each tab shows comes from the same overview the screenshots render.
+    module = runner()
+    started = module.start_dashboard(ROOT)
+    assert started is not None
+    process, url = started
+    try:
+        with urllib.request.urlopen(url + "/api/status", timeout=5) as response:
+            teams = {t["name"]: t["state"] for t in json.loads(response.read())["teams"]}
+        with urllib.request.urlopen(url + "/dashboard_teams.js", timeout=5) as response:
+            script = response.read().decode()
+    finally:
+        process.kill()
+    assert teams["paused"] == "paused" and teams["stalled"] == "stalled"
+    assert teams["running"] == "running"
+    assert "banner banner-paused" in script and "state state-${team.state" in script
+    routes = module.dashboard_routes(ROOT)
+    assert {f"/?team={name}" for name in ("paused", "running", "stalled")} <= set(routes)

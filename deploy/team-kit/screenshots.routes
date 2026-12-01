@@ -1,3 +1,5 @@
+/?team=paused
+/?team=running
+/?team=stalled
 /settings
 /?view=paused&wait=states
-/?view=paused&confirm=release
