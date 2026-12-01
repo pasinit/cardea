@@ -290,7 +290,7 @@ used by the examples.
 | `merge_not_approved` | No approval from an allowed reviewer | `cardea_vcs_ops.ops` |
 | `merge_not_configured` | Merging is not enabled on this host | `cardea_vcs_ops.ops` |
 | `merge_not_mergeable` | The host does not report the pull request as mergeable | `cardea_vcs_ops.ops` |
-| `merge_not_open` | Only an open, ready pull request can merge | `cardea_vcs_ops.ops` |
+| `merge_not_open` | Only an open pull request can be handed over; Only an open, ready pull request can merge | `cardea_vcs_ops.ops` |
 | `merge_not_opened` | No vcs.open_change receipt for this pull request | `cardea_vcs_ops.ops` |
 | `merge_not_opener` | Only the member that opened the pull request may merge it | `cardea_vcs_ops.ops` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
