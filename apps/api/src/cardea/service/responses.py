@@ -265,6 +265,13 @@ class OverviewClaim(Record):
     claimed_at: str | None
     age_seconds: int | None
     lease_expires_at: str | None
+    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+        default=None,
+        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+    )
+    waiting_since: str | None = Field(
+        default=None, description="When the turn last changed (UTC); null when not recorded."
+    )
 
 
 class OverviewCollection(Record):
@@ -380,6 +387,13 @@ class StatusWorkItem(Record):
     claim_epoch: int
     lease_expires_at: str | None
     updated_at: str
+    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+        default=None,
+        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+    )
+    waiting_since: str | None = Field(
+        default=None, description="When the turn last changed (UTC); null when not recorded."
+    )
 
 
 class StatusHolder(Record):
@@ -396,7 +410,10 @@ class StatusWork(StatusSection):
     )
     by_holder: list[StatusHolder] = Field(description="Live claims per holder.")
     by_holder_truncated: int
-    items: list[StatusWorkItem] = Field(description="Oldest first.")
+    now: str = Field(description="Server time, for ages computed without clock skew.")
+    items: list[StatusWorkItem] = Field(
+        description="Longest wait first (earliest `waiting_since`); not recorded last."
+    )
     next: int | None = Field(description="Pass as `after` for the next page.")
 
 
