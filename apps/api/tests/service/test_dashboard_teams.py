@@ -353,6 +353,8 @@ def test_each_team_reports_its_state() -> None:
 def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
     page = (KIT / "dashboard_teams.html").read_text()
+    body = page.split("</style>")[1]
+    body = body.replace('href="/"', "").replace('href="/settings"', "")
     for unsafe in (
         "innerHTML",
         "outerHTML",
@@ -363,9 +365,7 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     ):
         assert (
             unsafe not in script
-            and unsafe not in page.replace("<style>", "", 1).split("</style>")[1].replace(
-                'href="/"', ""
-            ).replace('href="/settings"', "")
+            and unsafe not in body
         )
     assert "createElement" in script and "textContent" in script
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page
