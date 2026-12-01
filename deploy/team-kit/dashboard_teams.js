@@ -183,7 +183,7 @@ function waitingRows(rows) {
     else if (r.holder) turn.append(el("span", "nobody (working)", "muted"));
     else turn.append(el("span", "not set, ask the holder to record it", "bad"));
     const age = el("td");
-    if (ms === null) age.append(el("span", "none", "muted"));
+    if (ms === null || !WAIT_REASON[on]) age.append(el("span", "none", "muted"));
     else {
       age.append(`${WAIT_REASON[on]}, `);
       if (ms > STALE_MS) age.append(el("span", `${waitAge(ms)} (stale)`, "stale"));
