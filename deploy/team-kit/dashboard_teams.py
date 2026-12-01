@@ -40,6 +40,7 @@ import re
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -48,6 +49,8 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_PORT = 8766
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONFIRM = re.compile(r"^[0-9a-f]{64}$")
+RECORD = re.compile(r"^rec-[0-9a-f]{32}$")
+COLLECTION = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
@@ -95,19 +98,24 @@ class TeamsBackend:
         hosts: dict[str, Path] | None = None,
         connect: Callable[[dict[str, Any]], Any] | None = None,
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
+        preview_controls: bool = False,
         releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
     ) -> None:
         self.sources, self.mails = sources, mails or {}
         self.releases = releases or {}
+        self.preview_controls = preview_controls
         self.details = details or {}
         self.hosts, self.connect = hosts or {}, connect
 
     def one(self, name: str) -> dict[str, Any]:
         try:
             view = self.sources[name]()
-            return {"name": name, "state": base.team_state(view), "view": view}
+            state = base.team_state(view)
+            found: dict[str, Any] = {"name": name, "state": state, "view": view}
         except Exception as error:  # an unreachable team must not hide the others
-            return {"name": name, "error": error_code(error)}
+            found = {"name": name, "error": error_code(error)}
+        found["controls"] = name in self.hosts or self.preview_controls
+        return found
 
     def overview(self) -> dict[str, Any]:
         with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
@@ -122,6 +130,91 @@ class TeamsBackend:
             raise DashboardError("unknown_team", 404)
         read = self.mails.get(team)
         return read(query) if read else {"total": 0, "items": [], "next": None}
+
+    def release_claim(self, body: object) -> dict[str, Any]:
+        """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
+        wanted = {"team", "collection", "record_id", "reason"}
+        if not isinstance(body, dict) or set(body) != wanted:
+            raise DashboardError("invalid_release")
+        team, collection, record_id, reason = (
+            body["team"],
+            body["collection"],
+            body["record_id"],
+            body["reason"],
+        )
+        if not isinstance(team, str) or team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(collection, str)
+            and COLLECTION.match(collection)
+            and isinstance(record_id, str)
+            and RECORD.match(record_id)
+            and isinstance(reason, str)
+            and 1 <= len(reason.strip()) <= 500
+        ):
+            raise DashboardError("invalid_release")
+        release = self.releases.get(team)
+        if release is None:
+            raise DashboardError("release_unavailable", 404)
+        return release(collection, record_id, reason.strip())
+
+    def control(self, body: object) -> dict[str, Any]:
+        """Pause or resume the whole team: `{team, action, confirm: true[, reason]}`.
+
+        Nothing happens without `confirm: true` (the page asks first). Pausing needs the
+        kernel to accept the supervisor's live read of the team. A paused team's supervisor is
+        disabled, so for a resume the kernel's `principal_disabled` refusal is the expected
+        answer; any other refusal stops it. The kit's own `pause` and `resume` do the work and
+        every attempt is appended to the settings audit file.
+        """
+        if not isinstance(body, dict) or not {"team", "action", "confirm"} <= set(body):
+            raise DashboardError("invalid_control")
+        name, action, reason = body["team"], body["action"], body.get("reason")
+        if set(body) - {"team", "action", "confirm", "reason"} or body["confirm"] is not True:
+            raise DashboardError("invalid_control")
+        if action not in ("pause", "resume"):
+            raise DashboardError("invalid_control")
+        if reason is not None and not isinstance(reason, str):
+            raise DashboardError("invalid_control")
+        if not isinstance(name, str) or name not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if name not in self.hosts:
+            raise DashboardError("controls_unavailable", 404)
+        try:
+            self.sources[name]()  # the kernel decides, live, who may read the team
+            readable = True
+        except Exception as error:
+            if error_code(error) != "principal_disabled":
+                raise
+            readable = False
+        if action == "pause" and not readable:
+            raise DashboardError("already_paused", 409)
+        if action == "resume" and readable:
+            raise DashboardError("not_paused", 409)
+        kit, _, applier = apply_modules()
+        host = kit.load_host(self.hosts[name])
+        audit = applier.audit_path(kit, host)
+
+        def record(outcome: str) -> None:
+            line = {"at": datetime.now(UTC).isoformat(timespec="seconds"), "control": action}
+            line |= {"by": "dashboard", "outcome": outcome}
+            with audit.open("a") as out:
+                out.write(json.dumps(line) + "\n")
+
+        try:
+            record("started")  # a change that cannot be recorded is not made
+        except OSError:
+            raise DashboardError("audit_unavailable", 500) from None
+        try:
+            if action == "pause":
+                kit.pause(host, reason)
+            else:
+                kit.resume(host)
+        except Exception:
+            record("failed")
+            raise DashboardError("control_failed", 500) from None
+        record("done")
+        return {"status": "paused" if action == "pause" else "resumed"}
 
     def detail(self, kind: str, query: dict[str, Any]) -> dict[str, Any]:
         """A member's page (`kind` "member") or one run's tool calls ("calls"), as the team's
@@ -312,6 +405,11 @@ def main(argv: list[str]) -> int:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--teams", type=Path, help="the teams file, naming one host file each")
     source.add_argument("--fixtures", nargs="+", metavar="NAME=FILE", help="recorded overviews")
+    parser.add_argument(
+        "--preview-controls",
+        action="store_true",
+        help="with --fixtures, show the controls (they do nothing): for screenshots",
+    )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=base.LOOPBACK, help="loopback only; others are refused")
     args = parser.parse_args(argv)
@@ -331,6 +429,7 @@ def main(argv: list[str]) -> int:
             backend = TeamsBackend(
                 {n: fixture_source(Path(f)) for n, _, f in pairs},
                 details={n: base.FixtureBackend(v).detail for n, v in views.items()},
+                preview_controls=args.preview_controls,
             )
         httpd = server(backend, args.port, args.bind)
     except DashboardError as error:

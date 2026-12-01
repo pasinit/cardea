@@ -435,8 +435,9 @@ def handler(
         def do_POST(self) -> None:
             def post() -> None:
                 step = self.path.removeprefix("/api/settings/")
-                own = step in ("preview", "apply") and hasattr(backend, "settings_change")
-                if own or (self.path == "/api/release" and hasattr(backend, "release_claim")):
+                settings = step in ("preview", "apply") and hasattr(backend, "settings_change")
+                own = {"/api/control": "control", "/api/release": "release_claim"}.get(self.path)
+                if settings or (own and hasattr(backend, own)):
                     pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
@@ -450,6 +451,8 @@ def handler(
                     body = json.loads(self.rfile.read(size))
                 except ValueError:
                     raise DashboardError("invalid_message") from None
+                if own:
+                    return self.json(HTTPStatus.OK, getattr(backend, own)(body))
                 if step in ("preview", "apply"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).settings_change(step, body))
                 if self.path == "/api/release":

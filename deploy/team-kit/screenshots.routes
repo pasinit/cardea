@@ -1,3 +1,4 @@
 /
-/member?team=dev&member=dev-team.dev.1
-/member?team=dev&member=nobody
+/?confirm=pause
+/?view=paused
+/?view=paused&confirm=resume
