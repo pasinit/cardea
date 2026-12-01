@@ -105,9 +105,11 @@ def test_the_page_is_read_only() -> None:
     for method in ("POST", "PUT", "DELETE"):
         assert call(b, method, "/api/message", {"role": "dev"})[0] in (404, 501)
     page = (KIT / "dashboard_teams.html").read_text()
-    assert "<form" not in page and "<button" not in page and "<a " not in page
+    body = page.split("</header>", 1)[1]  # only the shared header has links
+    assert "<form" not in page and "<button" not in page and "<a " not in body
+    assert page.count("<a ") == 2  # Teams and Settings
     script = (KIT / "dashboard_teams.js").read_text()
-    assert script.count("method:") == 1 and 'method: "POST"' in script  # only /api/control
+    assert script.count("method:") == 1 and 'method: "POST"' in script  # one POST helper
     valid = {"team": "dev", "to": {"pool": "dev"}, "text": "hi", "client_key": "k1"}
     assert call(b, "POST", "/api/team-message", valid)[0] == 404  # no messenger set up
     assert call(b, "GET", "/api/status", headers={"Host": "evil.example"})[0] == 403
