@@ -7,7 +7,8 @@ One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's group 
 side. Each team is read through its own host file, the one `teamkit.py` uses: that file names the
 kernel socket and the supervisor's credential source, so the credential is read by this process
 and never reaches the page. The page and its API carry the overviews and, for a team that cannot
-be read, a short error code. The message box (`POST /api/team-message`) and the controls are the only write routes.
+be read, a short error code. The message box (`POST /api/team-message`) and the controls are
+the only write routes.
 
 Each team has a tab showing its state (running, stalled, paused or idle) and a mail view:
 `GET /api/mail?team=NAME[&member=ID][&item=COLLECTION/RECORD][&after=CURSOR][&limit=N]` returns
