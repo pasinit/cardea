@@ -33,7 +33,7 @@ from cardea.kernel.models import (
     VerificationRecord,
 )
 from cardea.kernel.store import KernelTransaction, StoreError
-from cardea.service import approval_requests, invocation, mailbox
+from cardea.service import approval_requests, invocation, mailbox, waiting
 from cardea.service.approvals import ApprovalRequirement
 from cardea.service.confined import WorkerFailed, log_failure
 from cardea.service.database import Fault, borrow
@@ -72,6 +72,9 @@ AUTHORITY_CODES = frozenset(
         "invalid_provenance",
     }
 )
+
+
+WAITING_EVENTS = ("vcs.open_change", "vcs.push_branch", "vcs.review")
 
 
 class _Refused(Exception):
@@ -634,6 +637,19 @@ class OperationRuntime:
                 ),
             ),
         )
+        if request.operation in WAITING_EVENTS:
+            # The turn moves in the transaction of the event that moved it.
+            from cardea.service.records import caller_of
+
+            pool = caller_of(conn, task.agent_id)["pool"]
+            waiting.record_event(
+                conn,
+                request.namespace,
+                request.operation,
+                request.arguments,
+                waiting.role_of(pool if isinstance(pool, str) else None),
+                at,
+            )
         self.kernel.fault("operation.settle_before_commit")
         return "succeeded"
 

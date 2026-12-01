@@ -68,6 +68,15 @@
   .board h4 { margin: .1rem 0 .3rem; font-size: .85rem; color: #57606a; }
   .board .item { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .3rem .5rem; margin-bottom: .3rem; font-size: .85rem; }
   .board p { margin: .2rem 0; }
+  caption { text-align: left; }
+  th, td { border-bottom: 1px solid #eaeef2; }
+  .who { display: inline-block; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 4px; font-size: .85rem; font-weight: 600; }
+  .who-dev { color: #0969da; } .who-ux { color: #8250df; } .who-pe { color: #1a7f37; }
+  .who-tl { color: #9a6700; } .who-owner { color: #b42318; } .who-merger { color: #1b1f24; }
+  .wait-table { min-width: 36rem; }
+  .wait-table th, .wait-table td { white-space: nowrap; padding-right: 1rem; }
+  .wait-filter { display: flex; align-items: center; gap: .5rem; }
+  .stale { color: #b42318; font-weight: 600; }
   .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
   .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
   .brand { font-weight: 700; padding: .7rem 0; }
@@ -90,10 +99,13 @@
     #messagebox .composer { max-width: none; }
     #messagebox .send { width: 100%; }
     .top { margin: -16px -16px 16px; }
+    .hide-sm { display: none; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
     #tabs button { flex: 1 1 100%; text-align: left; }
     .filters > * { flex: 1 1 100%; }
+    .wait-filter { flex-direction: column; align-items: stretch; }
+    .wait-filter select { width: 100%; min-height: 44px; }
   }
 </style>
 </head>
@@ -102,7 +114,7 @@
 <h1>Teams</h1>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>
-<div id="team"><div class="banner" role="status">Checking team status…</div></div>
+<div id="team"><div class="banner" role="status">Checking team status…</div><p class="muted">Loading work board…</p></div>
 <div id="messagebox"></div>
 <h3>Mail</h3>
 <p id="mail-note" class="muted small" hidden>Read-only while paused</p>

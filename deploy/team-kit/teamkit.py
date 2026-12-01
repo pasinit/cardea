@@ -815,6 +815,10 @@ def work_collection(host: dict[str, Any]) -> dict[str, Any]:
                     "title": {"type": "string"},
                     "body": {"type": "string"},
                     "change": {"type": "integer"},
+                    "waiting_on": {
+                        "enum": ["dev", "ux", "pe", "tl", "owner", "merger"],
+                    },
+                    "waiting_since": {"type": "string"},
                 },
                 "required": ["title"],
             },
@@ -1008,6 +1012,18 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
     ]
     if email:
         pm_ops.append("email.send")
+    pm_dashboard = (
+        "Dashboard review (daily, and after each dashboard merge): render the dashboard at "
+        "the head with env.try screenshots at 390px and 1280px (real built pages with the "
+        "fixtures for running, stalled and paused teams), open the PNGs, and walk the "
+        "owner's tasks: see what the team is doing, spot a stall, pause or resume, change a "
+        "setting, message a role, approve a mock. File concrete proposals as open work "
+        "items (problem seen, evidence screenshot, suggested change, priority), split into "
+        "improvements and new features, deduplicated against existing items; UI proposals "
+        "go to the UX designer for mocks and the owner approves mocks as usual. Once a "
+        "week, send the owner a short digest of the top 3 proposals and why. You never "
+        "build or approve your own proposals. "
+    )
     goals = product(host)
     if goals is None:
         pm_role = "file every failure or rough edge you find as a work item with what you saw. "
@@ -1046,6 +1062,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "try it with "
                 f"env.try on the scenarios {', '.join(scenarios)} (pass the head commit), and "
                 + pm_role
+                + pm_dashboard
                 + "Do not file duplicates of open items. Tell the team lead what you filed."
                 + email_note(host),
                 pm_ops,
