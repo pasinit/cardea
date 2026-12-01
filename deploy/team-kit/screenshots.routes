@@ -2,3 +2,4 @@
 /?confirm=pause
 /?view=paused
 /?view=paused&confirm=resume
+/settings
