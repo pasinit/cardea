@@ -6,6 +6,7 @@
 <title>Teams dashboard</title>
 <style>
   * { box-sizing: border-box; }
+  html, body { overflow-x: hidden; max-width: 100%; }
   body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #f6f8fa; overflow-wrap: anywhere; }
   h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
   h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
@@ -18,7 +19,7 @@
   .state-stalled { color: #b42318; }
   .state-paused { color: #9a6700; }
   .state-idle { color: #57606a; }
-  .scroll { overflow-x: auto; }
+  .scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: .2rem .6rem .2rem 0; vertical-align: top; }
   th { font-weight: 600; color: #57606a; }
@@ -105,6 +106,8 @@
     #messagebox .send { width: 100%; }
     .top { margin: -16px -16px 16px; }
     .hide-sm { display: none; }
+    .wait-table { min-width: 0; }
+    .wait-table th, .wait-table td { white-space: normal; padding-right: .5rem; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
     #tabs button { flex: 1 1 100%; text-align: left; }
