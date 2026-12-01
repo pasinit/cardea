@@ -677,6 +677,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     for url in skipped:
         sys.stdout.write(f"not captured, over {MAX_PAGES} pages: {url.split('/', 3)[-1]}\n")
     passed = all(ok for _, ok, _ in results) and not skipped and not OVERFLOWS
+    if not passed:  # last lines survive a log cut in the middle
+        for name, ok, problem in results:
+            if not ok:
+                sys.stdout.write(f"FAILED {name}: {problem[:300]}\n")
+        for line in OVERFLOWS:
+            sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     sys.stdout.write(f"screenshots: {'PASS' if passed else 'FAIL'}\n")
     return 0 if passed else 1
 
