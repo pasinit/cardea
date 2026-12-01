@@ -244,6 +244,7 @@ def test_a_kernel_that_refuses_a_paused_team_still_shows_it_paused() -> None:
     assert body["teams"][0] == {
         "name": "dev",
         "state": "paused",
+        "controls": False,
         "pause": {"since": None, "reason": "The team has been paused by the owner."},
     }
 
