@@ -262,6 +262,31 @@ def test_work_lists_items_by_state_and_holder(team: tuple[Kernel, str, str]) -> 
     assert refused.status_code == 404 and refused.json()["code"] == "collection_not_found"
 
 
+def test_work_and_overview_show_the_turn_of_items_being_worked(
+    team: tuple[Kernel, str, str],
+) -> None:
+    kernel, item, other = team
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE records SET data_json=json_set(data_json,'$.waiting_on','ux',"
+            "'$.waiting_since','2026-11-22T08:00:00+00:00') WHERE record_id IN (?,?)",
+            (item, other),
+        )
+    view = status(kernel, "work").json()
+    assert view["now"]
+    by_id = {i["record_id"]: i for i in view["items"]}
+    assert by_id[item]["waiting_on"] == "ux"
+    assert by_id[item]["waiting_since"] == "2026-11-22T08:00:00+00:00"
+    assert by_id[other]["waiting_on"] is None  # open: not shown
+    claimed = TestClient(create_app(kernel)).get(
+        "/v0.2/groups/eng-team/overview",
+        params={"namespace": "eng"},
+        headers={"Authorization": "Bearer sup-eng", "X-Cardea-Auth": "spiffe"},
+    )
+    work = next(c for c in claimed.json()["collections"] if c["name"] == "work")
+    assert [(c["waiting_on"], c["state"]) for c in work["claimed"]] == [("ux", "in_progress")]
+
+
 def test_work_pages_follow_next(team: tuple[Kernel, str, str]) -> None:
     kernel, item, other = team
     first = status(kernel, "work", limit=1).json()
