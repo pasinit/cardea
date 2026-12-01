@@ -460,7 +460,7 @@ function controls(team) {
 }
 
 let teams = [];
-let selected = null;
+let selected = new URLSearchParams(location.search).get("team");  // a link or screenshot may open on one team
 let filter = { member: "", item: "" };
 let mailRun = 0;
 let drawn = false;

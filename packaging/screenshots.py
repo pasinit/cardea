@@ -466,6 +466,12 @@ def log_report() -> str:
     return "\n".join("\n".join(page)[:share] for page in pages)
 
 
+def state_label(url: str) -> str:
+    """`overview-<team>` for a dashboard URL that names a team (`?team=paused`), else ''."""
+    team = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("team")
+    return f"overview-{team[0]}" if team and not url.startswith(RUNNER or "\0") else ""
+
+
 def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, str]]:
     results: list[tuple[str, bool, str]] = []
     limit = min(MAX_BYTES, (MAX_TOTAL - REPORT_BYTES - DOM_BYTES) // (2 * max(len(urls), 1)))
@@ -473,13 +479,16 @@ def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, st
         for number, url in enumerate(urls, 1):
             name = url.split("/", 3)[-1]
             shown = name if name.startswith("docs/") or name.endswith(".html") else f"/{name}"
-            sys.stdout.write(f"p{number}: {shown}\n")
+            named = state_label(url)
+            sys.stdout.write(f"p{number}: {shown}{' (' + named + ')' if named else ''}\n")
             LINES.append(f"p{number}: /{url.split('/', 3)[-1]}")
             for kind, width, tall in WIDTHS:
                 label = f"p{number}-{kind}"
                 target = out / f"{label}.png"
                 problem = shoot(binary, Path(scratch), url, (label, width, tall), target, limit)
                 results.append((label, not problem, problem))
+                if named and not problem:  # the catalog fixes p<N>; this name is for readers
+                    shutil.copyfile(target, out / f"{named}-{width}.png")
     return results
 
 
@@ -490,7 +499,8 @@ DASHBOARD_FILES = ("dashboard",)
 DASHBOARD_SERVER = f"{DASHBOARD}/dashboard_teams.py"
 DASHBOARD_FIXTURES = (
     ("paused", "dashboard.fixture.paused.json"),  # first: the page opens on a paused team
-    ("dev", "dashboard.fixture.json"),
+    ("running", "dashboard.fixture.json"),  # a member has a run in progress
+    ("stalled", "dashboard.fixture.stalled.json"),  # nothing runs, yet a claim and mail wait
     ("aerarium", "dashboard.fixture.aerarium.json"),
 )
 # Extra routes a commit wants captured, one per line (for example a member page), else "/".

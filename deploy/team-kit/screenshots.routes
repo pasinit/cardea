@@ -1,4 +1,5 @@
-/
+/?team=paused
+/?team=running
+/?team=stalled
 /?confirm=pause
-/?view=paused
 /?view=paused&confirm=resume
