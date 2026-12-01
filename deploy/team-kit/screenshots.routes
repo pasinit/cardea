@@ -1,7 +1,6 @@
 /?team=paused
 /?team=running
 /?team=stalled
-/settings?refusal=unknown_team
+/settings
 /settings?refusal=not_supervisor
-/settings?refusal=unreachable
 /?view=paused&wait=states
