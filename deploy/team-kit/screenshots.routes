@@ -1,3 +1,4 @@
 /
 /settings
-/?view=paused
+/?view=paused&wait=states
+/?view=paused&confirm=resume

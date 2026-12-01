@@ -4,6 +4,8 @@ one team failing does not hide the others, and no credential reaches the page.""
 import importlib.util
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, cast
 
@@ -370,6 +372,46 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     assert "pre-wrap" in page and "overflow-wrap: anywhere" in page
     # Tabs show the team state, and the server sends the policy that forbids inline script.
     assert 'role", "tab"' in script and "team.state" in script
+
+
+def test_the_page_has_the_waiting_on_board_with_its_states() -> None:
+    script = (KIT / "dashboard_teams.js").read_text()
+    page = (KIT / "dashboard_teams.html").read_text()
+    for text in (
+        "Waiting on",
+        "No items are waiting on ${waitFilter}.",
+        "Could not load the work board. Reload to try again.",
+        "not recorded",
+        "(stale)",
+    ):
+        assert text in script
+    assert "Loading work board…" in page
+    for who in ("dev", "ux", "pe", "tl", "owner", "merger"):
+        assert f".who-{who}" in page
+
+
+def test_waiting_ages_read_as_minutes_hours_and_days() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = (KIT / "dashboard_teams.js").read_text()
+    start = script.index("function waitAge")
+    code = script[start : script.index("\n}\n", start) + 3]
+    probe = code + "".join(
+        f"console.log(waitAge({m} * 60000));" for m in (0, 40, 59, 60, 61, 190, 1439, 1440, 3300)
+    )
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True)
+    assert out.stdout.split("\n")[:-1] == [
+        "under 1 min",
+        "40 min",
+        "59 min",
+        "1 h",
+        "1 h 1 min",
+        "3 h 10 min",
+        "23 h 59 min",
+        "1 d",
+        "2 d 7 h",
+    ]
 
 
 # The member page

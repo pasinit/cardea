@@ -210,6 +210,7 @@ errors answer 409. A request that fails schema validation answers
 | `verification_failed` | 403, 409 | Peer omitted the expected artifact; Child has no terminal evidence; Peer artifact failed independent checks (and 1 more) | `cardea.runtime.a2a`, `cardea.service.delegation_runtime`, `cardea.service.operation_runtime` |
 | `verification_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
 | `wait_not_ready` | 409 | No matching event or elapsed timer. | `cardea.kernel.store` |
+| `waiting_on_invalid` | 400 | waiting_on must be one of {…} | `cardea.service.waiting` |
 | `worker_profile_not_installed` | 409 | The host owner has not installed this worker profile; Confined workers are not enabled on this host | `cardea.service.confined`, `cardea.service.kernel` |
 
 ## Call and task failures
