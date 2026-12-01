@@ -589,7 +589,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     binary = browser()
     names = [] if binary is None else pages(args.root, args.page)
-    dashboard = binary is not None and not args.page and dashboard_changed(args.root)
+    # Default mode: with no mock and no --page, a checkout that has the dashboard still
+    # renders it (its fixtures: running, paused), so a review never gets nothing.
+    dashboard = (
+        binary is not None
+        and not args.page
+        and (
+            dashboard_changed(args.root)
+            or (not names and (args.root / DASHBOARD_SERVER).is_file())
+        )
+    )
     if dashboard:
         names += [n for n in dashboard_pages(args.root) if n not in names]
     problem = ""

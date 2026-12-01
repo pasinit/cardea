@@ -430,3 +430,17 @@ def test_a_phone_width_page_of_the_runner_is_measured_in_a_frame_of_that_width(
     assert module.framed(url, 390, 844) == url + "?frame=390&tall=844"
     assert module.framed(url, 1280, 800) == url
     assert module.framed("http://127.0.0.1:2/", 390, 844) == "http://127.0.0.1:2/"
+
+
+def test_an_unchanged_dashboard_is_still_rendered_when_nothing_else_is_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The default mode: no mock, no --page, dashboard unchanged: the real pages are captured
+    # from the fixtures, never "nothing to render".
+    module = runner()
+    stand_in(tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{Path(shutil.which('git') or '/usr/bin/git').parent}")
+    out = tmp_path / "o"
+    module.main(["--root", str(ROOT), "--out", str(out)])
+    assert "nothing to render" not in capsys.readouterr().out
+    assert (out / "p1-mobile-390.png").is_file() and (out / "p1-desktop-1280.png").is_file()
