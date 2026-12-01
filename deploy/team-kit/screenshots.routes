@@ -1,5 +1,4 @@
 /
 /?confirm=pause
 /?view=paused
-/?view=paused&confirm=resume
 /?view=paused&confirm=release
