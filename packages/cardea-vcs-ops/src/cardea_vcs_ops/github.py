@@ -168,6 +168,12 @@ class GitHub:
         result: dict[str, Any] = response.json()
         return result
 
+    async def close_pull(self, number: int) -> dict[str, Any]:
+        """Close a pull request without merging it."""
+        response = await self._request("PATCH", f"/pulls/{number}", json={"state": "closed"})
+        result: dict[str, Any] = response.json()
+        return result
+
     async def pull_files(self, number: int) -> list[dict[str, Any]]:
         """The changed files with their patches. The host omits `patch` for binary files
         and for very large diffs."""

@@ -1,0 +1,71 @@
+{
+  "tool": {
+    "name": "vcs.hand_over",
+    "title": "Hand a pull request to another member to merge",
+    "description": "Team lead only: name the member (full ID, for example dev-team.dev.1) who may merge an open pull request from now on, in place of the member that opened it; vcs.merge reads the newest hand-over. The pull request must be open. Needs repo:<alias>.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "agent_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "client_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "repository",
+        "number",
+        "agent_id",
+        "client_key"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "agent_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "agent_id"
+      ]
+    }
+  },
+  "cardea": {
+    "version": 1,
+    "effect": "effect",
+    "executor": {
+      "kind": "confined",
+      "profile": "vcs",
+      "worker": "vcs-hand-over"
+    },
+    "timeout_seconds": 60,
+    "idempotency_scope": [
+      "/repository",
+      "/number",
+      "/client_key"
+    ],
+    "reconciler": "vcs.find_hand_over",
+    "resource": {
+      "grant": "repo",
+      "argument": "/repository"
+    }
+  }
+}

@@ -648,6 +648,71 @@ class Vcs:
         }
         return Reconciliation(applied=True, output=output)
 
+    # vcs.close_change and vcs.hand_over: the team lead's authority over a change
+
+    async def close_change(
+        self, arguments: dict[str, JsonValue], context: OperationContext
+    ) -> dict[str, JsonValue]:
+        """Close an open pull request without merging it, as the author identity. The
+        grant `vcs.close_change` and `repo:<alias>` are checked live by the kernel; the
+        reason is posted as a comment. Closing a closed pull request changes nothing."""
+        repository = self.repository(arguments["repository"])
+        number = int(str(arguments["number"]))
+        reason = str(arguments["reason"])
+        self.gate(context, "vcs.close_change", texts={"reason": reason})
+        async with await self.client(repository, context, "pull_requests:write") as host:
+            try:
+                pull = await host.pull(number)
+                if pull.get("merged"):
+                    raise OperationRejected(
+                        "The pull request is already merged", "merge_already_merged"
+                    )
+                if pull.get("state") == "open":
+                    await host.create_comment(
+                        number, f"Closed by the team lead: {reason}\n\n{marker(context)}"
+                    )
+                    await host.close_pull(number)
+            except HostRefused as refused:
+                raise OperationRejected(str(refused), "host_refused") from None
+        return {"number": number, "state": "closed"}
+
+    async def find_close_change(
+        self, arguments: dict[str, JsonValue], context: OperationContext
+    ) -> Reconciliation:
+        repository = self.repository(arguments["repository"])
+        number = int(str(arguments["number"]))
+        async with await self.client(repository, context, "pull_requests:write") as host:
+            pull = await host.pull(number)
+        if pull.get("state") != "closed" or pull.get("merged"):
+            return Reconciliation(applied=False)
+        return Reconciliation(applied=True, output={"number": number, "state": "closed"})
+
+    async def hand_over(
+        self, arguments: dict[str, JsonValue], context: OperationContext
+    ) -> dict[str, JsonValue]:
+        """Name the member who may merge an open pull request from now on. The kernel's
+        receipt of this call is the record: `vcs.merge` reads the newest one in place of the
+        opener. Nothing is sent to the host; the pull request must be open there."""
+        repository = self.repository(arguments["repository"])
+        number = int(str(arguments["number"]))
+        agent_id = str(arguments["agent_id"])
+        async with await self.client(repository, context, "pull_requests:write") as host:
+            try:
+                pull = await host.pull(number)
+            except HostRefused as refused:
+                raise OperationRejected(str(refused), "host_refused") from None
+        if pull.get("state") != "open" or pull.get("merged"):
+            raise OperationRejected(
+                "Only an open pull request can be handed over", "merge_not_open"
+            )
+        return {"number": number, "agent_id": agent_id}
+
+    async def find_hand_over(
+        self, arguments: dict[str, JsonValue], context: OperationContext
+    ) -> Reconciliation:
+        """A hand-over has no effect outside the kernel's receipt: nothing to find."""
+        return Reconciliation(applied=False)
+
     # vcs.merge
 
     async def merge(
@@ -667,7 +732,13 @@ class Vcs:
                 "No vcs.open_change receipt for this pull request", "merge_not_opened"
             )
         opener = opened[0]
-        if context.agent_id is None or opener.get("agent_id") != context.agent_id:
+        # The team lead may hand the pull request to another member (`vcs.hand_over`): the
+        # newest hand-over names the member who may merge it, in place of the opener.
+        handed = (context.evidence.get("handovers") or ())[:1]
+        owner: object = opener.get("agent_id")
+        if handed:
+            owner = _field(handed[0], "arguments/agent_id")
+        if context.agent_id is None or owner != context.agent_id:
             raise OperationRejected(
                 "Only the member that opened the pull request may merge it", "merge_not_opener"
             )
@@ -743,6 +814,7 @@ class Vcs:
             "sha": str(merged.get("sha", "")),
             "head_sha": head,
             "opened_receipt": str(opener.get("receipt_id")),
+            **({"handover_receipt": str(handed[0].get("receipt_id"))} if handed else {}),
             "approval_receipt": str(at_head[0].get("receipt_id")),
             **({"check_receipt": tried} if tried is not None else {}),
             "head_deleted": deleted,
@@ -1112,6 +1184,10 @@ class Vcs:
             "vcs.check_repository": self.check_repository,
             "vcs.merge": self.merge,
             "vcs.find_merge": self.find_merge,
+            "vcs.close_change": self.close_change,
+            "vcs.find_close_change": self.find_close_change,
+            "vcs.hand_over": self.hand_over,
+            "vcs.find_hand_over": self.find_hand_over,
         }
 
 

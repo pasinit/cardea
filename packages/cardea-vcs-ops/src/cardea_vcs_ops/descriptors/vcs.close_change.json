@@ -1,0 +1,72 @@
+{
+  "tool": {
+    "name": "vcs.close_change",
+    "title": "Close a pull request without merging",
+    "description": "Team lead only: close an open pull request of an allowed repository without merging it, and comment why. Unblocks an item whose pull request is stale or a duplicate. The same client_key never closes twice; closing a closed pull request changes nothing. Needs repo:<alias>.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "client_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "repository",
+        "number",
+        "reason",
+        "client_key"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "state"
+      ]
+    }
+  },
+  "cardea": {
+    "version": 1,
+    "effect": "effect",
+    "executor": {
+      "kind": "confined",
+      "profile": "vcs",
+      "worker": "vcs-close-change"
+    },
+    "timeout_seconds": 60,
+    "idempotency_scope": [
+      "/repository",
+      "/number",
+      "/client_key"
+    ],
+    "reconciler": "vcs.find_close_change",
+    "resource": {
+      "grant": "repo",
+      "argument": "/repository"
+    }
+  }
+}
