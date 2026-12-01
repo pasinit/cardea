@@ -96,7 +96,10 @@ def test_the_triggers_are_the_planned_ones() -> None:
     assert {"exact": {"recordstate": "ready"}} in dev[0]["filters"]  # assigned
     assert {"exact": {"recordstate": "in_review"}} in kinds("pe")[0]["filters"]  # PR opened
     mail = {"types": ["cardea.mailbox.sent"], "subjects": ["$member", "$pool"]}
-    assert all(kinds(name)[-1] == mail for name in ("pm", "dev", "pe"))
+    assert all(kinds(name)[-1] == mail for name in ("pm", "pe"))
+    # Developers review too: woken by a pull request opened, after their mail trigger.
+    assert kinds("dev")[-2] == mail
+    assert {"exact": {"recordstate": "in_review"}} in kinds("dev")[-1]["filters"]
     # The team lead reviews too: woken by a pull request opened, after its mail trigger.
     assert kinds("tl")[-2] == mail
     assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-1]["filters"]
@@ -1769,7 +1772,14 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         assert granted <= named, (name, granted - named)
         named_by[name] = named
     assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes"}
-    assert named_by["dev"] == {"start", "submit", "resubmit", "merge"}
+    assert named_by["dev"] == {
+        "start",
+        "submit",
+        "resubmit",
+        "merge",
+        "approve",
+        "request_changes",
+    }
     assert named_by["pe"] == {"approve", "request_changes"}
     assert named_by["ux"] == set()
     tl = pools["tl"]["run"]["instructions"]
@@ -1872,7 +1882,10 @@ def test_the_team_lead_and_the_principal_engineer_share_the_review_queue() -> No
     assert "at even positions" in pe["run"]["instructions"]
     guards = {t["name"]: t.get("guard") for t in kit().work_transitions("dev-team")}
     for name in ("approve", "request_changes"):
-        assert guards[name] == "caller.pool in ['dev-team.pe', 'dev-team.tl']"
+        assert guards[name] == (
+            "(caller.pool in ['dev-team.pe', 'dev-team.tl']) "
+            "|| (caller.pool == 'dev-team.dev' && record.holder != caller.id)"
+        )
     assert guards["triage"] == "caller.pool == 'dev-team.tl'"
 
 
@@ -1919,7 +1932,11 @@ EXPECTED_GRANTS = {
         "record:work/submit",
         "record:work/resubmit",
         "record:work/merge",
+        "record:work/approve",
+        "record:work/request_changes",
         "vcs.read_change",
+        "vcs.review",
+        "vcs.comment",
         "vcs.merge",
         "env.try",
         "repo:cardea",
