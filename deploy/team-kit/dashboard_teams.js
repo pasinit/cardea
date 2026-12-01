@@ -128,6 +128,15 @@ function work(view) {
 
 // Whose turn it is on the items being worked (`waiting_on`), and for how long.
 const WAITING = ["dev", "ux", "pe", "tl", "owner", "merger"];
+// Muted reason shown next to the turn; derived from the turn, the kernel stores no free text.
+const WAIT_REASON = {
+  dev: "changes requested",
+  ux: "UX review",
+  pe: "PE review",
+  tl: "lead to triage",
+  owner: "question sent",
+  merger: "approved, to merge",
+};
 const STALE_MS = 24 * 3600 * 1000;
 const WAIT_BOARD_ERROR = "Could not load the work board. Reload to try again.";
 let waitFilter = "";
@@ -162,7 +171,9 @@ function waitingItems(view) {
 function waitingRows(rows) {
   return rows.map(({ r, on, ms }) => {
     const turn = el("td");
-    if (on) turn.append(el("span", on, `who who-${on}`));
+    if (on) {
+      turn.append(el("span", on, `who who-${on}`), " ", el("span", WAIT_REASON[on], "muted hide-sm"));
+    }
     else turn.append(el("span", "not recorded", "muted"));
     const age = el("td");
     if (ms === null) age.append(el("span", "\u2013", "muted"));
