@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
-from cardea.service import spend
+from cardea.service import spend, waiting
 from cardea.service.auth import Proof
 from cardea.service.journal import APPROVALS
 from cardea.service.models import GroupSpec, now
@@ -144,10 +144,13 @@ def _collections(
                 "claimed_at": row["claimed_at"],
                 "age_seconds": _age(at, row["claimed_at"]),
                 "lease_expires_at": row["lease_expires_at"],
+                **waiting.shown(row["state"], row["waiting_on"], row["waiting_since"]),
             }
             for row in conn.exec_driver_sql(
                 "SELECT r.record_id,r.state,r.holder,r.claim_epoch,r.lease_expires_at,"
                 "json_extract(r.data_json,'$.title') AS title,"
+                "json_extract(r.data_json,'$.waiting_on') AS waiting_on,"
+                "json_extract(r.data_json,'$.waiting_since') AS waiting_since,"
                 "(SELECT MAX(e.at) FROM record_events e WHERE e.namespace=r.namespace "
                 "AND e.collection=r.collection AND e.record_id=r.record_id "
                 "AND e.kind IN ('claimed','transitioned')) AS claimed_at "

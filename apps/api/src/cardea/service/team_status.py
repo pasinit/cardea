@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
-from cardea.service import host_budget, pages, repositories, spend
+from cardea.service import host_budget, pages, repositories, spend, waiting
 from cardea.service.auth import Proof
 from cardea.service.database import Fault
 from cardea.service.models import GroupSpec, now
@@ -87,6 +87,11 @@ def _envelope(name: str, namespace: str, at: datetime) -> dict[str, Any]:
     return {"schema_version": "0.2", "group": name, "namespace": namespace, "as_of": at.isoformat()}
 
 
+def by_wait(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Longest wait first (the earliest `waiting_since`); missing values last, in order."""
+    return sorted(items, key=lambda i: (not i.get("waiting_since"), i.get("waiting_since") or ""))
+
+
 def work(
     kernel: "Kernel",
     proof: Proof,
@@ -136,9 +141,10 @@ def work(
         rows = (
             conn.exec_driver_sql(
                 "SELECT seq,collection,record_id,state,holder,claim_epoch,lease_expires_at,"
-                "updated_at,json_extract(data_json,'$.title') AS title FROM records WHERE "
-                + " AND ".join(clauses)
-                + " ORDER BY seq LIMIT ?",
+                "updated_at,json_extract(data_json,'$.title') AS title,"
+                "json_extract(data_json,'$.waiting_on') AS waiting_on,"
+                "json_extract(data_json,'$.waiting_since') AS waiting_since "
+                "FROM records WHERE " + " AND ".join(clauses) + " ORDER BY seq LIMIT ?",
                 (*values, limit + 1),
             )
             .mappings()
@@ -153,21 +159,25 @@ def work(
             for h, n in holders[:MAX_HOLDERS]
         ],
         "by_holder_truncated": max(0, len(holders) - MAX_HOLDERS),
-        "items": [
-            {
-                "collection": r["collection"],
-                "record_id": r["record_id"],
-                "title": _clip(r["title"]),
-                "state": r["state"],
-                "holder": r["holder"]
-                if r["lease_expires_at"] and r["lease_expires_at"] > at.isoformat()
-                else None,
-                "claim_epoch": r["claim_epoch"],
-                "lease_expires_at": r["lease_expires_at"],
-                "updated_at": r["updated_at"],
-            }
-            for r in page
-        ],
+        "now": at.isoformat(),
+        "items": by_wait(
+            [
+                {
+                    "collection": r["collection"],
+                    "record_id": r["record_id"],
+                    "title": _clip(r["title"]),
+                    "state": r["state"],
+                    "holder": r["holder"]
+                    if r["lease_expires_at"] and r["lease_expires_at"] > at.isoformat()
+                    else None,
+                    "claim_epoch": r["claim_epoch"],
+                    "lease_expires_at": r["lease_expires_at"],
+                    "updated_at": r["updated_at"],
+                    **waiting.shown(r["state"], r["waiting_on"], r["waiting_since"]),
+                }
+                for r in page
+            ]
+        ),
         "next": page[-1]["seq"] if len(rows) > limit else None,
     }
 

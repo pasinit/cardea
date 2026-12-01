@@ -38,6 +38,7 @@ from pydantic import (
 )
 
 from cardea.kernel.models import Identifier, OperationReceipt, OperationState
+from cardea.service import waiting
 from cardea.service.approvals import execute_condition
 from cardea.service.database import Database, Fault, borrow, shared
 from cardea.service.models import (
@@ -1824,6 +1825,15 @@ class Records:
                     data = old["data"]
                     assert isinstance(data, dict)
                     new["data"] = _data(spec, {**data, **values})
+            if "waiting_on" in targs or transition.to in spec.terminal:
+                # A hold or a question moves the turn; a finished item waits on no one.
+                data = new["data"]
+                assert isinstance(data, dict)
+                new["data"] = (
+                    waiting.apply(data, None, at)
+                    if transition.to in spec.terminal
+                    else waiting.hold(data, arguments, at)
+                )
             write_claim(
                 conn, row, new, acquired, holder_event=actor in (row["holder"], new["holder"])
             )

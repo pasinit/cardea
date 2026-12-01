@@ -5266,6 +5266,38 @@
               }
             ],
             "title": "Title"
+          },
+          "waiting_on": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dev",
+                  "ux",
+                  "pe",
+                  "tl",
+                  "owner",
+                  "merger"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose turn it is, for items in_progress or in_review; null when not recorded.",
+            "title": "Waiting On"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the turn last changed (UTC); null when not recorded.",
+            "title": "Waiting Since"
           }
         },
         "required": [
@@ -8447,7 +8479,7 @@
             "type": "string"
           },
           "items": {
-            "description": "Oldest first.",
+            "description": "Longest wait first (earliest `waiting_since`); not recorded last.",
             "items": {
               "$ref": "#/components/schemas/StatusWorkItem"
             },
@@ -8470,6 +8502,11 @@
             "description": "Pass as `after` for the next page.",
             "title": "Next"
           },
+          "now": {
+            "description": "Server time, for ages computed without clock skew.",
+            "title": "Now",
+            "type": "string"
+          },
           "schema_version": {
             "const": "0.2",
             "default": "0.2",
@@ -8484,6 +8521,7 @@
           "by_state",
           "by_holder",
           "by_holder_truncated",
+          "now",
           "items",
           "next"
         ],
@@ -8554,6 +8592,38 @@
           "updated_at": {
             "title": "Updated At",
             "type": "string"
+          },
+          "waiting_on": {
+            "anyOf": [
+              {
+                "enum": [
+                  "dev",
+                  "ux",
+                  "pe",
+                  "tl",
+                  "owner",
+                  "merger"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose turn it is, for items in_progress or in_review; null when not recorded.",
+            "title": "Waiting On"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the turn last changed (UTC); null when not recorded.",
+            "title": "Waiting Since"
           }
         },
         "required": [

@@ -44,7 +44,9 @@
           "disabled": false,
           "active_task_id": "7f0c1d52-3a39-4d0e-9a53-0d3f6f1d1a02",
           "last_run": null,
-          "claims": ["work/rec-0001"],
+          "claims": [
+            "work/rec-0001"
+          ],
           "claims_truncated": 0
         },
         {
@@ -70,8 +72,13 @@
     {
       "name": "work",
       "status": "ok",
-      "by_state": {"open": 3, "in_progress": 1, "done": 7},
-      "total": 11,
+      "by_state": {
+        "open": 3,
+        "in_progress": 3,
+        "in_review": 3,
+        "done": 7
+      },
+      "total": 16,
       "claimed": [
         {
           "record_id": "rec-0001",
@@ -81,7 +88,69 @@
           "claim_epoch": 1,
           "claimed_at": "2026-11-21T09:10:00+00:00",
           "age_seconds": 1200,
-          "lease_expires_at": "2026-11-21T10:10:00+00:00"
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": "dev",
+          "waiting_since": "2026-11-21T06:20:00+00:00"
+        },
+        {
+          "record_id": "rec-0002",
+          "title": "Dashboard v2: member page",
+          "state": "in_review",
+          "holder": "dev-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-19T05:00:00+00:00",
+          "age_seconds": 1200,
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": "ux",
+          "waiting_since": "2026-11-19T05:30:00+00:00"
+        },
+        {
+          "record_id": "rec-0003",
+          "title": "Add hold expiry",
+          "state": "in_review",
+          "holder": "dev-team.dev.2",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-19T05:00:00+00:00",
+          "age_seconds": 1200,
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": "pe",
+          "waiting_since": "2026-11-21T08:50:00+00:00"
+        },
+        {
+          "record_id": "rec-0004",
+          "title": "Rotate keys",
+          "state": "in_review",
+          "holder": "dev-team.dev.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-19T05:00:00+00:00",
+          "age_seconds": 1200,
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": "merger",
+          "waiting_since": "2026-11-21T09:25:00+00:00"
+        },
+        {
+          "record_id": "rec-0005",
+          "title": "Theme choice",
+          "state": "in_progress",
+          "holder": "dev-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-19T05:00:00+00:00",
+          "age_seconds": 1200,
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": "owner",
+          "waiting_since": "2026-11-20T07:30:00+00:00"
+        },
+        {
+          "record_id": "rec-0006",
+          "title": "Old item",
+          "state": "in_progress",
+          "holder": "dev-team.dev.2",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-19T05:00:00+00:00",
+          "age_seconds": 1200,
+          "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "waiting_on": null,
+          "waiting_since": null
         }
       ],
       "truncated": 0
@@ -97,8 +166,20 @@
   ],
   "mailbox": {
     "addresses": [
-      {"address": "dev-team.dev", "pending": 1, "in_flight": 0, "dead": 0, "consumed": 5},
-      {"address": "dev-team.pm", "pending": 0, "in_flight": 0, "dead": 1, "consumed": 2}
+      {
+        "address": "dev-team.dev",
+        "pending": 1,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 5
+      },
+      {
+        "address": "dev-team.pm",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 1,
+        "consumed": 2
+      }
     ],
     "truncated": 0
   },
