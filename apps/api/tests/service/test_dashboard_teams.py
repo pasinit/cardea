@@ -108,7 +108,8 @@ def test_the_page_is_read_only() -> None:
     assert "<form" not in page and "<button" not in page and "<a " not in page
     script = (KIT / "dashboard_teams.js").read_text()
     assert script.count("method:") == 1 and 'method: "POST"' in script  # only /api/control
-    assert call(b, "POST", "/api/team-message", {"team": "dev"})[0] == 404  # no messenger set up
+    valid = {"team": "dev", "to": {"pool": "dev"}, "text": "hi", "client_key": "k1"}
+    assert call(b, "POST", "/api/team-message", valid)[0] == 404  # no messenger set up
     assert call(b, "GET", "/api/status", headers={"Host": "evil.example"})[0] == 403
 
 
