@@ -661,20 +661,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         for started in (running, single):
             if started is not None:
                 started[0].kill()
+    # The verdict first, so a truncated log tail still names what failed.
+    for name, ok, problem in results:
+        sys.stdout.write(f"{name}: {'pass' if ok else 'FAIL ' + problem}\n")
+    for line in OVERFLOWS:
+        sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     # The log reaches a reader even when an artifact does not: the layout report, bounded.
     sys.stdout.write("layout report:\n" + log_report() + "\n")
     (args.out / REPORT).write_text("\n".join(LINES)[:REPORT_BYTES] + "\n")
     (args.out / DOM).write_text("\n".join(DOMS)[:DOM_BYTES] + "\n")
     if not all(ok for _, ok, _ in results):
         diagnose()
-    for name, ok, problem in results:
-        sys.stdout.write(f"{name}: {'pass' if ok else 'FAIL ' + problem}\n")
     sys.stdout.write("widths:\n" + "\n".join(DIGEST)[:1500] + "\n")
     sys.stdout.write("\n".join(TEXTS) + "\n")
     for url in skipped:
         sys.stdout.write(f"not captured, over {MAX_PAGES} pages: {url.split('/', 3)[-1]}\n")
-    for line in OVERFLOWS:
-        sys.stdout.write(f"HORIZONTAL OVERFLOW at {line}\n")
     passed = all(ok for _, ok, _ in results) and not skipped and not OVERFLOWS
     sys.stdout.write(f"screenshots: {'PASS' if passed else 'FAIL'}\n")
     return 0 if passed else 1
