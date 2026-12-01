@@ -112,12 +112,12 @@ function work(view, team) {
       const held = (c.claimed || []).filter((r) => states.includes(r.state));
       held.forEach((r) => {
         const item = el("div", null, "item");
-        item.append(el("div", r.title || r.record_id), el("span", `${shortName(r.holder)}, ${ago(r.claimed_at)}`, "muted"));
+        item.append(el("div", r.title || r.record_id), el("span", r.state === "done" ? `Done, ${ago(r.claimed_at)}` : `${shortName(r.holder)}, ${ago(r.claimed_at)}`, r.state === "done" ? "ok" : "muted"));
         if (team && team.controls) item.append(releaseButton(team, c.name, r));
         col.append(item);
       });
       const rest = count - held.length;
-      if (rest > 0) col.append(el("p", `${held.length ? rest + " more" : rest + " not claimed"}`, "muted"));
+      if (rest > 0) col.append(el("p", states.includes("done") ? `${rest} more done` : `${held.length ? rest + " more" : rest + " not claimed"}`, "muted"));
       if (!count) col.append(el("p", "None", "muted"));
       board.append(col);
     });
@@ -175,7 +175,8 @@ function waitingRows(rows) {
     if (on) {
       turn.append(el("span", on, `who who-${on}`), " ", el("span", WAIT_REASON[on], "muted hide-sm"));
     }
-    else turn.append(el("span", "not recorded", "muted"));
+    else if (r.holder) turn.append(el("span", "nobody (working)", "muted"));
+    else turn.append(el("span", "not set", "bad"));
     const age = el("td");
     if (ms === null) age.append(el("span", "\u2013", "muted"));
     else if (ms > STALE_MS) age.append(el("span", `${waitAge(ms)} (stale)`, "stale"));
