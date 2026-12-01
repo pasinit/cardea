@@ -187,9 +187,14 @@ function waitingRows(rows) {
 
 function waitingBoard(view) {
   const box = el("div");
+  // `?wait=loading|error|<who>` previews those states of the board (screenshots only).
+  const preview = new URLSearchParams(location.search).get("wait");
+  if (preview === "loading") return el("p", "Loading work board\u2026", "muted");
+  if (preview === "error") return el("p", WAIT_BOARD_ERROR, "bad");
+  if (WAITING.includes(preview)) waitFilter = preview;
   const items = waitingItems(view);
   const filters = el("div", null, "filters");
-  const label = el("label", "Waiting on ");
+  const label = el("label", "Waiting on ", "wait-filter");
   const select = el("select");
   select.setAttribute("aria-label", "Waiting on");
   ["Anyone", ...WAITING].forEach((w) => {
@@ -208,7 +213,7 @@ function waitingBoard(view) {
       out.append(note(waitFilter ? `No items are waiting on ${waitFilter}.` : "No items are in progress or in review."));
       return;
     }
-    const t = el("table");
+    const t = el("table", null, "wait-table");
     t.append(el("caption", "In progress and in review, longest wait first", "muted"));
     const head = el("tr");
     ["Item", "State", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
