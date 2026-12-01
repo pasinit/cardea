@@ -149,7 +149,12 @@ def test_a_restart_deploy_stops_the_kernel_before_the_store_init(
     update.install = lambda target, old: []
     update.helper_ok = lambda: True
     monkeypatch.setattr(update.time, "sleep", lambda seconds: None)
-    update.run = lambda *argv, check=True, user=None: calls.append(argv) or "as of now"
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append(argv)
+        return "as of now"
+
+    update.run = fake_run
     update.teamkit = lambda host, *args, check=True: "as of now"
     update.deploy(Path("/x"), "new", "old", restart=True)
     stop = calls.index(("systemctl", "stop", "cardea-kernel"))
@@ -176,9 +181,13 @@ def test_admissions_resume_when_the_deploy_and_the_rollback_fail(
 ) -> None:
     update = module()
     teamkit_calls: list[str] = []
-    update.git = lambda *a: "old" if a[0] == "rev-parse" and a[1] == "HEAD" else (
-        "new" if a[0] == "rev-parse" else "deploy/small-host/cardea/cardea-update.py"
-    )
+
+    def fake_git(*a: str) -> str:
+        if a[0] != "rev-parse":
+            return "deploy/small-host/cardea/cardea-update.py"
+        return "old" if a[1] == "HEAD" else "new"
+
+    update.git = fake_git
     update.classify = lambda paths: {"restart": ["x"], "root": [], "hot": []}
     update.readiness = lambda host, ready=None: None
     update._log = lambda entry: None
