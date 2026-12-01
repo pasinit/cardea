@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock v1: work board, Waiting on</title>
+<style>
+* { box-sizing: border-box; }
+body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #fafafa; overflow-wrap: anywhere; }
+h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
+h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid #d0d7de; }
+.muted { color: #57606a; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: .35rem .6rem .35rem 0; vertical-align: top; border-bottom: 1px solid #eaeef2; }
+th { font-weight: 600; color: #57606a; }
+.who { display: inline-block; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 4px; font-size: .85rem; font-weight: 600; }
+.who-dev { color: #0969da; } .who-ux { color: #8250df; } .who-pe { color: #1a7f37; }
+.who-tl { color: #9a6700; } .who-owner { color: #b42318; } .who-merger { color: #1b1f24; }
+.stale { color: #b42318; font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.filters select { font: inherit; padding: .3rem .5rem; min-height: 44px; }
+.empty { background: #fff; border: 1px dashed #d0d7de; border-radius: 6px; padding: .6rem .8rem; }
+.note { background: #ddf4ff; border: 1px solid #0969da; border-radius: 6px; padding: .5rem .7rem; margin: .5rem 0; }
+@media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } .filters > * { flex: 1 1 100%; } .hide-sm { display: none; } }
+</style>
+</head>
+<body>
+<h1>Teams <span class="muted">(read-only)</span></h1>
+<h3>Work board</h3>
+<div class="filters">
+<label>Waiting on <select aria-label="Waiting on"><option>Anyone</option><option>dev</option><option>ux</option><option>pe</option><option>tl</option><option>owner</option><option>merger</option></select></label>
+</div>
+<div class="scroll">
+<table>
+<caption class="muted" style="text-align:left">In progress and in review, longest wait first</caption>
+<thead><tr><th>Item</th><th>State</th><th>Holder</th><th>Waiting on</th><th>For</th></tr></thead>
+<tbody>
+<tr><td>Dashboard v2: member page</td><td>in_review</td><td>dev-team.dev.1</td><td><span class="who who-ux">ux</span></td><td class="stale">2 d 4 h (stale)</td></tr>
+<tr><td>Fix loopback marks</td><td>in_progress</td><td>dev-team.dev.0</td><td><span class="who who-dev">dev</span> <span class="muted hide-sm">changes requested</span></td><td>3 h 10 min</td></tr>
+<tr><td>Add hold expiry</td><td>in_review</td><td>dev-team.dev.2</td><td><span class="who who-pe">pe</span></td><td>40 min</td></tr>
+<tr><td>Rotate keys</td><td>in_review</td><td>dev-team.dev.0</td><td><span class="who who-merger">merger</span></td><td>5 min</td></tr>
+<tr><td>Theme choice</td><td>in_progress</td><td>dev-team.dev.1</td><td><span class="who who-owner">owner</span> <span class="muted hide-sm">question sent</span></td><td>1 d 2 h</td></tr>
+<tr><td>Old item</td><td>in_progress</td><td>dev-team.dev.2</td><td class="muted">not recorded</td><td class="muted">–</td></tr>
+</tbody>
+</table>
+</div>
+<h3>States</h3>
+<p class="empty">Empty (filter matches nothing): No items are waiting on ux.</p>
+<p class="empty">Loading: Loading work board…</p>
+<p class="empty">Error: Could not load the work board. Reload to try again.</p>
+<p class="note">Age is shown as d/h/min, turns red with "(stale)" after 24 h. Waiting on is text plus colour, never colour alone. Under 600px the reason text is hidden and the table scrolls sideways.</p>
+</body>
+</html>

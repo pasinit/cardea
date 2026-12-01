@@ -5266,6 +5266,17 @@
               }
             ],
             "title": "Title"
+          },
+          "waiting_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewWaitingOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose turn it is, from the record's data; None if not recorded."
           }
         },
         "required": [
@@ -5276,7 +5287,8 @@
           "claim_epoch",
           "claimed_at",
           "age_seconds",
-          "lease_expires_at"
+          "lease_expires_at",
+          "waiting_on"
         ],
         "title": "OverviewClaim",
         "type": "object"
@@ -5637,6 +5649,45 @@
           "expectations_truncated"
         ],
         "title": "OverviewSpend",
+        "type": "object"
+      },
+      "OverviewWaitingOn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "who": {
+            "enum": [
+              "dev",
+              "ux",
+              "pe",
+              "tl",
+              "owner",
+              "merger"
+            ],
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "who",
+          "since",
+          "reason"
+        ],
+        "title": "OverviewWaitingOn",
         "type": "object"
       },
       "Readiness": {
