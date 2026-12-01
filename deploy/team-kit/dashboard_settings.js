@@ -201,14 +201,59 @@ function cancelChange() {
   actions();
 }
 
+const REFUSALS = {
+  settings_unavailable: [
+    "Settings can't be shown for this team",
+    "This team has no settings file connected to the dashboard, so there is nothing to read or change here. Its work and mail are not affected.",
+    "ask whoever runs the team's host to connect its settings file, then try again.",
+  ],
+  unknown_team: [
+    "Team not found",
+    "The team name in the link is wrong.",
+    "go back to the teams list and pick it again.",
+  ],
+  not_supervisor: [
+    "You are not allowed to see these settings",
+    "The kernel refused to show them to you.",
+    "ask the owner to grant you access.",
+  ],
+};
+const UNREACHABLE = [
+  "The dashboard could not be reached",
+  "The request failed before the dashboard answered.",
+  "try again in a minute; if it keeps failing, tell the owner.",
+];
+
+// A plain-words alert for a failed read: headline, cause, next step, the raw code in small text, and a retry.
+function explain(error) {
+  const code = String(error.message || "");
+  const known = REFUSALS[code] || (/^(kernel|forbidden|denied|refused)/.test(code) ? REFUSALS.not_supervisor : null);
+  const [headline, cause, todo] = known || UNREACHABLE;
+  const box = el("div", null, "alert");
+  box.setAttribute("role", "alert");
+  box.append(el("p", headline, "headline"), el("p", cause));
+  const next = el("p");
+  next.append(el("strong", "What to do:"), document.createTextNode(` ${todo}`));
+  box.append(next);
+  if (known) box.append(el("p", `Code: ${code}`, "code"));
+  const retry = el("button", "Try again", "retry");
+  retry.type = "button";
+  retry.addEventListener("click", load);
+  document.getElementById("status").replaceChildren(box, retry);
+}
+
 async function load() {
+  const loading = el("p", "Loading settings…", "muted");
+  loading.setAttribute("role", "status");
+  document.getElementById("status").replaceChildren(loading);
   try {
     current = (await call("GET", `/api/settings?team=${encodeURIComponent(team())}`)).settings;
     fill(current);
+    document.getElementById("status").replaceChildren();
     document.getElementById("preview").textContent = "No preview yet.";
   } catch (error) {
     current = null;
-    say(`Cannot read this team's settings: ${error.message}`, "bad");
+    explain(error);
   }
   actions();
 }
