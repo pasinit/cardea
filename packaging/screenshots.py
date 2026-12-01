@@ -56,7 +56,7 @@ REPORT_TEXT = 3000
 DOM = "dom.html"
 DOM_BYTES = 128 * 1024
 # Tried in turn until the screenshot fits its share of the limit.
-SCALES = (1.0, 0.75, 0.5, 0.35, 0.25)
+SCALES = (1.0, 0.75, 0.5, 0.35, 0.25, 0.18, 0.12)
 MAX_HEIGHT = 10000
 UNMEASURED = 2400
 # Lets the page's fetch of its fixture data finish before the capture.
