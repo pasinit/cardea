@@ -695,7 +695,9 @@ class Vcs:
             except HostRefused as refused:
                 raise OperationRejected(str(refused), "host_refused") from None
         if pull.get("state") != "open" or pull.get("merged"):
-            raise OperationRejected("Only an open pull request can be handed over", "merge_not_open")
+            raise OperationRejected(
+                "Only an open pull request can be handed over", "merge_not_open"
+            )
         return {"number": number, "agent_id": agent_id}
 
     async def find_hand_over(
@@ -726,7 +728,9 @@ class Vcs:
         # The team lead may hand the pull request to another member (`vcs.hand_over`): the
         # newest hand-over names the member who may merge it, in place of the opener.
         handed = (context.evidence.get("handovers") or ())[:1]
-        owner: object = _field(handed[0], "arguments/agent_id") if handed else opener.get("agent_id")
+        owner: object = opener.get("agent_id")
+        if handed:
+            owner = _field(handed[0], "arguments/agent_id")
         if context.agent_id is None or owner != context.agent_id:
             raise OperationRejected(
                 "Only the member that opened the pull request may merge it", "merge_not_opener"
