@@ -258,28 +258,6 @@ class TeamsBackend:
             raise DashboardError("detail_unavailable", 404)
         return read(kind, query)
 
-    def release_claim(self, body: object) -> dict[str, Any]:
-        """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
-        wanted = {"team", "collection", "record_id", "reason"}
-        if not isinstance(body, dict) or set(body) != wanted:
-            raise DashboardError("invalid_release")
-        team, collection, record_id, reason = (body[k] for k in _ORDER)
-        if team not in self.sources:
-            raise DashboardError("unknown_team", 404)
-        if not (
-            isinstance(collection, str)
-            and COLLECTION.fullmatch(collection)
-            and isinstance(record_id, str)
-            and RECORD.fullmatch(record_id)
-            and isinstance(reason, str)
-            and 1 <= len(reason.strip()) <= 500
-        ):
-            raise DashboardError("invalid_release")
-        release = self.releases.get(team)
-        if release is None:
-            raise DashboardError("release_unavailable", 404)
-        return release(collection, record_id, reason.strip())
-
     def _settings_team(self, name: object, write: bool = False) -> Path:
         """The team's host file, once the kernel has confirmed the caller is its supervisor.
 
