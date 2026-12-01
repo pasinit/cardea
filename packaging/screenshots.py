@@ -632,8 +632,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     server = serve(args.root)
     running = start_dashboard(args.root) if dashboard else None
-    single = start_dashboard(args.root, single=True) if dashboard else None
-    if dashboard and (running is None or single is None):
+    single = None  # the one-team page is not captured: the team pages show every state
+    if dashboard and running is None:
         for started in (running, single):
             if started is not None:
                 started[0].kill()
@@ -646,8 +646,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         global RUNNER
         RUNNER = base
         urls = [f"{base}/{name}" for name in names]
-        if single is not None:  # the built one-team page, paused: first after the mocks
-            urls.append(single[1] + "/")
         if running is not None:
             proxy = measuring(running[1])
             origin = f"http://127.0.0.1:{proxy.server_port}"
