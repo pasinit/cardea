@@ -804,6 +804,83 @@ def test_a_holder_interrupted_by_the_kill_switch_is_woken_after_resume(
 
 
 @pytest.mark.loopback
+def test_a_developer_reviews_another_developers_item_never_its_own(
+    team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Developers may review: the holder is refused on its own item, another dev is allowed."""
+    kernel, session = team
+    record_id = ready_item(kernel, session)
+
+    async def opened(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
+        return {"number": 42, "url": "https://git.example/pull/42", "state": "open", "head": "b"}
+
+    async def reviewed(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
+        return {"review_id": 1, "state": "CHANGES_REQUESTED", "url": "https://git.example/r"}
+
+    for name, fake in (("vcs.open_change", opened), ("vcs.review", reviewed)):
+        handler = kernel.operations.get(name).cardea.handler
+        monkeypatch.setitem(kernel.operations.handlers, str(handler), fake)
+
+    async def develop(client: ClientSession, request: SessionRequest) -> SessionResult:
+        for transition in ("start", "submit"):
+            if transition == "submit":
+                made = await call(
+                    client,
+                    "vcs-open_change",
+                    repository="cardea",
+                    head="agent/dev-team/fix",
+                    base="main",
+                    title="Fix it",
+                    record_id=record_id,
+                )
+                assert not made.is_error, made.content
+            moved = await call(
+                client,
+                "records-transition",
+                collection="work",
+                record_id=record_id,
+                transition=transition,
+                **({"claim_epoch": 1} if transition == "submit" else {}),
+            )
+            assert not moved.is_error, moved.content
+        return SessionResult(text="Submitted.", is_error=False)
+
+    session.scripts = [develop]
+    assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.dev.0")) == "succeeded"
+    outcomes: list[Any] = []
+
+    async def review(client: ClientSession, request: SessionRequest) -> SessionResult:
+        made = await call(
+            client,
+            "vcs-review",
+            repository="cardea",
+            number=42,
+            event="REQUEST_CHANGES",
+            body="Please add a test.",
+            client_key="review-dev",
+            record_id=record_id,
+        )
+        assert not made.is_error, made.content
+        outcomes.append(
+            await call(
+                client,
+                "records-transition",
+                collection="work",
+                record_id=record_id,
+                transition="request_changes",
+            )
+        )
+        return SessionResult(text="Reviewed.", is_error=False)
+
+    session.scripts = [review]
+    assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.dev.0")) == "succeeded"
+    assert outcomes[0].is_error and "guard_refused" in text(outcomes[0])
+    session.scripts = [review]
+    assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.dev.1")) == "succeeded"
+    assert not outcomes[1].is_error, outcomes[1].content
+
+
+@pytest.mark.loopback
 def test_submit_records_the_pull_request_and_reviews_drive_the_item(
     team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
