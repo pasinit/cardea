@@ -6,7 +6,7 @@
 <title>Teams dashboard</title>
 <style>
   * { box-sizing: border-box; }
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #fafafa; overflow-wrap: anywhere; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #f6f8fa; overflow-wrap: anywhere; }
   h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
   h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
   h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid #d0d7de; }
@@ -82,7 +82,28 @@
   .wait-table th, .wait-table td { white-space: nowrap; padding-right: 1rem; }
   .wait-filter { display: flex; align-items: center; gap: .5rem; }
   .stale { color: #b42318; font-weight: 600; }
+  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
+  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .brand { font-weight: 700; padding: .7rem 0; }
+  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: #57606a; text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current] { color: #1f2328; border-color: #0969da; font-weight: 600; }
+  .top a:focus-visible { outline: 3px solid #0969da; outline-offset: -3px; }
+  #messagebox .composer { background: #fff; border: 1px solid #d8dee4; border-radius: 10px; padding: .75rem 1rem; max-width: 28rem; }
+  #messagebox label { display: block; font-weight: 600; margin: .5rem 0 .25rem; }
+  #messagebox select, #messagebox textarea { font: inherit; width: 100%; padding: .4rem .5rem; border: 1px solid #d0d7de; border-radius: 6px; }
+  #messagebox select { min-height: 44px; }
+  #messagebox textarea { min-height: 6rem; resize: vertical; }
+  #messagebox .send { min-height: 44px; margin-top: .6rem; padding: .35rem 1.2rem; border: 1px solid #0969da; border-radius: 6px; background: #0969da; color: #fff; cursor: pointer; }
+  #messagebox .send:disabled, #messagebox select:disabled, #messagebox textarea:disabled { opacity: .55; cursor: not-allowed; }
+  #messagebox textarea:focus-visible, #messagebox .send:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+  #messagebox .ok { color: #1a7f37; margin: .5rem 0 0; }
+  #messagebox .bad { margin: .5rem 0 0; }
+  #messagebox .reply { border-left: 3px solid #d0d7de; padding-left: .6rem; margin: 0 0 .5rem; }
+  #messagebox .reply pre { margin: .1rem 0 0; font: inherit; white-space: pre-wrap; }
   @media (max-width: 600px) {
+    #messagebox .composer { max-width: none; }
+    #messagebox .send { width: 100%; }
+    .top { margin: -16px -16px 16px; }
     .hide-sm { display: none; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
@@ -94,10 +115,12 @@
 </style>
 </head>
 <body>
+<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/" aria-current="page">Teams</a><a href="/settings">Settings</a></nav></div></header>
 <h1>Teams</h1>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>
 <div id="team"><div class="banner" role="status">Checking team status…</div><p class="muted">Loading work board…</p></div>
+<div id="messagebox"></div>
 <h3>Mail</h3>
 <p id="mail-note" class="muted small" hidden>Read-only while paused</p>
 <div id="mail"></div>

@@ -483,6 +483,9 @@ def handler(
                 if url.path in ("/api/member", "/api/calls") and hasattr(backend, "detail"):
                     found = cast(Any, backend).detail(url.path[5:], detail_query(url.query))
                     return self.json(HTTPStatus.OK, found)
+                if url.path == "/api/team-replies" and hasattr(backend, "team_replies"):
+                    found = cast(Any, backend).team_replies(mail_query(url.query))
+                    return self.json(HTTPStatus.OK, found)
                 if url.path == "/api/settings" and hasattr(backend, "settings_current"):
                     current = cast(Any, backend).settings_current(mail_query(url.query))
                     return self.json(HTTPStatus.OK, current)
@@ -501,8 +504,12 @@ def handler(
             def post() -> None:
                 step = self.path.removeprefix("/api/settings/")
                 settings = step in ("preview", "apply") and hasattr(backend, "settings_change")
-                own = {"/api/control": "control", "/api/release": "release_claim"}.get(self.path)
-                if settings or (own and hasattr(backend, own)):
+                own = {
+                    "/api/control": ("control", HTTPStatus.OK),
+                    "/api/release": ("release_claim", HTTPStatus.OK),
+                    "/api/team-message": ("team_message", HTTPStatus.CREATED),
+                }.get(self.path)
+                if settings or (own and hasattr(backend, own[0])):
                     pass
                 elif self.path != "/api/message" or not writable:
                     return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
@@ -517,11 +524,9 @@ def handler(
                 except ValueError:
                     raise DashboardError("invalid_message") from None
                 if own:
-                    return self.json(HTTPStatus.OK, getattr(backend, own)(body))
+                    return self.json(own[1], getattr(backend, own[0])(body))
                 if step in ("preview", "apply"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).settings_change(step, body))
-                if self.path == "/api/release":
-                    return self.json(HTTPStatus.OK, cast(Any, backend).release_claim(body))
                 self.json(HTTPStatus.CREATED, send_message(backend, body))
 
             self.guarded(post)

@@ -725,6 +725,150 @@ function mailView(team) {
   loadMail(team, "", list, more, run);
 }
 
+// ---- Message box: send to a role pool or one member of the selected team, and see replies. ----
+const PAUSED_SEND = "Team paused. Messages cannot be sent until the team is resumed.";
+const SEND_FAILED = "We could not send your message. Try again in a moment.";
+let boxTeam = null;
+let boxSignature = "";
+let pendingSend = null;
+let repliesRun = 0;
+
+function recipients(view) {
+  const pools = view.pools.map((p) => ({ label: `${view.group}.${p.name}`, to: { pool: p.name } }));
+  const people = [];
+  view.pools.forEach((p) => p.members.forEach((m) => people.push({ label: m.principal_id, to: { instance: m.principal_id } })));
+  return { pools, people };
+}
+
+function group(label, list) {
+  const g = el("optgroup");
+  g.label = label;
+  list.forEach((r) => {
+    const o = el("option", r.label);
+    o.value = JSON.stringify(r.to);
+    g.append(o);
+  });
+  return g;
+}
+
+async function sendMessage(team, select, text, status, button) {
+  status.className = "";
+  status.removeAttribute("role");
+  if (!text.value.trim()) {
+    status.textContent = "Write a message first.";
+    status.className = "bad";
+    status.setAttribute("role", "alert");
+    return;
+  }
+  const body = { team, to: JSON.parse(select.value), text: text.value, client_key: "" };
+  if (!pendingSend || pendingSend.team !== team || pendingSend.value !== select.value || pendingSend.text !== text.value) {
+    pendingSend = { team, value: select.value, text: text.value, key: "dash-" + crypto.randomUUID() };
+  }
+  body.client_key = pendingSend.key;
+  button.disabled = true;
+  status.textContent = "Sending…";
+  try {
+    await post("/api/team-message", body);
+    const to = select.selectedOptions[0].textContent;
+    status.textContent = `Sent to ${to} at ${new Date().toLocaleTimeString("en-US", { timeZone: "UTC" })} UTC.`;
+    status.className = "ok";
+    status.setAttribute("role", "status");
+    text.value = "";
+    pendingSend = null;
+    loadReplies(team);
+  } catch (error) {
+    status.textContent = SEND_FAILED;
+    status.className = "bad";
+    status.setAttribute("role", "alert");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadReplies(team) {
+  const run = ++repliesRun;
+  const list = document.getElementById("replies");
+  if (!list) return;
+  try {
+    const found = await get(`/api/team-replies?${new URLSearchParams({ team })}`);
+    if (run !== repliesRun) return;
+    if (!found.length) return list.replaceChildren(note("No replies yet."));
+    list.replaceChildren(
+      ...found.map((m) => {
+        const item = el("div", null, "reply");
+        const head = el("div");
+        head.append(el("b", m.sender_id), " ");
+        const at = when(m.created_at);
+        if (at) {
+          at.className = "muted";
+          head.append(at);
+        }
+        const text = m.parts.map((p) => (p.text !== undefined ? p.text : JSON.stringify(p.data))).join("\n");
+        item.append(head, el("pre", text));
+        return item;
+      }),
+    );
+  } catch (error) {
+    if (run === repliesRun) list.replaceChildren(sectionError("replies"));
+  }
+}
+
+// Built once per team and state, so what is being typed survives the 15-second refresh.
+function messageBox(team) {
+  const root = document.getElementById("messagebox");
+  if (!team || !team.view) {
+    boxTeam = null;
+    boxSignature = "";
+    return root.replaceChildren();
+  }
+  const paused = isPaused(team);
+  const { pools, people } = recipients(team.view);
+  const signature = JSON.stringify([team.name, paused, pools, people]);
+  if (signature === boxSignature) return;
+  const same = boxTeam === team.name;
+  const keep = same ? { to: document.getElementById("msg-to"), text: document.getElementById("msg-text"), status: document.getElementById("msg-status") } : null;
+  const previous = keep && keep.to && keep.text ? { to: keep.to.value, text: keep.text.value, status: keep.status ? keep.status.cloneNode(true) : null } : null;
+  boxTeam = team.name;
+  boxSignature = signature;
+  const card = el("div", null, "composer");
+  const toLabel = el("label", "To");
+  toLabel.htmlFor = "msg-to";
+  const select = el("select");
+  select.id = "msg-to";
+  select.append(group("Role pools", pools), group("Members", people));
+  const textLabel = el("label", "Message");
+  textLabel.htmlFor = "msg-text";
+  const text = el("textarea");
+  text.id = "msg-text";
+  text.maxLength = 4000;
+  const button = el("button", "Send", "send");
+  button.type = "button";
+  const status = el("p");
+  status.id = "msg-status";
+  if (previous) {
+    if ([...select.options].some((o) => o.value === previous.to)) select.value = previous.to;
+    text.value = previous.text;
+    if (previous.status && !paused) {
+      status.textContent = previous.status.textContent;
+      status.className = previous.status.className;
+      if (previous.status.getAttribute("role")) status.setAttribute("role", previous.status.getAttribute("role"));
+    }
+  }
+  if (paused) {
+    select.disabled = text.disabled = button.disabled = true;
+    const banner = el("div", PAUSED_SEND, "banner");
+    banner.setAttribute("role", "status");
+    card.append(banner);
+  }
+  button.addEventListener("click", () => sendMessage(team.name, select, text, status, button));
+  card.append(toLabel, select, textLabel, text, button, status);
+  const replies = el("div");
+  replies.id = "replies";
+  replies.append(note("Loading…"));
+  root.replaceChildren(el("h3", "Send a message"), card, el("h3", "Replies"), replies);
+  loadReplies(team.name);
+}
+
 function paint(team) {
   const found = banner(team);
   const top = document.querySelector("#team .status");
@@ -743,6 +887,8 @@ function draw() {
   target.replaceChildren(el("h2", team.name), el("div", null, "status"), el("div", null, "scroll"));
   drawn = true;
   paint(team);
+  boxSignature = "";
+  messageBox(team);
   mailView(team);
   controls(team);
 }
@@ -757,6 +903,8 @@ async function refresh() {
       tabs();
       const team = teams.find((t) => t.name === selected);
       if (team) paint(team);
+      messageBox(team);
+      if (team) loadReplies(team.name);
       if (team) document.querySelector("#team .scroll").replaceChildren(overview(team));
       if (team && controlKeyOf(team) !== controlKey) controls(team);
     } else {
