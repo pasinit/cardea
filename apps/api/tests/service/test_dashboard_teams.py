@@ -471,6 +471,9 @@ def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
     assert call(web, "POST", "/api/release", body) == (200, {"released": True})
     assert seen == [("work", record, "stuck")]
     for bad in (
+        {**body, "record_id": record + "/../x"},
+        {**body, "collection": "work/../x"},
+        {**body, "record_id": record + "\n"},
         {**body, "record_id": "../x"},
         {**body, "collection": "A b"},
         {**body, "reason": "  "},

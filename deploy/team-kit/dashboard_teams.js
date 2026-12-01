@@ -406,7 +406,15 @@ function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, fail
   const confirm = el("button", yes, "danger");
   const cancel = el("button", "Cancel");
   cancel.addEventListener("click", () => controls(team));
+  const inline = el("p", "", "error");
+  inline.setAttribute("role", "alert");
   confirm.addEventListener("click", async () => {
+    if (reasonField && reasonLabel && !reason.value.trim()) {
+      inline.textContent = "Give a reason.";
+      reason.setAttribute("aria-invalid", "true");
+      reason.focus();
+      return;
+    }
     confirm.disabled = cancel.disabled = true;
     try {
       await act(reason.value);
@@ -420,7 +428,7 @@ function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, fail
   const row = el("div", null, "actions");
   row.append(confirm, cancel);
   box.append(heading, el("p", text));
-  if (reasonField) box.append(reason);
+  if (reasonField) box.append(reason, inline);
   box.append(row);
   const status = el("p", "", "muted");
   status.setAttribute("role", "status");

@@ -85,10 +85,6 @@ def error_code(error: Exception) -> str:
     return code if isinstance(code, str) and NAME.match(code) else "unreachable"
 
 
-COLLECTION = re.compile(r"[a-z][a-z0-9_-]{0,63}")
-RECORD = re.compile(r"rec-[0-9a-f]{32}")
-
-
 class TeamsBackend:
     """Reads every team's overview; `sources` maps a team name to a function returning its view.
 
@@ -176,9 +172,9 @@ class TeamsBackend:
             raise DashboardError("unknown_team", 404)
         if not (
             isinstance(collection, str)
-            and COLLECTION.match(collection)
+            and COLLECTION.fullmatch(collection)
             and isinstance(record_id, str)
-            and RECORD.match(record_id)
+            and RECORD.fullmatch(record_id)
             and isinstance(reason, str)
             and 1 <= len(reason.strip()) <= 500
         ):
