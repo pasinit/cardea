@@ -165,7 +165,11 @@ def kernel(
         "metadata": {"name": "eng", "namespace": "eng"},
         "spec": {
             "supervisor": "supervisor",
-            "pools": [pool("dev", 2, DEV_OPS), pool("principal", 1, PRINCIPAL_OPS), pool("lead", 1, LEAD_OPS)],
+            "pools": [
+                pool("dev", 2, DEV_OPS),
+                pool("principal", 1, PRINCIPAL_OPS),
+                pool("lead", 1, LEAD_OPS),
+            ],
         },
     }
     apply(

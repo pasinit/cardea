@@ -1173,6 +1173,10 @@ class Vcs:
             "vcs.check_repository": self.check_repository,
             "vcs.merge": self.merge,
             "vcs.find_merge": self.find_merge,
+            "vcs.close_change": self.close_change,
+            "vcs.find_close_change": self.find_close_change,
+            "vcs.hand_over": self.hand_over,
+            "vcs.find_hand_over": self.find_hand_over,
         }
 
 
