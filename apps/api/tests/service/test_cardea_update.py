@@ -82,6 +82,9 @@ def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel(
     restart = next(i for i, c in enumerate(calls) if c[1:3] == ("systemctl", "restart"))
     assert init < restart
     assert calls[init][0] == "cardea-kernel"
+    # The installed venv has no `cardea` console script: run the module with its python.
+    assert calls[init][1].endswith("apps/api/.venv/bin/python")
+    assert calls[init][2:4] == ("-m", "cardea.service")
     assert calls[init][-2:] == ("--config", "/etc/cardea/config.json")
     assert "store initialized" in did
     calls.clear()
@@ -128,3 +131,11 @@ def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> Non
     message = update.alert("abc1234" + "0" * 33, 3, "kernel down", out)
     assert "abc1234" in message and "3 times" in message
     assert "kernel down" in out.read_text()
+
+
+def test_the_init_entry_point_the_update_runs_exists() -> None:
+    update = module()
+    assert not hasattr(update, "CARDEA_BIN")
+    import importlib.util as util
+
+    assert util.find_spec("cardea.service.__main__") is not None
