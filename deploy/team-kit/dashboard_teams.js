@@ -118,7 +118,7 @@ function work(view, team) {
       });
       const rest = count - held.length;
       if (rest > 0) col.append(el("p", states.includes("done") ? `${rest} more done` : `${held.length ? rest + " more" : rest + " not claimed"}`, "muted"));
-      if (!count) col.append(el("p", "None", "muted"));
+      if (!count) col.append(el("p", "Nothing here", "muted"));
       board.append(col);
     });
     box.append(board);
@@ -176,9 +176,9 @@ function waitingRows(rows) {
       turn.append(el("span", on, `who who-${on}`), " ", el("span", WAIT_REASON[on], "muted hide-sm"));
     }
     else if (r.holder) turn.append(el("span", "nobody (working)", "muted"));
-    else turn.append(el("span", "not set", "bad"));
+    else turn.append(el("span", "not set, ask the holder to record it", "bad"));
     const age = el("td");
-    if (ms === null) age.append(el("span", "\u2013", "muted"));
+    if (ms === null) age.append(el("span", "none", "muted"));
     else if (ms > STALE_MS) age.append(el("span", `${waitAge(ms)} (stale)`, "stale"));
     else age.append(waitAge(ms));
     const tr = el("tr");
