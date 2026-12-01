@@ -30,6 +30,10 @@ dependencies = []
 "vcs.pr_reviews" = "cardea_vcs_ops:pr_reviews"
 "vcs.list_changes" = "cardea_vcs_ops:list_changes"
 "vcs.find_merge" = "cardea_vcs_ops:find_merge"
+"vcs.close_change" = "cardea_vcs_ops:close_change"
+"vcs.find_close_change" = "cardea_vcs_ops:find_close_change"
+"vcs.hand_over" = "cardea_vcs_ops:hand_over"
+"vcs.find_hand_over" = "cardea_vcs_ops:find_hand_over"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cardea_vcs_ops"]

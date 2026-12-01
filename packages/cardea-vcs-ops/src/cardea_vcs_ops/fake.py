@@ -284,6 +284,14 @@ class FakeGitHub:
             ]
             found = found[: int(request.url.params.get("per_page", "30"))]
             return httpx.Response(200, json=found)
+        if len(rest) == 2 and rest[0] == "pulls" and method == "PATCH":
+            found = repo.pull(int(rest[1]))
+            if found is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            if body.get("state") in {"open", "closed"}:
+                found["state"] = body["state"]
+            self.calls.append("close_pull")
+            return httpx.Response(200, json=found)
         if len(rest) == 2 and rest[0] == "pulls" and method == "GET":
             pull = repo.pull(int(rest[1]))
             if pull is None:

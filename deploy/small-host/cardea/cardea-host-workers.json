@@ -317,6 +317,30 @@
         "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
       }
     },
+    "vcs-change-admin": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.operation_worker",
+        "vcs.close_change",
+        "vcs.find_close_change",
+        "vcs.hand_over",
+        "vcs.find_hand_over"
+      ],
+      "profiles": [
+        "vcs"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-vcs",
+        "/opt/cardea-code/repositories.json"
+      ],
+      "env": {
+        "CARDEA_VCS_CONFIG": "/opt/cardea-vcs/vcs.json",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
+    },
     "vcs-merge": {
       "argv": [
         "/opt/cardea/apps/api/.venv/bin/python",

@@ -135,3 +135,21 @@ async def merge(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonV
 
 async def find_merge(arguments: dict[str, JsonValue], ctx: OperationContext) -> Reconciliation:
     return await _vcs().find_merge(arguments, ctx)
+
+
+async def close_change(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().close_change(arguments, ctx)
+
+
+async def find_close_change(
+    arguments: dict[str, JsonValue], ctx: OperationContext
+) -> Reconciliation:
+    return await _vcs().find_close_change(arguments, ctx)
+
+
+async def hand_over(arguments: dict[str, JsonValue], ctx: OperationContext) -> JsonValue:
+    return await _vcs().hand_over(arguments, ctx)
+
+
+async def find_hand_over(arguments: dict[str, JsonValue], ctx: OperationContext) -> Reconciliation:
+    return await _vcs().find_hand_over(arguments, ctx)

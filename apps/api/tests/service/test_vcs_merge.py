@@ -56,6 +56,7 @@ REVIEWER = "planted-reviewer-token-not-real-0123456789abcd"
 BOT, OWNER = "team-bot", "owner-reviewer"
 DEV_OPS = ("vcs.push_branch", "vcs.open_change", "vcs.read_change", "vcs.merge")
 PRINCIPAL_OPS = ("vcs.read_change", "vcs.review", "vcs.comment", "vcs.check_repository")
+LEAD_OPS = ("vcs.close_change", "vcs.hand_over", "vcs.read_change")
 BASE = (*RIGHTS, "models.invoke", "repo:cardea")
 
 
@@ -113,7 +114,7 @@ def pool(name: str, replicas: int, operations: tuple[str, ...]) -> dict[str, Any
 
 def provisioning() -> Provisioning:
     expires = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-    rights = sorted({*BASE, *DEV_OPS, *PRINCIPAL_OPS, "groups.manage"})
+    rights = sorted({*BASE, *DEV_OPS, *PRINCIPAL_OPS, *LEAD_OPS, "groups.manage"})
     permissions = [
         {
             "principal_id": "supervisor",
@@ -164,7 +165,7 @@ def kernel(
         "metadata": {"name": "eng", "namespace": "eng"},
         "spec": {
             "supervisor": "supervisor",
-            "pools": [pool("dev", 2, DEV_OPS), pool("principal", 1, PRINCIPAL_OPS)],
+            "pools": [pool("dev", 2, DEV_OPS), pool("principal", 1, PRINCIPAL_OPS), pool("lead", 1, LEAD_OPS)],
         },
     }
     apply(
@@ -443,6 +444,80 @@ def test_an_interrupted_merge_is_reconciled_against_the_host(
 
 
 # Per-caller credentials
+
+
+def test_the_team_lead_hands_a_pull_request_to_another_member(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, tmp_path: Path
+) -> None:
+    number = approved_and_green(kernel, session, host, tmp_path)
+    _, (handed,) = act(
+        kernel,
+        session,
+        "eng.lead.0",
+        [
+            (
+                "vcs-hand_over",
+                {
+                    "repository": "cardea",
+                    "number": number,
+                    "agent_id": "eng.dev.1",
+                    "client_key": "hand-1",
+                },
+            )
+        ],
+    )
+    assert not handed.is_error, text(handed)
+    refused(merge(kernel, session, "eng.dev.0", number), "merge_not_opener")
+    assert "merge" not in host.calls
+    result = merge(kernel, session, "eng.dev.1", number)
+    assert not result.is_error, text(result)
+    assert result.structured_content["merged"] is True
+
+
+def test_a_developer_cannot_hand_over_or_close(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, tmp_path: Path
+) -> None:
+    number = open_pull(kernel, session, tmp_path, "eng.dev.0")
+    _, results = act(
+        kernel,
+        session,
+        "eng.dev.0",
+        [
+            (
+                "vcs-close_change",
+                {"repository": "cardea", "number": number, "reason": "x", "client_key": "c"},
+            )
+        ],
+    )
+    assert results[0].is_error
+    pull = host.repositories["acme/cardea"].pull(number)
+    assert pull is not None and pull["state"] == "open"
+
+
+def test_the_team_lead_closes_a_pull_request(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, tmp_path: Path
+) -> None:
+    number = open_pull(kernel, session, tmp_path, "eng.dev.0")
+    _, (closed,) = act(
+        kernel,
+        session,
+        "eng.lead.0",
+        [
+            (
+                "vcs-close_change",
+                {
+                    "repository": "cardea",
+                    "number": number,
+                    "reason": "Duplicate of another change.",
+                    "client_key": "close-1",
+                },
+            )
+        ],
+    )
+    assert not closed.is_error, text(closed)
+    pull = host.repositories["acme/cardea"].pull(number)
+    assert pull is not None and pull["state"] == "closed"
+    refused(merge(kernel, session, "eng.dev.0", number), "merge_not_open")
 
 
 def caller(agent_id: str | None, group: str | None) -> OperationContext:

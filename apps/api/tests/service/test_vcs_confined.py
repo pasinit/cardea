@@ -60,6 +60,12 @@ WORKERS = {
     "vcs-read-branch": ["vcs.read_branch"],
     "vcs-check-repository": ["vcs.check_repository"],
     "vcs-merge": ["vcs.merge", "vcs.find_merge"],
+    "vcs-change-admin": [
+        "vcs.close_change",
+        "vcs.find_close_change",
+        "vcs.hand_over",
+        "vcs.find_hand_over",
+    ],
 }
 INPUT_KB = 16384
 
