@@ -261,6 +261,12 @@ async function load() {
 async function start() {
   build();
   actions();
+  // A screenshot fixture: /settings?refusal=CODE shows that refusal's alert without asking the dashboard.
+  const shown = new URLSearchParams(location.search).get("refusal");
+  if (shown) {
+    explain(new Error(shown === "unreachable" ? "network" : shown));
+    return;
+  }
   try {
     const found = await call("GET", "/api/status");
     const select = document.getElementById("team");
