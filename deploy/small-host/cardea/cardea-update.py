@@ -328,6 +328,8 @@ def deploy(host: Path, target: str, old: str, restart: bool) -> list[str]:
     if not helper_ok():
         raise RuntimeError("host helper refuses its worker configuration")
     if restart:
+        # `init` refuses (service_running) while the kernel runs: stop it first.
+        run("systemctl", "stop", "cardea-kernel")
         # The new kernel refuses an old schema (unsupported_schema): migrate first.
         run(
             str(VENV_PYTHON),
@@ -399,6 +401,22 @@ def update(args: argparse.Namespace) -> int:
     if restart:
         left = teamkit(args.host, "drain", "--wait", str(args.drain_wait), check=False)
         print(left.strip())
+    try:
+        return _deploy_or_roll_back(args, entry, target, old, restart, baseline)
+    finally:
+        if restart:
+            # Every exit path, including a failed rollback, lets the team run again.
+            teamkit(args.host, "resume", check=False)
+
+
+def _deploy_or_roll_back(
+    args: argparse.Namespace,
+    entry: dict[str, Any],
+    target: str,
+    old: str,
+    restart: bool,
+    baseline: dict[str, Any] | None,
+) -> int:
     try:
         did = deploy(args.host, target, old, restart)
         ok, why = healthy(args.host, baseline)
