@@ -443,11 +443,12 @@ def test_an_unchanged_dashboard_is_still_rendered_when_nothing_else_is_asked(
     monkeypatch.setenv("PATH", f"{tmp_path}:{Path(shutil.which('git') or '/usr/bin/git').parent}")
     out = tmp_path / "o"
     module.main(["--root", str(ROOT), "--out", str(out)])
-    assert "nothing to render" not in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "nothing to render" not in shown
     assert (out / "p1-mobile-390.png").is_file() and (out / "p1-desktop-1280.png").is_file()
     for state in ("paused", "running", "stalled"):
         for width in (390, 1280):
-            assert (out / f"overview-{state}-{width}.png").is_file()
+            assert (out / f"overview-{state}-{width}.png").is_file(), shown[-3000:]
 
 
 @pytest.mark.loopback
