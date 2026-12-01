@@ -449,7 +449,7 @@ def developer_instructions(
             if scenarios
             else ""
         )
-        + DEV_REVIEW_NOTE
+        + dev_review_note()
         + "(5) After a merge or a submit, go back to (3): finishing an item does not end the "
         "run while an item is ready. "
         "Pass the item's record_id to vcs.push_branch, vcs.open_change and vcs.merge: "
@@ -568,23 +568,24 @@ REVIEW_SPLIT_TL = (
 )
 
 
-DEV_REVIEW_NOTE = (
-    "(4b) Review: when you hold fewer than "
-    f"{MAX_ITEMS_PER_DEVELOPER} items, take the oldest in_review item you do not hold "
-    "that has no review on its current head: list the items in review with records.query "
-    "(state in_review) in the order it returns them and review those at odd positions "
-    "(1, 3, 5, counting from 0) if your number n is even, or at even positions if n is odd, "
-    "so two developers do not take the same pull request; take another's too when it has "
-    "waited since your previous run with no review on its current head. Read the whole "
-    "diff with vcs.read_change (diff: true, patch_offset: 0, following next_offset until "
-    "it is null), and check the head's checks and the UX review as the principal engineer "
-    "does: approve only when every check passed at the head and, for a change to the user "
-    "interface, a review beginning `UX REVIEW: PASS` names the head commit in full. Submit "
-    "vcs.review with the item's record_id (APPROVE or REQUEST_CHANGES), then "
-    f"{call('approve')} or {call('request_changes')}; the kernel refuses it on an item you "
-    "hold. A change under apps/api/src/cardea/hosts, policy or tokens is for the principal "
-    "engineer: your approval there is not enough, leave the final approval to them. "
-)
+def dev_review_note() -> str:
+    return (
+        "(4b) Review: when you hold fewer than "
+        f"{MAX_ITEMS_PER_DEVELOPER} items, take the oldest in_review item you do not hold "
+        "that has no review on its current head: list the items in review with records.query "
+        "(state in_review) in the order it returns them and review those at odd positions "
+        "(1, 3, 5, counting from 0) if your number n is even, or at even positions if n is odd, "
+        "so two developers do not take the same pull request; take another's too when it has "
+        "waited since your previous run with no review on its current head. Read the whole "
+        "diff with vcs.read_change (diff: true, patch_offset: 0, following next_offset until "
+        "it is null), and check the head's checks and the UX review as the principal engineer "
+        "does: approve only when every check passed at the head and, for a change to the user "
+        "interface, a review beginning `UX REVIEW: PASS` names the head commit in full. Submit "
+        "vcs.review with the item's record_id (APPROVE or REQUEST_CHANGES), then "
+        f"{call('approve')} or {call('request_changes')}; the kernel refuses it on an item you "
+        "hold. A change under apps/api/src/cardea/hosts, policy or tokens is for the principal "
+        "engineer: your approval there is not enough, leave the final approval to them. "
+    )
 
 
 def tl_code_note() -> str:
