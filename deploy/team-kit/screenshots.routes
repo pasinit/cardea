@@ -2,5 +2,4 @@
 /?team=running
 /?team=stalled
 /settings
-/settings?refusal=not_supervisor
 /?view=paused&wait=states
