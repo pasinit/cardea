@@ -186,12 +186,21 @@ function waitingRows(rows) {
 }
 
 function waitingBoard(view) {
+  // `?wait=states` adds the board's empty, loading and error states under it (screenshots only).
+  if (new URLSearchParams(location.search).get("wait") !== "states") return waitingBoardFor(view);
+  const whole = el("div");
+  whole.append(waitingBoardFor(view));
+  const keep = waitFilter;
+  waitFilter = "owner";
+  const empty = waitingBoardFor({ ...view, collections: [] });
+  waitFilter = keep;
+  whole.append(el("h4", "Empty"), empty, el("h4", "Loading"), el("p", "Loading work board\u2026", "muted"));
+  whole.append(el("h4", "Error"), el("p", WAIT_BOARD_ERROR, "bad"));
+  return whole;
+}
+
+function waitingBoardFor(view) {
   const box = el("div");
-  // `?wait=loading|error|<who>` previews those states of the board (screenshots only).
-  const preview = new URLSearchParams(location.search).get("wait");
-  if (preview === "loading") return el("p", "Loading work board\u2026", "muted");
-  if (preview === "error") return el("p", WAIT_BOARD_ERROR, "bad");
-  if (WAITING.includes(preview)) waitFilter = preview;
   const items = waitingItems(view);
   const filters = el("div", null, "filters");
   const label = el("label", "Waiting on ", "wait-filter");

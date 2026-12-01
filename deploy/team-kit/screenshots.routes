@@ -1,6 +1,4 @@
 /
 /?confirm=pause
+/?view=paused&wait=states
 /?view=paused&confirm=resume
-/?wait=owner
-/?wait=loading
-/?wait=error
