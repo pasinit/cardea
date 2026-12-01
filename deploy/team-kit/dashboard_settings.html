@@ -22,6 +22,12 @@
   .bad { color: #b42318; }
   .ok { color: #1a7f37; }
   pre { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .5rem .7rem; white-space: pre-wrap; }
+  .alert { border: 1px solid #b42318; border-radius: 6px; background: #fff; padding: .5rem .9rem; max-width: 40rem; }
+  .alert .headline { font-weight: 700; color: #b42318; }
+  .alert .code { color: #57606a; font-size: .8rem; }
+  .retry { min-height: 44px; margin-top: .5rem; }
+  .retry:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+  @media (max-width: 600px) { .retry { width: 100%; } }
   #actions { display: flex; gap: .5rem; margin-top: 1rem; }
   .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
   .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
