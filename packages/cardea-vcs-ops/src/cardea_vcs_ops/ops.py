@@ -108,6 +108,12 @@ PROBE = "cardea-readiness-probe"
 BLOCKS_PUSH = ("creation", "update")
 
 
+def is_mock_branch(branch: object) -> bool:
+    """A UX mock's branch (`agent/<group>/mock-<record>-v<N>`): a vehicle for review and
+    screenshots, not the item's change, so it neither blocks nor stands for the change."""
+    return isinstance(branch, str) and branch.rsplit("/", 1)[-1].startswith("mock-")
+
+
 def marker(context: OperationContext) -> str:
     """Hidden in a comment or review so the reconciler can find it again."""
     return f"<!-- cardea:{context.effect_key} -->"
@@ -526,6 +532,7 @@ class Vcs:
                 fields.get("arguments/record_id") != record_id
                 or fields.get("arguments/repository") != arguments["repository"]
                 or fields.get("output/head") == arguments["head"]
+                or is_mock_branch(fields.get("output/head"))
             ):
                 continue
             number = fields.get("output/number")
