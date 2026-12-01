@@ -432,6 +432,7 @@ def test_a_phone_width_page_of_the_runner_is_measured_in_a_frame_of_that_width(
     assert module.framed("http://127.0.0.1:2/", 390, 844) == "http://127.0.0.1:2/"
 
 
+@pytest.mark.loopback
 def test_an_unchanged_dashboard_is_still_rendered_when_nothing_else_is_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
