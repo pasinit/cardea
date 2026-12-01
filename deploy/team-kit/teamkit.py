@@ -583,6 +583,17 @@ UX_MAIL_NOTE = (
     "not settle it, never to acknowledge a message or report status."
 )
 
+TL_BOARD_NOTE = (
+    " At every wake, before anything else, print a compact board of the open and in_progress "
+    "items from the two records.query blocks in your context: one row per item with record_id, "
+    "title, state, holder, last event (its updated_at and its age), the linked pull request "
+    "(data.change) with its head and latest review verdict from vcs.read_change, and "
+    "waiting_on. Write `not recorded` for waiting_on and for a holder's last run summary until "
+    "those are recorded on the item. Flag a held item whose last event is old. The board only "
+    "informs you: redirect developers yourself (reassign, unblock, split); nothing escalates "
+    "on its own."
+)
+
 TL_MOCK_NOTE = (
     " An item that adds or changes a page is not triaged until the UX designer's mock "
     'for it is approved by the owner: records.query collection "decisions" for a '
@@ -1078,6 +1089,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + review_rules
                 + tl_code_note()
                 + TL_MAIL_NOTE
+                + TL_BOARD_NOTE
                 + (TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
                 [
@@ -1098,6 +1110,13 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 ("pm", "pe", "ux"),
                 devs,
                 appendix=tl_goals,
+                context=[
+                    {
+                        "operation": "records.query",
+                        "arguments": {"collection": "work", "state": state, "limit": 30},
+                    }
+                    for state in ("in_progress", "open")
+                ],
             ),
             "triggers": [
                 *(schedule(c) for c in schedules["tl"]),
