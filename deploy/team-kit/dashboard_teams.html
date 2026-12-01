@@ -6,7 +6,7 @@
 <title>Teams dashboard</title>
 <style>
   * { box-sizing: border-box; }
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #fafafa; overflow-wrap: anywhere; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #f6f8fa; overflow-wrap: anywhere; }
   h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
   h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
   h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid #d0d7de; }
@@ -68,6 +68,12 @@
   .board h4 { margin: .1rem 0 .3rem; font-size: .85rem; color: #57606a; }
   .board .item { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .3rem .5rem; margin-bottom: .3rem; font-size: .85rem; }
   .board p { margin: .2rem 0; }
+  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
+  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .brand { font-weight: 700; padding: .7rem 0; }
+  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: #57606a; text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current] { color: #1f2328; border-color: #0969da; font-weight: 600; }
+  .top a:focus-visible { outline: 3px solid #0969da; outline-offset: -3px; }
   #messagebox .composer { background: #fff; border: 1px solid #d8dee4; border-radius: 10px; padding: .75rem 1rem; max-width: 28rem; }
   #messagebox label { display: block; font-weight: 600; margin: .5rem 0 .25rem; }
   #messagebox select, #messagebox textarea { font: inherit; width: 100%; padding: .4rem .5rem; border: 1px solid #d0d7de; border-radius: 6px; }
@@ -83,6 +89,7 @@
   @media (max-width: 600px) {
     #messagebox .composer { max-width: none; }
     #messagebox .send { width: 100%; }
+    .top { margin: -16px -16px 16px; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
     #tabs button { flex: 1 1 100%; text-align: left; }
@@ -91,6 +98,7 @@
 </style>
 </head>
 <body>
+<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/" aria-current="page">Teams</a><a href="/settings">Settings</a></nav></div></header>
 <h1>Teams</h1>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>
