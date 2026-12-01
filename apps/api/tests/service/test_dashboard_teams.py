@@ -105,7 +105,8 @@ def test_the_page_is_read_only() -> None:
     for method in ("POST", "PUT", "DELETE"):
         assert call(b, method, "/api/message", {"role": "dev"})[0] in (404, 501)
     page = (KIT / "dashboard_teams.html").read_text()
-    assert "<form" not in page and "<button" not in page and "<a " not in page
+    assert "<form" not in page and "<button" not in page
+    assert page.count("<a ") == 2  # only the header links Teams and Settings
     script = (KIT / "dashboard_teams.js").read_text()
     assert script.count("method:") == 1 and 'method: "POST"' in script  # only /api/control
     assert call(b, "GET", "/api/status", headers={"Host": "evil.example"})[0] == 403
@@ -362,7 +363,9 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     ):
         assert (
             unsafe not in script
-            and unsafe not in page.replace("<style>", "", 1).split("</style>")[1]
+            and unsafe not in page.replace("<style>", "", 1).split("</style>")[1].replace(
+                'href="/"', ""
+            ).replace('href="/settings"', "")
         )
     assert "createElement" in script and "textContent" in script
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page

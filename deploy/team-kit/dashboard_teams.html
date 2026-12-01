@@ -74,9 +74,15 @@
     #tabs button { flex: 1 1 100%; text-align: left; }
     .filters > * { flex: 1 1 100%; }
   }
+  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; padding: 0 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+  .top strong { font-size: 1rem; margin-right: auto; }
+  .top a, .back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .5rem; color: #0969da; text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current="page"] { color: #1b1f24; font-weight: 600; border-bottom-color: #0969da; }
+  .top a:focus-visible, .back:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
 </style>
 </head>
 <body>
+<header class="top"><strong>Team console</strong><nav aria-label="Main" style="display:flex;gap:.5rem"><a href="/" aria-current="page">Teams</a><a href="/settings">Settings</a></nav></header>
 <h1>Teams</h1>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>
