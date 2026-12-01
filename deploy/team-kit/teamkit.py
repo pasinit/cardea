@@ -458,7 +458,9 @@ def developer_instructions(
         "its own. If vcs.merge refuses with merge_behind_base, the default branch moved "
         "since your branch was cut: merge the latest base into your branch (no rebase, no "
         "force-push) with a coding session from your branch (base_ref), fixing any "
-        "conflict, such as a duplicate migration revision; push it to the same branch, "
+        "conflict, such as a duplicate migration revision; a merge conflict with main is "
+        "always fixed this way, on the existing pull request, never with a new one; "
+        "push it to the same branch, "
         f"and move the item back to review with {call('resubmit')} and your claim_epoch, "
         "in the same run as that push, so it is reviewed at the new head; merge only once "
         "it is approved again and its checks are green. If a check on your pull request "
@@ -574,6 +576,11 @@ def tl_code_note() -> str:
     )
 
 
+TL_CONFLICT_NOTE = (
+    " When you look at the pull requests of approved items, flag each one that is not "
+    "mergeable (vcs.read_change shows a conflict with main or merge_behind_base) and tell "
+    "its holder to merge main into the existing branch and resubmit; no new pull request."
+)
 TL_MAIL_NOTE = (
     " Mail the UX designer only to ask for the review of a pull request that changes the "
     "interface, or for the design an item needs, never to acknowledge a message."
@@ -581,6 +588,17 @@ TL_MAIL_NOTE = (
 UX_MAIL_NOTE = (
     " Mail the product manager only when an item's product intent is unclear and the goals do "
     "not settle it, never to acknowledge a message or report status."
+)
+
+TL_BOARD_NOTE = (
+    " At every wake, before anything else, print a compact board of the open and in_progress "
+    "items from the two records.query blocks in your context: one row per item with record_id, "
+    "title, state, holder, last event (its updated_at and its age), the linked pull request "
+    "(data.change) with its head and latest review verdict from vcs.read_change, and "
+    "waiting_on. Write `not recorded` for waiting_on and for a holder's last run summary until "
+    "those are recorded on the item. Flag a held item whose last event is old. The board only "
+    "informs you: redirect developers yourself (reassign, unblock, split); nothing escalates "
+    "on its own."
 )
 
 TL_MOCK_NOTE = (
@@ -1078,6 +1096,8 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + review_rules
                 + tl_code_note()
                 + TL_MAIL_NOTE
+                + TL_CONFLICT_NOTE
+                + TL_BOARD_NOTE
                 + (TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
                 [
@@ -1098,6 +1118,13 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 ("pm", "pe", "ux"),
                 devs,
                 appendix=tl_goals,
+                context=[
+                    {
+                        "operation": "records.query",
+                        "arguments": {"collection": "work", "state": state, "limit": 30},
+                    }
+                    for state in ("in_progress", "open")
+                ],
             ),
             "triggers": [
                 *(schedule(c) for c in schedules["tl"]),
@@ -1873,7 +1900,8 @@ def dashboard(host: dict[str, Any], port: int) -> None:
     namespace, group, _, _ = _names(host)
     kernel = client(host)
     try:
-        page.serve(page.KernelBackend(kernel.request, namespace, group), port)
+        record: Callable[[], dict[str, Any]] = lambda: read_pause_record(host)  # noqa: E731
+        page.serve(page.KernelBackend(kernel.request, namespace, group, record), port)
     finally:
         kernel.close()
 

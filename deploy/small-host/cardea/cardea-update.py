@@ -56,7 +56,6 @@ ALERT = Path("/var/log/cardea-update.alert")
 ALERT_AFTER = 3
 KERNEL_USER = "cardea-kernel"
 KERNEL_CONFIG = "/etc/cardea/config.json"
-CARDEA_BIN = CHECKOUT / "apps/api/.venv/bin/cardea"
 
 # What runs as root on the host: deployed only with --approve.
 ROOT_PATHS = (LAUNCHER, "deploy/small-host/*", "packaging/debian/*")
@@ -329,8 +328,18 @@ def deploy(host: Path, target: str, old: str, restart: bool) -> list[str]:
     if not helper_ok():
         raise RuntimeError("host helper refuses its worker configuration")
     if restart:
+        # `init` refuses (service_running) while the kernel runs: stop it first.
+        run("systemctl", "stop", "cardea-kernel")
         # The new kernel refuses an old schema (unsupported_schema): migrate first.
-        run(str(CARDEA_BIN), "init", "--config", KERNEL_CONFIG, user=KERNEL_USER)
+        run(
+            str(VENV_PYTHON),
+            "-m",
+            "cardea.service",
+            "init",
+            "--config",
+            KERNEL_CONFIG,
+            user=KERNEL_USER,
+        )
         did.append("store initialized")
         run("systemctl", "restart", "cardea-kernel")
         did.append("kernel restarted")
@@ -392,6 +401,22 @@ def update(args: argparse.Namespace) -> int:
     if restart:
         left = teamkit(args.host, "drain", "--wait", str(args.drain_wait), check=False)
         print(left.strip())
+    try:
+        return _deploy_or_roll_back(args, entry, target, old, restart, baseline)
+    finally:
+        if restart:
+            # Every exit path, including a failed rollback, lets the team run again.
+            teamkit(args.host, "resume", check=False)
+
+
+def _deploy_or_roll_back(
+    args: argparse.Namespace,
+    entry: dict[str, Any],
+    target: str,
+    old: str,
+    restart: bool,
+    baseline: dict[str, Any] | None,
+) -> int:
     try:
         did = deploy(args.host, target, old, restart)
         ok, why = healthy(args.host, baseline)

@@ -82,6 +82,9 @@ def test_a_restart_deploy_migrates_the_store_before_restarting_the_kernel(
     restart = next(i for i, c in enumerate(calls) if c[1:3] == ("systemctl", "restart"))
     assert init < restart
     assert calls[init][0] == "cardea-kernel"
+    # The installed venv has no `cardea` console script: run the module with its python.
+    assert calls[init][1].endswith("apps/api/.venv/bin/python")
+    assert calls[init][2:4] == ("-m", "cardea.service")
     assert calls[init][-2:] == ("--config", "/etc/cardea/config.json")
     assert "store initialized" in did
     calls.clear()
@@ -128,3 +131,80 @@ def test_repeated_rollbacks_of_one_target_alert_the_owner(tmp_path: Path) -> Non
     message = update.alert("abc1234" + "0" * 33, 3, "kernel down", out)
     assert "abc1234" in message and "3 times" in message
     assert "kernel down" in out.read_text()
+
+
+def test_the_init_entry_point_the_update_runs_exists() -> None:
+    update = module()
+    assert not hasattr(update, "CARDEA_BIN")
+    import importlib.util as util
+
+    assert util.find_spec("cardea.service.__main__") is not None
+
+
+def test_a_restart_deploy_stops_the_kernel_before_the_store_init(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    update = module()
+    calls: list[tuple[str, ...]] = []
+    update.install = lambda target, old: []
+    update.helper_ok = lambda: True
+    monkeypatch.setattr(update.time, "sleep", lambda seconds: None)
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append(argv)
+        return "as of now"
+
+    update.run = fake_run
+    update.teamkit = lambda host, *args, check=True: "as of now"
+    update.deploy(Path("/x"), "new", "old", restart=True)
+    stop = calls.index(("systemctl", "stop", "cardea-kernel"))
+    init = next(i for i, c in enumerate(calls) if "init" in c)
+    assert stop < init
+
+
+def _update_args(tmp_path: Path) -> Any:
+    import argparse
+
+    return argparse.Namespace(
+        host=Path("/x"),
+        target="origin/main",
+        require_ci=False,
+        approve=True,
+        drain_wait=0.0,
+        dry_run=False,
+    )
+
+
+@pytest.mark.parametrize("rollback_fails", [False, True])
+def test_admissions_resume_when_the_deploy_and_the_rollback_fail(
+    tmp_path: Path, rollback_fails: bool
+) -> None:
+    update = module()
+    teamkit_calls: list[str] = []
+
+    def fake_git(*a: str) -> str:
+        if a[0] != "rev-parse":
+            return "deploy/small-host/cardea/cardea-update.py"
+        return "old" if a[1] == "HEAD" else "new"
+
+    update.git = fake_git
+    update.classify = lambda paths: {"restart": ["x"], "root": [], "hot": []}
+    update.readiness = lambda host, ready=None: None
+    update._log = lambda entry: None
+    update.rollback_streak = lambda target, path=None: 1
+    update.alert = lambda *a, **k: ""
+
+    def teamkit(host: Path, *args: str, check: bool = True) -> str:
+        teamkit_calls.append(args[0])
+        return ""
+
+    def deploy(host: Path, target: str, old: str, restart: bool) -> list[str]:
+        if target == "new" or rollback_fails:
+            raise RuntimeError("boom")
+        return []
+
+    update.teamkit = teamkit
+    update.deploy = deploy
+    update.healthy = lambda host, baseline=None: (True, "ok")
+    assert update.update(_update_args(tmp_path)) == 1
+    assert teamkit_calls[-1] == "resume"

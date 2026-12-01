@@ -2,7 +2,7 @@
   "tool": {
     "name": "vcs.merge",
     "title": "Merge your pull request",
-    "description": "Squash-merge a pull request you opened, once an allowed reviewer approved its current head and every check passed. The squash commit takes the pull request's title (with its number) and description; an agent head branch is deleted after the merge. Where the repository requires up-to-date branches, the head must also contain the base branch's latest commit: on merge_behind_base, bring the base into your branch, push, wait for green checks and a new approval at the new head, then merge again. Refused, with nothing sent, otherwise. Needs repo:<alias>.",
+    "description": "Squash-merge a pull request you opened (or the team lead handed over to you), once an allowed reviewer approved its current head and every check passed. The squash commit takes the pull request's title (with its number) and description; an agent head branch is deleted after the merge. Where the repository requires up-to-date branches, the head must also contain the base branch's latest commit: on merge_behind_base, bring the base into your branch, push, wait for green checks and a new approval at the new head, then merge again. Refused, with nothing sent, otherwise. Needs repo:<alias>.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -44,6 +44,12 @@
         "match": {"arguments/repository": "/repository", "output/number": "/number"},
         "fields": ["output/head"],
         "order": "oldest"
+      },
+      {
+        "name": "handovers",
+        "operation": "vcs.hand_over",
+        "match": {"arguments/repository": "/repository", "arguments/number": "/number"},
+        "fields": ["arguments/agent_id"]
       },
       {
         "name": "approvals",
