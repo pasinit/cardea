@@ -23,6 +23,7 @@
   th, td { text-align: left; padding: .2rem .6rem .2rem 0; vertical-align: top; }
   th { font-weight: 600; color: #57606a; }
   .muted { color: #57606a; }
+  .error { color: #b42318; font-weight: 600; margin: .25rem 0; }
   .small { font-size: .8rem; margin: 0 0 .3rem; }
   .banner { display: flex; gap: .75rem; align-items: flex-start; margin: .5rem 0 1rem; padding: .75rem 1rem; border: 1px solid #9a6700; border-left-width: 6px; border-radius: 6px; background: #fff4d6; color: #3d2f00; }
   .banner h2 { margin: 0 0 .25rem; font-size: 1.1rem; color: inherit; }
@@ -52,6 +53,8 @@
   #controls .confirm { border: 1px solid #9a6700; border-radius: 6px; padding: .6rem .8rem; margin: .5rem 0; background: #fff8c5; }
   #controls input { font: inherit; min-height: 44px; width: 100%; max-width: 30rem; padding: .3rem .5rem; margin: .3rem 0; }
   #controls .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  .board .item button.release { display: block; font: inherit; min-height: 44px; min-width: 44px; margin-top: .3rem; padding: .35rem .9rem; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  .board .item button.release:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
   #controls { margin: .5rem 0 1rem; }
   .needs { border: 1px solid #0969da; background: #ddf4ff; border-radius: 6px; padding: .6rem .8rem; margin: .5rem 0 1rem; }
   .needs h3 { border: 0; margin: 0; }
@@ -68,6 +71,8 @@
   .board h4 { margin: .1rem 0 .3rem; font-size: .85rem; color: #57606a; }
   .board .item { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .3rem .5rem; margin-bottom: .3rem; font-size: .85rem; }
   .board p { margin: .2rem 0; }
+  .release input { width: 100%; box-sizing: border-box; margin: .2rem 0; }
+  .release button { margin-right: .3rem; }
   caption { text-align: left; }
   th, td { border-bottom: 1px solid #eaeef2; }
   .who { display: inline-block; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 4px; font-size: .85rem; font-weight: 600; }

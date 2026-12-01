@@ -1,4 +1,2 @@
-/
-/?confirm=pause
 /?view=paused&wait=states
-/?view=paused&confirm=resume
+/?view=paused&confirm=release
