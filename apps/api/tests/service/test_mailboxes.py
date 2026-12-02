@@ -802,6 +802,7 @@ def test_notices_are_injected_in_order_escaped_and_only_once(
     assert inject(kernel, run(kernel, "alice", "alice-1"), "alice") is None
 
 
+@pytest.mark.loopback
 def test_a_leased_delivery_is_no_longer_announced(
     kernel: Kernel, monkeypatch: pytest.MonkeyPatch, session: runs.FakeSession
 ) -> None:
