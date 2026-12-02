@@ -214,7 +214,8 @@ def test_a_send_commits_with_its_receipt_and_is_idempotent(
         "sender_receipt_id": receipts[0].receipt_id,
         "recipient_id": "bob",
         "state": "pending",
-        "task_id": None,
+        "deliveries": 0,
+        "retry_after": None,
         "deliveries": 0,
     }
     (event,) = journal(kernel, "sent")
