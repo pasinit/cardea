@@ -402,7 +402,8 @@ def send(
     Authority is the caller's to check. `client_key` makes a supervisor's send
     idempotent; an agent's send is idempotent through its receipt's effect scope.
     Kernel mail (`from_kernel`, or a notice about another message) may also go to a
-    supervisor, e.g. about a lapsed record claim (ADR-034 decision 2.4).
+    supervisor, e.g. about a lapsed record claim (ADR-034 decision 2.4); a sender may also
+    answer its own supervisor, so that a reply to the owner's message is deliverable.
     """
     body = check_parts(parts)
     notice = about_message_id is not None
@@ -427,7 +428,9 @@ def send(
             if existing["request_sha256"] != request:
                 raise Fault("request_conflict", "Client key already sent a different message", 409)
             return summary(conn, existing)
-    rows = recipients(conn, namespace, to, runtime_id, notice=notice or from_kernel)
+    # A member may answer its own supervisor (the owner): the one instance of another kind.
+    answers = sender_id != supervisor_id and to.instance == supervisor_id
+    rows = recipients(conn, namespace, to, runtime_id, notice=notice or from_kernel or answers)
     message_id = str(uuid4())
     conn.exec_driver_sql(
         "INSERT INTO mailbox_messages(message_id,namespace,kind,sender_id,sender_task_id,"

@@ -452,6 +452,22 @@ def test_supervisor_sends_need_a_mail_grant_and_a_valid_body(kernel: Kernel) -> 
     assert mail_rows(kernel) == []
 
 
+def test_a_member_can_answer_its_own_supervisor(kernel: Kernel) -> None:
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        sent = mailbox.send(
+            conn,
+            tx,
+            namespace="test",
+            sender_id="bob",
+            supervisor_id="supervisor",
+            to=mailbox.Address(instance="supervisor"),
+            parts=note(),
+            runtime_id="runtime",
+            at=now(),
+        )
+    assert sent["recipients"] == 1
+
+
 def test_pool_and_group_addresses_need_active_members(kernel: Kernel) -> None:
     with kernel.database.engine.begin() as conn, borrow(conn) as tx:
         for to in (mailbox.Address(pool="g1.dev"), mailbox.Address(group="g1")):
