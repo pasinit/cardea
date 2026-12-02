@@ -15,6 +15,7 @@ block. Every write here runs inside the caller's transaction:
 import json
 import os
 import re
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from hashlib import sha256
 from typing import Annotated, Any, Literal, Self, cast
@@ -844,7 +845,7 @@ def advance_notice(conn: sa.Connection, delivery_id: int, state: str, at: dateti
     )
 
 
-def _entries(rows: list[sa.RowMapping]) -> list[dict[str, JsonValue]]:
+def _entries(rows: Sequence[sa.RowMapping]) -> list[dict[str, JsonValue]]:
     return [
         {
             "message_id": row["message_id"],
@@ -1010,7 +1011,7 @@ def agent_defer(
     ).rowcount
     if not changed:
         raise Fault("not_found", "This delivery has no notice to defer", 404)
-    return {"delivery_id": cast(JsonValue, delivery_id), "defer_until": stamp}
+    return {"delivery_id": delivery_id, "defer_until": stamp}
 
 
 def reconcile_defer(conn: sa.Connection, receipt: OperationReceipt) -> Reconciliation:

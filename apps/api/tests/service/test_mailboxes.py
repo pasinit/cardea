@@ -884,7 +884,7 @@ def test_a_deferred_notice_is_announced_again_at_its_deadline(
     deadline = start + timedelta(hours=1)
     bob = cast(Any, type("T", (), {"agent_id": "bob"}))
     with kernel.database.engine.begin() as conn:
-        (delivery,) = conn.exec_driver_sql("SELECT delivery_id FROM mailbox_deliveries").fetchone()
+        delivery = conn.exec_driver_sql("SELECT delivery_id FROM mailbox_deliveries").scalar_one()
         out = mailbox.agent_defer(
             conn, bob, {"delivery_id": delivery, "until": deadline.isoformat()}, "test", start
         )
