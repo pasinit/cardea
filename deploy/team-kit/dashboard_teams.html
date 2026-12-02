@@ -102,6 +102,43 @@
   #messagebox .bad { margin: .5rem 0 0; }
   #messagebox .reply { border-left: 3px solid #d0d7de; padding-left: .6rem; margin: 0 0 .5rem; }
   #messagebox .reply pre { margin: .1rem 0 0; font: inherit; white-space: pre-wrap; }
+  /* Visual polish: one rhythm (8px grid, 24px between sections), cards, chips with icon and word, dark mode. */
+  :root { --bg: #f6f8fa; --card: #fff; --line: #d0d7de; --text: #1b1f24; --muted: #57606a; --accent: #0969da; }
+  body { background: var(--bg); color: var(--text); line-height: 1.5; }
+  .overview, #team > div { max-width: 68rem; margin-inline: auto; }
+  h1 { font-size: 1.5rem; line-height: 1.3; margin: 0 0 16px; }
+  h3 { font-size: 1.1rem; line-height: 1.3; margin: 24px 0 12px; border-bottom: 0; }
+  .card, .member, .message, .board .item, #messagebox .composer { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .cards, .grid, .board { gap: 12px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+  .member { display: flex; flex-direction: column; gap: 4px; }
+  .member-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+  .member-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .member-who button { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; cursor: pointer; text-align: left; }
+  .avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #ddf4ff; color: #0550ae; font-weight: 700; }
+  .state { margin: 0; padding: 2px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .board .col { background: transparent; padding: 0; }
+  .board .item { padding: 12px; margin-bottom: 12px; }
+  .board h4 { font-size: .95rem; margin: 0 0 12px; }
+  .needs { border-radius: 12px; padding: 16px; margin: 0 0 24px; }
+  .needs h3 { margin: 0 0 8px; }
+  .cards .card b { font-size: 1.5rem; line-height: 1.3; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3; --muted: #9da7b3; --accent: #58a6ff; }
+    html, body { background: var(--bg); color: var(--text); }
+    .top, #tabs button, #controls button, .release, .retry, #messagebox .composer, .message { background: var(--card); color: var(--text); border-color: var(--line); }
+    .top a, .muted, th, .message .head { color: var(--muted); }
+    .top a[aria-current] { color: var(--text); }
+    .needs { background: #0c2d6b; border-color: #388bfd; color: #e6edf3; }
+    .avatar { background: #0c2d6b; color: #cae8ff; }
+    .state-running, .ok { color: #3fb950; } .state-stalled, .bad, .stale { color: #ff7b72; } .state-paused { color: #e3b341; } .state-idle { color: var(--muted); }
+    .banner { background: #3b2e00; color: #f2e3b0; }
+    .banner-error { background: #4b1113; color: #ffd8d3; }
+    .pause-icon span { background: #f2e3b0; }
+    .board .item, .card, .member { background: var(--card); }
+    select, input, textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+  }
   @media (max-width: 600px) {
     #messagebox .composer { max-width: none; }
     #messagebox .send { width: 100%; }
