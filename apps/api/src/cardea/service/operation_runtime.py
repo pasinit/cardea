@@ -664,8 +664,11 @@ class OperationRuntime:
             if name == mailbox.SEND:
                 # A built-in send commits with its receipt; its table is the destination.
                 observed = mailbox.reconcile_send(conn, receipt)
-            reconciler = None if name == mailbox.SEND else self.kernel.reconciler(name)
-            if reconciler is None and name != mailbox.SEND:
+            elif name == mailbox.DEFER:
+                observed = mailbox.reconcile_defer(conn, receipt)
+            builtin = name in (mailbox.SEND, mailbox.DEFER)
+            reconciler = None if builtin else self.kernel.reconciler(name)
+            if reconciler is None and not builtin:
                 raise Fault("reconciler_missing", "Operation declares no reconciler", 409)
             recorded = receipt.request.arguments
             arguments = recorded["arguments"]

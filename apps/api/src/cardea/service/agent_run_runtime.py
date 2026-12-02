@@ -1359,6 +1359,18 @@ class AgentRunRuntime:
                         output = mailbox.agent_send(
                             conn, tx, task, arguments, context, self.kernel.runtime_id, now()
                         )
+                    elif name == mailbox.DEFER:
+                        output = mailbox.agent_defer(
+                            conn, task, arguments, context.namespace, now()
+                        )
+                    elif name == mailbox.NOTICES:
+                        output = mailbox.replay_notices(
+                            conn,
+                            recipient=task.agent_id,
+                            namespace=context.namespace,
+                            arguments=arguments,
+                            at=now(),
+                        )
                     else:
                         output = mailbox.agent_inbox(conn, task, arguments)
                     if registry.check_output(name, output) is None:
