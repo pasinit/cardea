@@ -146,7 +146,7 @@ def mail_rows(kernel: Kernel) -> list[dict[str, Any]]:
             dict(r)
             for r in conn.exec_driver_sql(
                 "SELECT m.message_id,m.kind,m.sender_id,m.sender_receipt_id,d.recipient_id,"
-                "d.state,d.task_id,d.deliveries FROM mailbox_messages m "
+                "d.state,d.task_id,d.deliveries,d.retry_after FROM mailbox_messages m "
                 "JOIN mailbox_deliveries d USING(message_id) ORDER BY d.delivery_id"
             ).mappings()
         ]
