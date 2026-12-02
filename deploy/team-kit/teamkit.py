@@ -880,6 +880,17 @@ def _created_trigger() -> dict[str, Any]:
     }
 
 
+def _decided_trigger() -> dict[str, Any]:
+    """Wake a member when the owner records a decision (e.g. `Mock approved: ...`)."""
+    return {
+        "name": "decided",
+        "event": {
+            "types": ["cardea.record.created"],
+            "filters": [{"prefix": {"subject": "decisions/"}}],
+        },
+    }
+
+
 def _state_trigger(state: str | None = None, transition: str | None = None) -> dict[str, Any]:
     filters: list[dict[str, Any]] = [{"prefix": {"subject": "work/"}}]
     if state is not None:
@@ -1154,6 +1165,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 _mail_trigger(),
                 # Last, so adding it does not renumber the triggers before it.
                 _state_trigger(state="in_review"),
+                _decided_trigger(),
             ],
             "spend": spend("tl"),
         },
@@ -1204,6 +1216,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 _state_trigger(state="approved"),
                 _state_trigger(transition="request_changes"),
                 _mail_trigger(),
+                _decided_trigger(),
                 *(schedule(c) for c in schedules.get("dev", [])),
             ],
             "spend": spend("dev"),
@@ -1316,6 +1329,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 _state_trigger(state="ready"),
                 _mail_trigger(),
                 *([_created_trigger()] if email else []),
+                _decided_trigger(),
                 *(schedule(c) for c in schedules.get("ux", [])),
             ],
             "spend": spend("ux"),

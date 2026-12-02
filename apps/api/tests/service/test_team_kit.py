@@ -96,10 +96,17 @@ def test_the_triggers_are_the_planned_ones() -> None:
     assert {"exact": {"recordstate": "ready"}} in dev[0]["filters"]  # assigned
     assert {"exact": {"recordstate": "in_review"}} in kinds("pe")[0]["filters"]  # PR opened
     mail = {"types": ["cardea.mailbox.sent"], "subjects": ["$member", "$pool"]}
-    assert all(kinds(name)[-1] == mail for name in ("pm", "dev", "pe"))
+    assert all(kinds(name)[-1] == mail for name in ("pm", "pe"))
+    # The owner's decisions wake the team lead, developers and the UX designer.
+    decided = {
+        "types": ["cardea.record.created"],
+        "filters": [{"prefix": {"subject": "decisions/"}}],
+    }
+    assert all(kinds(name)[-1] == decided for name in ("tl", "dev", "ux"))
+    assert kinds("dev")[-2] == mail
     # The team lead reviews too: woken by a pull request opened, after its mail trigger.
-    assert kinds("tl")[-2] == mail
-    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-1]["filters"]
+    assert kinds("tl")[-3] == mail
+    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-2]["filters"]
     # Developers and the team lead merge, the PE and the UX designer do not.
     assert "vcs.merge" in pools["dev"]["grants"] and "vcs.merge" not in pools["pe"]["grants"]
     work = kit().work_collection(example())
