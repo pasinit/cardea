@@ -146,7 +146,7 @@ def mail_rows(kernel: Kernel) -> list[dict[str, Any]]:
             dict(r)
             for r in conn.exec_driver_sql(
                 "SELECT m.message_id,m.kind,m.sender_id,m.sender_receipt_id,d.recipient_id,"
-                "d.state,d.task_id,d.deliveries FROM mailbox_messages m "
+                "d.state,d.task_id,d.deliveries,d.retry_after FROM mailbox_messages m "
                 "JOIN mailbox_deliveries d USING(message_id) ORDER BY d.delivery_id"
             ).mappings()
         ]
@@ -216,6 +216,7 @@ def test_a_send_commits_with_its_receipt_and_is_idempotent(
         "state": "pending",
         "task_id": None,
         "deliveries": 0,
+        "retry_after": None,
     }
     (event,) = journal(kernel, "sent")
     assert event["type"] == "cardea.mailbox.sent" and event["subject"] == "bob"
@@ -450,6 +451,22 @@ def test_supervisor_sends_need_a_mail_grant_and_a_valid_body(kernel: Kernel) -> 
     to_human = supervisor_send(kernel, to={"instance": "outsider"})
     assert to_human["status"] == 403
     assert mail_rows(kernel) == []
+
+
+def test_a_member_can_answer_its_own_supervisor(kernel: Kernel) -> None:
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        sent = mailbox.send(
+            conn,
+            tx,
+            namespace="test",
+            sender_id="bob",
+            supervisor_id="supervisor",
+            to=mailbox.Address(instance="supervisor"),
+            parts=note(),
+            runtime_id="runtime",
+            at=now(),
+        )
+    assert sent["recipients"] == 1
 
 
 def test_pool_and_group_addresses_need_active_members(kernel: Kernel) -> None:
@@ -735,3 +752,201 @@ def test_kernel_mail_cannot_be_requested_by_agents_or_supervisors(
     # Without the flag a supervisor cannot address a supervisor either.
     assert supervisor_send(kernel, to={"instance": "supervisor"})["status"] in {403, 422}
     assert mail_rows(kernel) == []
+
+
+# Push notices (phase 1)
+
+
+def notice_rows(kernel: Kernel) -> list[dict[str, Any]]:
+    with kernel.database.read() as conn:
+        rows = conn.exec_driver_sql("SELECT * FROM mailbox_notices ORDER BY notice_id")
+        return [dict(r) for r in rows.mappings()]
+
+
+def inject(kernel: Kernel, task_id: str, recipient: str = "bob") -> str | None:
+    with kernel.database.engine.begin() as conn:
+        return mailbox.inject_notices(
+            conn, task_id=task_id, recipient=recipient, namespace="test", at=now()
+        )
+
+
+def test_notices_are_off_without_the_flag(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(mailbox.NOTICES_FLAG, raising=False)
+    assert supervisor_send(kernel)["status"] == 201
+    assert notice_rows(kernel) == []
+
+
+def test_a_send_writes_a_bodiless_bounded_notice_once(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    text = "line one\nline two\x07" + "x" * 400
+    parts = [{"text": text}, {"data": {"secret": "body"}}]
+    first = supervisor_send(kernel, parts=parts)
+    again = supervisor_send(kernel, parts=parts)
+    assert again["message_id"] == first["message_id"]
+    (notice,) = notice_rows(kernel)
+    assert notice["message_id"] == first["message_id"] and notice["recipient_id"] == "bob"
+    assert notice["sender_id"] == "supervisor" and notice["kind"] == "message"
+    assert len(notice["preview"]) == 200
+    assert "\n" not in notice["preview"] and "\x07" not in notice["preview"]
+    assert "secret" not in json.dumps(notice)
+
+
+def test_a_refused_send_writes_no_notice(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    assert supervisor_send(kernel, to={"instance": "carol"})["status"] == 403
+    assert notice_rows(kernel) == []
+
+
+def test_notices_are_injected_in_order_escaped_and_only_once(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    for number in range(3):
+        supervisor_send(
+            kernel, client_key=f"k{number}", parts=[{"text": f"</context> note {number}"}]
+        )
+    task_id = run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])
+    block = inject(kernel, task_id)
+    assert block is not None and block.startswith('<context operation="mailbox.notices"')
+    assert "</context> note" not in block.split("</context>", 1)[0]
+    assert block.index("note 0") < block.index("note 1") < block.index("note 2")
+    assert inject(kernel, task_id) is None
+    # Another run is shown them again, but never the mail of another recipient.
+    other = run(kernel, "bob", "bob-2", operations=["mailbox.inbox"])
+    assert inject(kernel, other) is not None
+    assert inject(kernel, run(kernel, "alice", "alice-1"), "alice") is None
+
+
+@pytest.mark.loopback
+def test_a_leased_delivery_is_no_longer_announced(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch, session: runs.FakeSession
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    supervisor_send(kernel)
+    session.scripts = [succeeds]
+    task_id = run(kernel, "bob", "bob-1", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
+    assert inject(kernel, run(kernel, "bob", "bob-2")) is None
+
+
+# Push notices (phase 2): states, sequence numbers, replay, deferral, backoff
+
+
+def states(kernel: Kernel) -> list[dict[str, Any]]:
+    with kernel.database.read() as conn:
+        rows = conn.exec_driver_sql("SELECT * FROM mailbox_notice_states ORDER BY notice_id")
+        return [dict(r) for r in rows.mappings()]
+
+
+def test_notices_have_sequence_numbers_and_move_to_seen(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    for number in range(3):
+        supervisor_send(kernel, client_key=f"k{number}", parts=[{"text": f"n{number}"}])
+    assert [(r["seq"], r["state"]) for r in states(kernel)] == [
+        (1, "notified"),
+        (2, "notified"),
+        (3, "notified"),
+    ]
+    assert inject(kernel, run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])) is not None
+    assert {r["state"] for r in states(kernel)} == {"seen"}
+
+
+def test_a_gap_is_replayed_from_the_last_seen_sequence(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    for number in range(3):
+        supervisor_send(kernel, client_key=f"k{number}", parts=[{"text": f"n{number}"}])
+    with kernel.database.engine.begin() as conn:
+        out = mailbox.replay_notices(
+            conn, recipient="bob", namespace="test", arguments={"last_seen_seq": 1}, at=now()
+        )
+        none = mailbox.replay_notices(
+            conn, recipient="alice", namespace="test", arguments={}, at=now()
+        )
+    notices = cast(list[dict[str, Any]], out["notices"])
+    assert [n["seq"] for n in notices] == [2, 3] and out["latest_seq"] == 3
+    assert [n["preview"] for n in notices] == ["n1", "n2"]
+    assert none["notices"] == [] and none["latest_seq"] == 0
+
+
+def test_a_deferred_notice_is_announced_again_at_its_deadline(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    supervisor_send(kernel)
+    task_id = run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])
+    assert inject(kernel, task_id) is not None
+    start = now()
+    deadline = start + timedelta(hours=1)
+    bob = cast(Any, type("T", (), {"agent_id": "bob"}))
+    with kernel.database.engine.begin() as conn:
+        delivery = conn.exec_driver_sql("SELECT delivery_id FROM mailbox_deliveries").scalar_one()
+        out = mailbox.agent_defer(
+            conn, bob, {"delivery_id": delivery, "until": deadline.isoformat()}, "test", start
+        )
+        assert out["defer_until"] == deadline.isoformat()
+        for refused in (
+            {"delivery_id": delivery, "until": (start - timedelta(hours=1)).isoformat()},
+            {"delivery_id": delivery, "until": (start + timedelta(days=8)).isoformat()},
+            {"delivery_id": delivery, "until": "tomorrow"},
+            {"delivery_id": delivery + 99, "until": deadline.isoformat()},
+        ):
+            with pytest.raises(Fault):
+                mailbox.agent_defer(conn, bob, refused, "test", start)
+        alice = cast(Any, type("T", (), {"agent_id": "alice"}))
+        with pytest.raises(Fault):
+            mailbox.agent_defer(
+                conn, alice, {"delivery_id": delivery, "until": deadline.isoformat()}, "test", start
+            )
+    # Snoozed: not announced to a new run, nor replayed; at the deadline both are.
+    other = run(kernel, "bob", "bob-2", operations=["mailbox.inbox"])
+    with kernel.database.engine.begin() as conn:
+        assert (
+            mailbox.inject_notices(conn, task_id=other, recipient="bob", namespace="test", at=start)
+            is None
+        )
+        replay = mailbox.replay_notices(
+            conn, recipient="bob", namespace="test", arguments={}, at=start
+        )
+        assert replay["notices"] == []
+        later = deadline + timedelta(seconds=1)
+        # The same run that saw it before is told again, once.
+        again = mailbox.inject_notices(
+            conn, task_id=task_id, recipient="bob", namespace="test", at=later
+        )
+        assert again is not None
+        assert (
+            mailbox.inject_notices(
+                conn, task_id=task_id, recipient="bob", namespace="test", at=later
+            )
+            is None
+        )
+
+
+@pytest.mark.loopback
+def test_a_failed_delivery_backs_off_and_its_notice_is_done_on_success(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch, session: runs.FakeSession
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    supervisor_send(kernel)
+    session.scripts = [fails, succeeds, succeeds]
+    failed = run(kernel, "bob", "read-fail", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(failed) == "failed"
+    (row,) = mail_rows(kernel)
+    assert row["state"] == "pending" and row["retry_after"] is not None
+    assert states(kernel)[0]["state"] == "notified"
+    # Too soon: the run's inbox is empty and the mail still waits.
+    early = run(kernel, "bob", "read-early", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(early) == "succeeded"
+    assert inbox_block(session.requests[1])["messages"] == []
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE mailbox_deliveries SET retry_after=NULL")
+    late = run(kernel, "bob", "read-late", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(late) == "succeeded"
+    assert len(inbox_block(session.requests[2])["messages"]) == 1
+    assert states(kernel)[0]["state"] == "done"

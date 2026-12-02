@@ -46,6 +46,8 @@ SCHEMAS = {
     "m18_env_runs",
     "m19_claim_attempt_renewal",
     "m20_run_traceparent",
+    "m21_mailbox_notices",
+    "m22_mailbox_notice_states",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)
