@@ -1063,10 +1063,49 @@ class AgentRunRuntime:
                 ],
                 structured_content=outcome.output,
             )
-        return types.CallToolResult(
+        result = types.CallToolResult(
             content=[types.TextContent(type="text", text=_text(outcome.output))],
             structured_content=outcome.output,
         )
+        return await self._with_notices(task_id, request, result)
+
+    async def _with_notices(
+        self, task_id: str, request: AgentRunRequest, result: types.CallToolResult
+    ) -> types.CallToolResult:
+        """Append a block of new mail notices to a finished tool call (flag-gated).
+
+        Only at a tool-call boundary, never mid-run; only for a run that is allowed to read
+        mail (it exposes or is given `mailbox.inbox`), so grants are the ones it already holds.
+        """
+        if not mailbox.notices_enabled():
+            return result
+        if mailbox.INBOX not in request.operations and not any(
+            c.operation == mailbox.INBOX for c in request.context
+        ):
+            return result
+        try:
+            block = await asyncio.to_thread(self._notice_block, task_id, request)
+        except Exception:  # a notice never fails the call it rides on
+            log.exception("mailbox notice injection failed")
+            return result
+        if block is None:
+            return result
+        return types.CallToolResult(
+            content=[*result.content, types.TextContent(type="text", text=block)],
+            structured_content=result.structured_content,
+            is_error=result.is_error,
+        )
+
+    def _notice_block(self, task_id: str, request: AgentRunRequest) -> str | None:
+        with self.kernel.database.engine.begin() as conn, borrow(conn) as tx:
+            task = tx.get_task(task_id)
+            return mailbox.inject_notices(
+                conn,
+                task_id=task_id,
+                recipient=task.agent_id,
+                namespace=request.namespace,
+                at=now(),
+            )
 
     async def _invoke(
         self,
