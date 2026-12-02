@@ -90,7 +90,7 @@ errors answer 409. A request that fails schema validation answers
 | `intent_mismatch` | 409 | intent_digest does not match the stored intent | `cardea.service.approval_requests` |
 | `internal_error` | — | Operation failed; inspect state before retry | `cardea.service.app` |
 | `invalid_approve` | 403 | Only installed operations take approve rights | `cardea.service.kernel` |
-| `invalid_arguments` | 422 | Malformed gate request; The resource argument must name a resource; Input {…} must name an object version (and 4 more) | `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
+| `invalid_arguments` | 422 | Malformed gate request; The resource argument must name a resource; Input {…} must name an object version (and 7 more) | `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
 | `invalid_backup` | 400 | Use a standalone SQLite backup, not the active file; Wrong database application identity; Unsupported base schema (and 5 more) | `cardea.service.admin`, `cardea.service.maintenance` |
 | `invalid_checkpoint` | 409 | This store checkpoints only settled work. | `cardea.kernel.store` |
 | `invalid_credential` | 401 | Bound coordinator proof required; Bearer authentication is required; Credential has expired (and 2 more) | `cardea.runtime.a2a`, `cardea.service.app`, `cardea.service.auth` |
@@ -126,6 +126,8 @@ errors answer 409. A request that fails schema validation answers
 | `message_not_found` | 404 | No accessible message | `cardea.service.mailbox` |
 | `migration_required` | 500 | Run service initialization first | `cardea.service.database` |
 | `model_not_allowed` | 422 | Model {…} is not allowed on {…} | `cardea.service.harnesses` |
+| `not_found` | 404 | No such delivery for you; This delivery has no notice to defer | `cardea.service.mailbox` |
+| `not_pending` | 409 | Only mail still waiting can be deferred | `cardea.service.mailbox` |
 | `not_refused` | 409 | Only a refused call can be redacted. | `cardea.kernel.store` |
 | `not_uncertain` | 409 | Only uncertain operations can be reconciled.; Only uncertain operations can be reconciled | `cardea.kernel.store`, `cardea.service.operation_runtime` |
 | `object_corrupt` | 409 | Stored content does not match its version digest. | `cardea.kernel.store` |
