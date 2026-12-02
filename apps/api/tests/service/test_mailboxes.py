@@ -766,10 +766,10 @@ def test_a_send_writes_a_bodiless_bounded_notice_once(
 ) -> None:
     monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
     text = "line one\nline two\x07" + "x" * 400
-    first = supervisor_send(kernel, parts=[{"text": text}, {"data": {"secret": "body"}}])
-    assert supervisor_send(kernel, parts=[{"text": text}, {"data": {"secret": "body"}}])[
-        "message_id"
-    ] == first["message_id"]
+    parts = [{"text": text}, {"data": {"secret": "body"}}]
+    first = supervisor_send(kernel, parts=parts)
+    again = supervisor_send(kernel, parts=parts)
+    assert again["message_id"] == first["message_id"]
     (notice,) = notice_rows(kernel)
     assert notice["message_id"] == first["message_id"] and notice["recipient_id"] == "bob"
     assert notice["sender_id"] == "supervisor" and notice["kind"] == "message"
