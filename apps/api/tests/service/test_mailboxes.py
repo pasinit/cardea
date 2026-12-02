@@ -753,14 +753,12 @@ def inject(kernel: Kernel, task_id: str, recipient: str = "bob") -> str | None:
         )
 
 
-@pytest.mark.loopback
 def test_notices_are_off_without_the_flag(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(mailbox.NOTICES_FLAG, raising=False)
     assert supervisor_send(kernel)["status"] == 201
     assert notice_rows(kernel) == []
 
 
-@pytest.mark.loopback
 def test_a_send_writes_a_bodiless_bounded_notice_once(
     kernel: Kernel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -778,14 +776,12 @@ def test_a_send_writes_a_bodiless_bounded_notice_once(
     assert "secret" not in json.dumps(notice)
 
 
-@pytest.mark.loopback
 def test_a_refused_send_writes_no_notice(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
     assert supervisor_send(kernel, to={"instance": "carol"})["status"] == 403
     assert notice_rows(kernel) == []
 
 
-@pytest.mark.loopback
 def test_notices_are_injected_in_order_escaped_and_only_once(
     kernel: Kernel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -806,7 +802,6 @@ def test_notices_are_injected_in_order_escaped_and_only_once(
     assert inject(kernel, run(kernel, "alice", "alice-1"), "alice") is None
 
 
-@pytest.mark.loopback
 def test_a_leased_delivery_is_no_longer_announced(
     kernel: Kernel, monkeypatch: pytest.MonkeyPatch, session: runs.FakeSession
 ) -> None:
