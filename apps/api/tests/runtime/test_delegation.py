@@ -531,6 +531,8 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
             "spend_reservations",
             "run_attempt_costs",
             "journal_trigger_cursors",
+            "mailbox_notice_reinjections",
+            "mailbox_notice_states",
             "mailbox_notice_injections",
             "mailbox_notices",
             "mailbox_delivery_events",

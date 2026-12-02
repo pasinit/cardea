@@ -883,14 +883,16 @@ def inject_notices(
     """
     rows = (
         conn.exec_driver_sql(
-            "SELECT n.*,s.seq,s.state FROM mailbox_notices n "
+            "SELECT n.*,s.seq,s.state,s.defer_until FROM mailbox_notices n "
             "JOIN mailbox_deliveries d USING(delivery_id) "
             "JOIN mailbox_notice_states s USING(notice_id) "
             "WHERE n.namespace=? AND d.state='pending' AND (n.recipient_id=? "
             "OR (n.recipient_id IS NULL AND n.pool=?)) "
             "AND (s.defer_until IS NULL OR s.defer_until <= ?) AND NOT EXISTS (SELECT 1 FROM "
             "mailbox_notice_injections i WHERE i.notice_id=n.notice_id AND i.task_id=? "
-            "AND (s.defer_until IS NULL OR i.at >= s.defer_until)) "
+            "AND (s.defer_until IS NULL OR EXISTS (SELECT 1 FROM mailbox_notice_reinjections r "
+            "WHERE r.notice_id=n.notice_id AND r.task_id=i.task_id "
+            "AND r.defer_until=s.defer_until))) "
             "ORDER BY n.notice_id LIMIT ?",
             (
                 namespace,
@@ -912,6 +914,12 @@ def inject_notices(
             "ON CONFLICT(notice_id,task_id) DO NOTHING",
             (row["notice_id"], task_id, at.isoformat()),
         )
+        if row["defer_until"]:
+            conn.exec_driver_sql(
+                "INSERT INTO mailbox_notice_reinjections(notice_id,task_id,defer_until) "
+                "VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                (row["notice_id"], task_id, row["defer_until"]),
+            )
         advance_notice(conn, int(row["delivery_id"]), "seen", at)
     data = _escaped(_entries(rows))
     return (

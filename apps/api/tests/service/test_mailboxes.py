@@ -905,9 +905,10 @@ def test_a_deferred_notice_is_announced_again_at_its_deadline(
     # Snoozed: not announced to a new run, nor replayed; at the deadline both are.
     other = run(kernel, "bob", "bob-2", operations=["mailbox.inbox"])
     with kernel.database.engine.begin() as conn:
-        assert mailbox.inject_notices(
-            conn, task_id=other, recipient="bob", namespace="test", at=start
-        ) is None
+        assert (
+            mailbox.inject_notices(conn, task_id=other, recipient="bob", namespace="test", at=start)
+            is None
+        )
         replay = mailbox.replay_notices(
             conn, recipient="bob", namespace="test", arguments={}, at=start
         )

@@ -24,6 +24,12 @@ def upgrade() -> None:
       defer_until TEXT,
       updated_at TEXT NOT NULL,
       UNIQUE(owner, seq))""")
+    # A notice shown again to a run after its deferral ended: once per run and deadline.
+    op.execute("""CREATE TABLE mailbox_notice_reinjections (
+      notice_id INTEGER NOT NULL REFERENCES mailbox_notices(notice_id),
+      task_id TEXT NOT NULL REFERENCES tasks(task_id),
+      defer_until TEXT NOT NULL,
+      PRIMARY KEY (notice_id, task_id, defer_until))""")
     op.execute(
         "INSERT INTO mailbox_notice_states(notice_id,owner,seq,state,updated_at) "
         "SELECT notice_id, owner, ROW_NUMBER() OVER (PARTITION BY owner ORDER BY notice_id), "
