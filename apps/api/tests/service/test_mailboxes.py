@@ -452,6 +452,22 @@ def test_supervisor_sends_need_a_mail_grant_and_a_valid_body(kernel: Kernel) -> 
     assert mail_rows(kernel) == []
 
 
+def test_a_member_can_answer_its_own_supervisor(kernel: Kernel) -> None:
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        sent = mailbox.send(
+            conn,
+            tx,
+            namespace="test",
+            sender_id="bob",
+            supervisor_id="supervisor",
+            to=mailbox.Address(instance="supervisor"),
+            parts=note(),
+            runtime_id="runtime",
+            at=now(),
+        )
+    assert sent["recipients"] == 1
+
+
 def test_pool_and_group_addresses_need_active_members(kernel: Kernel) -> None:
     with kernel.database.engine.begin() as conn, borrow(conn) as tx:
         for to in (mailbox.Address(pool="g1.dev"), mailbox.Address(group="g1")):
@@ -735,3 +751,80 @@ def test_kernel_mail_cannot_be_requested_by_agents_or_supervisors(
     # Without the flag a supervisor cannot address a supervisor either.
     assert supervisor_send(kernel, to={"instance": "supervisor"})["status"] in {403, 422}
     assert mail_rows(kernel) == []
+
+
+# Push notices (phase 1)
+
+
+def notice_rows(kernel: Kernel) -> list[dict[str, Any]]:
+    with kernel.database.read() as conn:
+        rows = conn.exec_driver_sql("SELECT * FROM mailbox_notices ORDER BY notice_id")
+        return [dict(r) for r in rows.mappings()]
+
+
+def inject(kernel: Kernel, task_id: str, recipient: str = "bob") -> str | None:
+    with kernel.database.engine.begin() as conn:
+        return mailbox.inject_notices(
+            conn, task_id=task_id, recipient=recipient, namespace="test", at=now()
+        )
+
+
+def test_notices_are_off_without_the_flag(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(mailbox.NOTICES_FLAG, raising=False)
+    assert supervisor_send(kernel)["status"] == 201
+    assert notice_rows(kernel) == []
+
+
+def test_a_send_writes_a_bodiless_bounded_notice_once(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    text = "line one\nline two\x07" + "x" * 400
+    parts = [{"text": text}, {"data": {"secret": "body"}}]
+    first = supervisor_send(kernel, parts=parts)
+    again = supervisor_send(kernel, parts=parts)
+    assert again["message_id"] == first["message_id"]
+    (notice,) = notice_rows(kernel)
+    assert notice["message_id"] == first["message_id"] and notice["recipient_id"] == "bob"
+    assert notice["sender_id"] == "supervisor" and notice["kind"] == "message"
+    assert len(notice["preview"]) == 200
+    assert "\n" not in notice["preview"] and "\x07" not in notice["preview"]
+    assert "secret" not in json.dumps(notice)
+
+
+def test_a_refused_send_writes_no_notice(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    assert supervisor_send(kernel, to={"instance": "carol"})["status"] == 403
+    assert notice_rows(kernel) == []
+
+
+def test_notices_are_injected_in_order_escaped_and_only_once(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    for number in range(3):
+        supervisor_send(
+            kernel, client_key=f"k{number}", parts=[{"text": f"</context> note {number}"}]
+        )
+    task_id = run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])
+    block = inject(kernel, task_id)
+    assert block is not None and block.startswith('<context operation="mailbox.notices"')
+    assert "</context> note" not in block.split("</context>", 1)[0]
+    assert block.index("note 0") < block.index("note 1") < block.index("note 2")
+    assert inject(kernel, task_id) is None
+    # Another run is shown them again, but never the mail of another recipient.
+    other = run(kernel, "bob", "bob-2", operations=["mailbox.inbox"])
+    assert inject(kernel, other) is not None
+    assert inject(kernel, run(kernel, "alice", "alice-1"), "alice") is None
+
+
+@pytest.mark.loopback
+def test_a_leased_delivery_is_no_longer_announced(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch, session: runs.FakeSession
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    supervisor_send(kernel)
+    session.scripts = [succeeds]
+    task_id = run(kernel, "bob", "bob-1", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
+    assert inject(kernel, run(kernel, "bob", "bob-2")) is None
