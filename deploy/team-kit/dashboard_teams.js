@@ -353,7 +353,6 @@ function summary(view) {
     });
   });
   const mails = view.mailbox.addresses.reduce((n, a) => n + a.pending + a.in_flight, 0);
-  const day = view.spend.accounts.find((a) => a.account === "group" && a.window === "day");
   const cards = el("div", null, "cards");
   cards.setAttribute("role", "group");
   cards.setAttribute("aria-label", "Summary");
@@ -365,20 +364,6 @@ function summary(view) {
   cards.append(card(`${working} of ${members.length}`, "members working"));
   cards.append(card(String(open), `work items open, ${review} in review`));
   cards.append(card(String(mails), "mails waiting"));
-  if (day && day.usd !== null && day.usd > 0) {
-    const c = card(`$${day.used_usd} of $${day.usd}`, "spent today");
-    const meter = el("div", null, "meter");
-    meter.setAttribute("role", "img");
-    const pct = Math.min(100, Math.round((100 * day.used_usd) / day.usd));
-    meter.setAttribute("aria-label", `${pct} percent of the daily limit`);
-    const bar = el("i");
-    bar.style.width = `${pct}%`;
-    meter.append(bar);
-    c.append(meter);
-    cards.append(c);
-  } else if (day) {
-    cards.append(card(`$${day.used_usd}`, "spent today"));
-  }
   return cards;
 }
 

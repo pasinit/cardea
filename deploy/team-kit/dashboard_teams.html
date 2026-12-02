@@ -110,7 +110,11 @@
   h3 { font-size: 1.1rem; line-height: 1.3; margin: 24px 0 12px; border-bottom: 0; }
   .card, .member, .message, .board .item, #messagebox .composer { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
   .cards, .grid, .board { gap: 12px; }
-  .grid { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+  .grid { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .board { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  @media (min-width: 62rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .member-who { overflow-wrap: anywhere; }
+  .member-head { flex-wrap: wrap; }
   .member { display: flex; flex-direction: column; gap: 4px; }
   .member-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
   .member-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
