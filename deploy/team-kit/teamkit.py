@@ -449,6 +449,7 @@ def developer_instructions(
             if scenarios
             else ""
         )
+        + dev_review_note()
         + "(5) After a merge or a submit, go back to (3): finishing an item does not end the "
         "run while an item is ready. "
         "Pass the item's record_id to vcs.push_branch, vcs.open_change and vcs.merge: "
@@ -565,6 +566,26 @@ REVIEW_SPLIT_TL = (
     "even ones. Review an even one too when it has waited since your previous run with no "
     "review on its current head. When you review: "
 )
+
+
+def dev_review_note() -> str:
+    return (
+        "(4b) Review: when you hold fewer than "
+        f"{MAX_ITEMS_PER_DEVELOPER} items, take the oldest in_review item you do not hold "
+        "that has no review on its current head: list the items in review with records.query "
+        "(state in_review) in the order it returns them and review those at odd positions "
+        "(1, 3, 5, counting from 0) if your number n is even, or at even positions if n is odd, "
+        "so two developers do not take the same pull request; take another's too when it has "
+        "waited since your previous run with no review on its current head. Read the whole "
+        "diff with vcs.read_change (diff: true, patch_offset: 0, following next_offset until "
+        "it is null), and check the head's checks and the UX review as the principal engineer "
+        "does: approve only when every check passed at the head and, for a change to the user "
+        "interface, a review beginning `UX REVIEW: PASS` names the head commit in full. Submit "
+        "vcs.review with the item's record_id (APPROVE or REQUEST_CHANGES), then "
+        f"{call('approve')} or {call('request_changes')}; the kernel refuses it on an item you "
+        "hold. A change under apps/api/src/cardea/hosts, policy or tokens is for the principal "
+        "engineer: your approval there is not enough, leave the final approval to them. "
+    )
 
 
 def tl_code_note() -> str:
@@ -709,7 +730,11 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
         return f"'{group}.{name}'"
 
     # The principal engineer and the team lead share the review queue.
-    reviewers = f"caller.pool in [{pool('pe')}, {pool('tl')}]"
+    # Developers review too, but never an item they hold themselves.
+    reviewers = (
+        f"(caller.pool in [{pool('pe')}, {pool('tl')}]) "
+        f"|| (caller.pool == {pool('dev')} && record.holder != caller.id)"
+    )
     return [
         {
             "name": "triage",
@@ -1167,6 +1192,10 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/submit",
                 "record:work/resubmit",
                 "record:work/merge",
+                "record:work/approve",
+                "record:work/request_changes",
+                "vcs.review",
+                "vcs.comment",
                 "code.session",
                 "vcs.push_branch",
                 "vcs.open_change",
@@ -1186,6 +1215,8 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                     "vcs.open_change",
                     "vcs.read_change",
                     "vcs.merge",
+                    "vcs.review",
+                    "vcs.comment",
                     "env.try",
                 ],
                 int(timeouts["dev"]),
@@ -1204,6 +1235,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 _state_trigger(state="approved"),
                 _state_trigger(transition="request_changes"),
                 _mail_trigger(),
+                _state_trigger(state="in_review"),
                 *(schedule(c) for c in schedules.get("dev", [])),
             ],
             "spend": spend("dev"),
