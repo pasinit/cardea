@@ -429,7 +429,8 @@ def test_the_page_has_the_waiting_on_board_with_its_states() -> None:
         "Waiting on",
         "No items are waiting on ${waitFilter}.",
         "Could not load the work board. Reload to try again.",
-        "not recorded",
+        "nobody (working)",
+        "more done",
         "(stale)",
     ):
         assert text in script
