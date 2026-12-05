@@ -35,6 +35,7 @@ import os
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -159,6 +160,8 @@ def install(target: str, old: str) -> list[str]:
                 str(package),
             )
             did.append(f"{package.name} reinstalled")
+        elif _sync_entry_points(package / "pyproject.toml", site):
+            did.append(f"{package.name} entry points updated")
     for source in sorted(CHECKOUT.glob("packages/cardea-*-ops/src/*/descriptors/*.json")):
         if not real_descriptor(source):
             continue
@@ -200,6 +203,36 @@ def install(target: str, old: str) -> list[str]:
         )
         did.append("host helper installed")
     return did
+
+
+def _entry_points(pyproject: Path) -> str | None:
+    """The entry_points.txt an install of this package would write, or None if it has none."""
+    project = tomllib.loads(pyproject.read_text()).get("project", {})
+    groups = project.get("entry-points") or {}
+    if not groups:
+        return None
+    return "".join(
+        f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in sorted(names.items())) + "\n"
+        for group, names in sorted(groups.items())
+    )
+
+
+def _sync_entry_points(pyproject: Path, site: Path) -> bool:
+    """An editable install reads code from the checkout but its entry points from the
+    dist-info written at install time, so a new operation's entry point never reaches it
+    and its worker exits with "unknown operation". Rewrite them from pyproject.toml."""
+    if not pyproject.exists():
+        return False
+    want = _entry_points(pyproject)
+    name = tomllib.loads(pyproject.read_text())["project"]["name"].replace("-", "_")
+    infos = sorted(site.glob(f"{name}-*.dist-info"))
+    if want is None or not infos:
+        return False
+    path = infos[0] / "entry_points.txt"
+    if path.exists() and path.read_text() == want:
+        return False
+    path.write_text(want)
+    return True
 
 
 def _history(path: str, old: str) -> list[bytes]:
