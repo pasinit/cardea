@@ -14,11 +14,11 @@ log names the page behind each N. `env.try` keeps at most 512 KiB per artifact a
 all. A screenshot over its share (the budget left, split over the shots left) is first
 re-encoded as a 256-colour palette PNG, same pixels and size, when Pillow is installed (the
 toolchain image's `python3-pil`); only if it is still over is it retaken at a lower device
-pixel ratio, and a page that still does not fit fails. It needs only a loopback, so the catalog declares `network:
-loopback` and the scenario runs in the second phase, whose unit has no proxy and no route
-out. Chromium is also told to resolve nothing but `127.0.0.1`, so a page that names another
-host fails to load rather than reaching for it. The last line is `screenshots: PASS` or
-`screenshots: FAIL`; the exit status agrees.
+pixel ratio, and a page that still does not fit fails. It needs only a loopback, so the
+catalog declares `network: loopback` and the scenario runs in the second phase, whose unit has
+no proxy and no route out. Chromium is also told to resolve nothing but `127.0.0.1`, so a
+page that names another host fails to load rather than reaching for it. The last line is
+`screenshots: PASS` or `screenshots: FAIL`; the exit status agrees.
 """
 
 import argparse
