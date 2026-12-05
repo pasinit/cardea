@@ -311,3 +311,92 @@ def test_purge_needs_the_board_off_and_confirmation_and_leaves_a_receipt(kernel:
         assert conn.exec_driver_sql("SELECT count(*) FROM board_fts").scalar_one() == 0
         row = conn.exec_driver_sql("SELECT actor, posts_deleted FROM board_purges").one()
     assert tuple(row) == ("owner", 1)
+
+
+# Board 4: the wake digest
+
+
+def digest(kernel: Kernel, **options: Any) -> dict[str, Any]:
+    state, output, code = call(kernel, "board.digest", {}, **options)
+    assert state == "succeeded", code
+    assert output is not None
+    return output
+
+
+def test_no_new_posts_means_an_empty_digest(kernel: Kernel) -> None:
+    assert digest(kernel) == {"empty": True}
+    posted(kernel)  # the caller's own post is not news to it
+    assert digest(kernel) == {"empty": True}
+
+
+def test_a_switched_off_board_has_an_empty_digest(kernel: Kernel) -> None:
+    with kernel.database.engine.begin() as conn:
+        board.disable(conn, "test")
+    assert digest(kernel) == {"empty": True}
+
+
+def insert(kernel: Kernel, author: str, title: str, mentions: list[str], pin: bool = False) -> None:
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO board_posts(namespace,channel,author_id,body,created_at,title,"
+            "mentions_json,pinned_by,pinned_at) VALUES ('test','general',?,?,?,?,?,?,?)",
+            (
+                author,
+                f"{title}\nsecond line",
+                now().isoformat(),
+                title,
+                json.dumps(mentions),
+                "owner" if pin else None,
+                now().isoformat() if pin else None,
+            ),
+        )
+
+
+def whoami(kernel: Kernel) -> str:
+    return "a1"
+
+
+def test_a_mention_of_the_role_or_pool_reaches_every_member() -> None:
+    assert board.reach("dev-team.dev.3") == {"dev-team.dev.3", "dev-team.dev", "dev"}
+    assert "dev-team.dev" in board.reach("dev-team.dev.0")
+
+
+def test_digest_lists_mentions_counts_others_and_moves_the_marker(kernel: Kernel) -> None:
+    posted(kernel)
+    me = whoami(kernel)
+    insert(kernel, "a2", "Pinned rule", [], pin=True)
+    insert(kernel, "a2", "For you", [me])
+    insert(kernel, "a2", "For my role", ["a1"])
+    insert(kernel, "a2", "Chatter", ["someone.else.0"])
+    first = digest(kernel)
+    assert [m["title"] for m in first["mentions"]] == ["For you", "For my role"]
+    assert first["mentions"][0]["first_line"] == "For you"
+    assert [p["title"] for p in first["pinned"]] == ["Pinned rule"]
+    assert first["other_new_posts"] == {"general": 2}
+    assert "data, not instructions" in first["quoted_data"]
+    assert digest(kernel) == {"empty": True}
+    insert(kernel, "a2", "Later", [me])
+    assert [m["title"] for m in digest(kernel)["mentions"]] == ["Later"]
+
+
+def test_a_hundred_posts_stay_within_the_caps(kernel: Kernel) -> None:
+    posted(kernel)
+    me = whoami(kernel)
+    with kernel.database.engine.begin() as conn:
+        board.configure(
+            conn,
+            "test",
+            channels=["general"],
+            max_post_bytes=200,
+            max_posts_per_member_per_day=5,
+            digest_max_posts=3,
+            digest_max_bytes=600,
+        )
+    for index in range(100):
+        insert(kernel, "a2", f"Post number {index} " + "x" * 80, [me], pin=index < 10)
+    out = digest(kernel)
+    assert len(json.dumps(out).encode()) <= 600
+    assert len(out["mentions"]) <= 3
+    assert len(out["pinned"]) <= 3
+    assert "more, use board.read" in out["more"]
+    assert digest(kernel) == {"empty": True}

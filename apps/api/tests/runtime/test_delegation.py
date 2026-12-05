@@ -526,6 +526,7 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
         ).scalar_one()
         for table in (
             "board_fts",
+            "board_markers",
             "board_posts",
             "board_purges",
             "board_settings",

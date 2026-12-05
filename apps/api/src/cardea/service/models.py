@@ -117,7 +117,15 @@ APPROVAL_OPERATIONS: frozenset[str] = frozenset({"approvals.decide"})
 BOARD_GRANT_PREFIX = "board:"
 BoardGrant = Annotated[str, Field(strict=True, pattern=r"^board:(read|post|pin)$")]
 BOARD_OPERATIONS: frozenset[str] = frozenset(
-    {"board.post", "board.reply", "board.read", "board.search", "board.pin", "board.unpin"}
+    {
+        "board.post",
+        "board.reply",
+        "board.read",
+        "board.search",
+        "board.pin",
+        "board.unpin",
+        "board.digest",
+    }
 )
 # Built-in operations whose name is not itself a grant.
 BUILTIN_OPERATIONS: frozenset[str] = RECORD_OPERATIONS | APPROVAL_OPERATIONS | BOARD_OPERATIONS
