@@ -68,6 +68,7 @@ class RepositoryCredentials(Protocol):
         repository: Repository,
         permissions: tuple[Permission, ...],
         caller: OperationContext | None = None,
+        review: bool = False,
     ) -> Credential: ...
 
 
@@ -82,6 +83,7 @@ class FixedTestToken:
         repository: Repository,
         permissions: tuple[Permission, ...],
         caller: OperationContext | None = None,
+        review: bool = False,
     ) -> Credential:
         return Credential(
             token=self.config.token.get_secret_value(),
@@ -97,6 +99,7 @@ class ProfileCredential:
         repository: Repository,
         permissions: tuple[Permission, ...],
         caller: OperationContext | None = None,
+        review: bool = False,
     ) -> Credential:
         return Credential(token=profile_token(), expires_at=datetime.now(UTC) + timedelta(hours=1))
 
@@ -116,6 +119,7 @@ class PersonalAccessToken:
         repository: Repository,
         permissions: tuple[Permission, ...],
         caller: OperationContext | None = None,
+        review: bool = False,
     ) -> Credential:
         check_expiry(self.config, self.today(), "the personal access token")
         token = profile_token()
@@ -141,18 +145,19 @@ class PersonalAccessTokens:
     directory: Path | None = None
     today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
 
-    def name_for(self, caller: OperationContext | None) -> str:
+    def name_for(self, caller: OperationContext | None, review: bool = False) -> str:
         if caller is None:
             return self.config.default
-        return self.config.select(caller.agent_id, caller.group)
+        return self.config.select(caller.agent_id, caller.group, review)
 
     async def credential(
         self,
         repository: Repository,
         permissions: tuple[Permission, ...],
         caller: OperationContext | None = None,
+        review: bool = False,
     ) -> Credential:
-        name = self.name_for(caller)
+        name = self.name_for(caller, review)
         token = self.config.tokens[name]
         check_expiry(token, self.today(), f"the {name} token")
         directory = self.directory
