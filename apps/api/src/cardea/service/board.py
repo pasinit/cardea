@@ -428,15 +428,15 @@ class Board:
 
 # Built-in descriptors
 
-_NAME = {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}
-_POST_ID = {"type": "integer", "minimum": 1}
-_KEY = {"type": "string", "minLength": 1, "maxLength": 128}
-_MENTIONS = {
+_NAME: dict[str, JsonValue] = {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}
+_POST_ID: dict[str, JsonValue] = {"type": "integer", "minimum": 1}
+_KEY: dict[str, JsonValue] = {"type": "string", "minLength": 1, "maxLength": 128}
+_MENTIONS: dict[str, JsonValue] = {
     "type": "array",
     "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
     "maxItems": MAX_MENTIONS,
 }
-_LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_PAGE}
+_LIMIT: dict[str, JsonValue] = {"type": "integer", "minimum": 1, "maximum": MAX_PAGE}
 _POST: dict[str, JsonValue] = {"type": "object"}
 _ONE: dict[str, JsonValue] = {
     "type": "object",
