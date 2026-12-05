@@ -33,6 +33,7 @@ errors answer 409. A request that fails schema validation answers
 | `backup_changed` | 409 | Backup changed during retention planning | `cardea.service.maintenance` |
 | `backup_failed` | 500 | Backup integrity check failed | `cardea.service.database` |
 | `backup_has_sidecars` | 400 | Use a standalone completed SQLite snapshot | `cardea.service.admin` |
+| `board_enabled` | 409 | Switch the board off before purging it | `cardea.service.board` |
 | `body_too_large` | 413 | A message body is at most {…} bytes | `cardea.service.mailbox` |
 | `budget_exhausted` | 429 | The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
 | `builtin_operation` | 422 | Built-in mailbox operations run in agent runs | `cardea.service.kernel` |
@@ -46,6 +47,7 @@ errors answer 409. A request that fails schema validation answers
 | `collection_mismatch` | 422 | Path and body collection names differ | `cardea.service.app` |
 | `collection_not_found` | 404, 422 | Collection {…} does not exist in this namespace under this supervisor; No accessible collection | `cardea.service.groups`, `cardea.service.records`, `cardea.service.team_status` |
 | `collection_supervisor` | 403 | The caller must be the collection's supervisor; The collection belongs to another supervisor; Only the collection's supervisor may do this | `cardea.service.records` |
+| `confirmation_required` | 400 | Repeat the namespace to confirm the purge | `cardea.service.board` |
 | `content_gate_unavailable` | 503 | The content gate cannot run ({…}) | `cardea.service.content_gate` |
 | `context_not_read_only` | 422 | Context operations must be read-only | `cardea.service.operations` |
 | `custom` | — | A pull request already exists for {…}:{…}. | `cardea_vcs_ops.fake` |

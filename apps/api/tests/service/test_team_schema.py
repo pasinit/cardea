@@ -225,7 +225,7 @@ def test_board_storage_exists_off_or_on_and_posts_survive_toggling() -> None:
 
     from cardea.service import database
 
-    assert database.SCHEMA_HEAD == "m25_board_tools"
+    assert database.SCHEMA_HEAD == "m26_board_retention"
     versions = Path(__file__).resolve().parents[2] / "src/cardea/service/migrations/versions"
     path = versions / "m24_board.py"
     spec = importlib.util.spec_from_file_location("m24_board", path)

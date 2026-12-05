@@ -2,7 +2,9 @@
 and search. Portable fakes only; the gate's scanner is a stand-in that reports nothing, so the
 host owner's denylist drives the refusal."""
 
+import json
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -15,6 +17,7 @@ from cardea.service import kernel as handlers
 from cardea.service.auth import Authentication
 from cardea.service.database import Database, Fault
 from cardea.service.kernel import Kernel, provision
+from cardea.service.models import now
 from cardea.service.operations import Registry
 
 POST_GRANTS = ("board:post", "board:read")
@@ -232,3 +235,79 @@ def test_text_stays_immutable(kernel: Kernel) -> None:
     posted(kernel)
     with kernel.database.engine.begin() as conn, pytest.raises(Exception, match="immutable"):
         conn.exec_driver_sql("UPDATE board_posts SET body='changed'")
+
+
+def age(kernel: Kernel, post_id: int, days: float) -> None:
+    with kernel.database.engine.begin() as conn:
+        # Test only: the trigger guards the stored text; ageing a post needs it out of the way.
+        conn.exec_driver_sql("DROP TRIGGER IF EXISTS board_posts_immutable")
+        conn.exec_driver_sql(
+            "UPDATE board_posts SET created_at=? WHERE post_id=?",
+            ((now() - timedelta(days=days)).isoformat(), post_id),
+        )
+
+
+def read_ids(kernel: Kernel) -> list[int]:
+    out = call(kernel, "board.read", {"channel": "general"})[1]
+    assert out is not None
+    return [p["post_id"] for p in out["posts"]]
+
+
+def test_archive_boundary_and_pinned_kept(kernel: Kernel) -> None:
+    old, edge, fresh, pinned = (posted(kernel, f"k{i}")["post_id"] for i in range(4))
+    call(kernel, "board.pin", {"post_id": pinned})
+    age(kernel, old, 91)
+    age(kernel, edge, 89.99)
+    age(kernel, pinned, 400)
+    with kernel.database.engine.begin() as conn:
+        assert board.archive(conn, "test", now()) == 1
+    assert read_ids(kernel) == [edge, fresh, pinned]
+    found = call(kernel, "board.search", {"query": "release"})[1]
+    assert found is not None
+    flags = {p["post_id"]: p["archived"] for p in found["posts"]}
+    assert flags[old] is True and flags[fresh] is False
+    with kernel.database.engine.begin() as conn:
+        assert board.archive(conn, "test", now()) == 0
+
+
+def test_the_daily_job_runs_once_a_day(kernel: Kernel) -> None:
+    old = posted(kernel)["post_id"]
+    age(kernel, old, 100)
+    assert board.archive_due(kernel.database, now()) == 1
+    newer = posted(kernel, "k2")["post_id"]
+    age(kernel, newer, 100)
+    assert board.archive_due(kernel.database, now()) == 0
+    assert board.archive_due(kernel.database, now() + timedelta(hours=25)) == 1
+
+
+def test_status_and_export_are_complete(kernel: Kernel) -> None:
+    first = posted(kernel)["post_id"]
+    posted(kernel, "k2", body="x" * 150)
+    age(kernel, first, 120)
+    board.archive_due(kernel.database, now())
+    with kernel.database.read() as conn:
+        status = board.status(conn, "test")
+        exported = json.loads(board.export(conn, "test"))
+    assert status["posts"] == 2 and status["archived"] == 1 and int(str(status["bytes"])) > 150
+    assert [p["post_id"] for p in exported["posts"]][0] == first
+    assert exported["posts"][1]["body"] == "x" * 150 and exported["posts"][0]["archived_at"]
+
+
+def test_purge_needs_the_board_off_and_confirmation_and_leaves_a_receipt(kernel: Kernel) -> None:
+    posted(kernel)
+    with kernel.database.engine.begin() as conn:
+        with pytest.raises(Fault) as enabled:
+            board.purge(conn, "test", actor="owner", confirm="test", at=now())
+        assert enabled.value.code == "board_enabled"
+        board.disable(conn, "test")
+        with pytest.raises(Fault) as unconfirmed:
+            board.purge(conn, "test", actor="owner", confirm="yes", at=now())
+        assert unconfirmed.value.code == "confirmation_required"
+    assert count(kernel) == 1
+    with kernel.database.engine.begin() as conn:
+        assert board.purge(conn, "test", actor="owner", confirm="test", at=now()) == 1
+    assert count(kernel) == 0
+    with kernel.database.read() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM board_fts").scalar_one() == 0
+        row = conn.exec_driver_sql("SELECT actor, posts_deleted FROM board_purges").one()
+    assert tuple(row) == ("owner", 1)
