@@ -211,29 +211,23 @@ def test_a_board_section_must_be_an_object() -> None:
         schema.validate({**host(), "board": True})
 
 
-def test_the_second_example_host_file_enables_the_board_with_no_code_change(
-    tmp_path: Path,
-) -> None:
+def test_the_second_example_host_file_enables_the_board_with_no_code_change() -> None:
     schema = load("teamschema")
     kit = load("teamkit")
-    second = cast(
-        dict[str, Any], json.loads((KIT / "team.host.board.example.json").read_text())
-    )
+    second = json.loads((KIT / "team.host.board.example.json").read_text())
     schema.validate(second)
     assert schema.board_config(second)["enabled"] is True
     assert kit.load_host(KIT / "team.host.board.example.json")["board"]["enabled"] is True
 
 
-def test_board_storage_exists_off_or_on_and_posts_survive_toggling(tmp_path: Path) -> None:
+def test_board_storage_exists_off_or_on_and_posts_survive_toggling() -> None:
     import sqlite3
 
     from cardea.service import database
 
     assert database.SCHEMA_HEAD == "m24_board"
-    path = (
-        Path(__file__).resolve().parents[2]
-        / "src/cardea/service/migrations/versions/m24_board.py"
-    )
+    versions = Path(database.__file__).parent / "migrations" / "versions"
+    path = versions / "m24_board.py"
     spec = importlib.util.spec_from_file_location("m24_board", path)
     assert spec is not None and spec.loader is not None
     migration = importlib.util.module_from_spec(spec)
