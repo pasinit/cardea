@@ -966,29 +966,29 @@
     ],
     "members": {
       "macro-desk.research.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "web.fetch",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "market.quote",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "records:ideas",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "orders.submit",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": 10,
           "archive_bytes": 188151,
@@ -1293,29 +1293,29 @@
         ]
       },
       "macro-desk.research.1": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "web.fetch",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "market.quote",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "records:ideas",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "orders.submit",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": 4,
           "archive_bytes": 139244,
@@ -1555,24 +1555,24 @@
         ]
       },
       "macro-desk.trader.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "orders.preview",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "orders.submit",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "market.quote",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": 58,
           "archive_bytes": 76340,
@@ -1734,24 +1734,24 @@
         ]
       },
       "macro-desk.risk.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "risk.var",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "limits.raise",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           },
           {
             "operation": "mail:macro-desk.trader",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": 20,
           "archive_bytes": 140585,
@@ -1926,19 +1926,19 @@
         ]
       },
       "macro-desk.ops.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "records:ideas",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:macro-desk.risk",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": 27,
           "archive_bytes": 158448,

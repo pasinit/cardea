@@ -166,24 +166,24 @@
     ],
     "members": {
       "docs-team.pm.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "records:work",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.tl",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "web.fetch",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": null,
           "archive_bytes": 0,
@@ -193,59 +193,59 @@
         "runs": []
       },
       "docs-team.tl.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "repo:app",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "records:work",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "env.try",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.tl",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.pe",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.ux",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "vcs.merge",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "groups.manage",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           },
           {
             "operation": "mail:docs-team.dev",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.pm",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": null,
           "archive_bytes": 0,
@@ -255,49 +255,49 @@
         "runs": []
       },
       "docs-team.dev.0": {
-        "capabilities": [
+        "permissions": [
           {
             "operation": "repo:app",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "records:work",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "env.try",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.tl",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.pe",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "mail:docs-team.ux",
-            "mode": "allow",
-            "expires_at": 1796740200.0
+            "allowed": true,
+            "reason": null
           },
           {
             "operation": "vcs.merge",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           },
           {
             "operation": "groups.manage",
-            "mode": "deny",
-            "expires_at": 1796740200.0
+            "allowed": false,
+            "reason": "not_granted"
           }
         ],
-        "capabilities_truncated": 0,
+        "permissions_truncated": 0,
         "memory": {
           "version": null,
           "archive_bytes": 0,

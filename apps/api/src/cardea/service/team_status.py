@@ -719,7 +719,7 @@ def standing(kernel: "Kernel", proof: Proof, namespace: str, name: str) -> dict[
 MEMORY_LIMIT = 1048576  # a member's memory archive: one store object (1 MiB)
 MAX_FILE_TEXT = 65536
 MAX_MEMORY_FILES = 50
-MAX_CAPABILITIES = 200
+MAX_PERMISSIONS = 200
 MAX_CALL_TEXT = 2000
 
 
@@ -768,31 +768,35 @@ def _memory(kernel: "Kernel", conn: sa.Connection, namespace: str, member: str) 
 def member(
     kernel: "Kernel", proof: Proof, namespace: str, name: str, member_id: str
 ) -> dict[str, Any]:
-    """One member's standing grants and its saved memory, for the supervisor only.
+    """One member's permissions and its saved memory, for the supervisor only.
 
-    Grants are what the policy table holds for the principal now (expired ones left out);
-    memory files are the member's own notes: untrusted text, shown as text.
+    Permissions are what a run of the member admitted now could do: its pool's grants, each
+    checked by the kernel's own admission checks (`Policy.effective`), with a public reason
+    when one is not allowed. Memory files are the member's own notes: untrusted text.
     """
     with kernel.database.read() as conn:
         _check(conn, proof, namespace, name)
         at = now()
         found = _known(conn, namespace, name, member_id)
-        rows = conn.exec_driver_sql(
-            "SELECT operation,mode,expires_at FROM policies WHERE principal_id=? AND namespace=? "
-            "AND expires_at > ? ORDER BY mode,operation LIMIT ?",
-            (member_id, namespace, time.time(), MAX_CAPABILITIES + 1),
-        ).all()
+        group = conn.exec_driver_sql(
+            "SELECT supervisor_id,spec_json FROM agent_groups WHERE namespace=? AND name=?",
+            (namespace, name),
+        ).one()
+        spec = GroupSpec.model_validate_json(group[1])
+        pool = next((p for p in spec.pools if p.name == found["pool"]), None)
+        grants = sorted(pool.grants) if pool is not None else []
+        checked = Policy(conn).effective(str(group[0]), namespace, member_id, grants)
         return {
             **_envelope(name, namespace, at),
             "member": member_id,
             "pool": found["pool"],
             "state": found["state"],
             "disabled": bool(found["disabled"]),
-            "capabilities": [
-                {"operation": str(r[0])[:200], "mode": str(r[1]), "expires_at": float(r[2])}
-                for r in rows[:MAX_CAPABILITIES]
+            "permissions": [
+                {"operation": operation[:200], "allowed": reason is None, "reason": reason}
+                for operation, reason in checked[:MAX_PERMISSIONS]
             ],
-            "capabilities_truncated": max(0, len(rows) - MAX_CAPABILITIES),
+            "permissions_truncated": max(0, len(checked) - MAX_PERMISSIONS),
             "memory": _memory(kernel, conn, namespace, member_id),
         }
 
