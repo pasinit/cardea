@@ -389,6 +389,28 @@ def test_mail_is_dead_lettered_after_max_deliveries_with_notices(
 
 
 @pytest.mark.loopback
+def test_runs_failed_by_the_host_keep_the_mail_alive_longer(
+    kernel: Kernel, session: runs.FakeSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The fake session fails as session_failed; treat that as a host failure here.
+    assert "reconciliation_required" in mailbox.HOST_FAILURES
+    monkeypatch.setattr(mailbox, "HOST_FAILURES", frozenset({"session_failed"}))
+    supervisor_send(kernel)
+    session.scripts = [fails, fails, fails, fails, succeeds]
+    for n in range(4):
+        task_id = run(kernel, "bob", f"host-{n}", context=INBOX)
+        assert AgentRunRuntime(kernel).execute(task_id) == "failed"
+    (row,) = mail_rows(kernel)
+    assert (row["state"], row["deliveries"]) == ("pending", 4)
+    assert journal(kernel, "dead") == []
+    # Once the host is fixed, the question still arrives.
+    task_id = run(kernel, "bob", "host-fixed", context=INBOX)
+    assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
+    (entry,) = inbox_block(session.requests[-1])["messages"]
+    assert entry["delivery"] == 5
+
+
+@pytest.mark.loopback
 def test_the_inbox_keeps_its_byte_budget_and_says_what_waits(
     kernel: Kernel, session: runs.FakeSession
 ) -> None:

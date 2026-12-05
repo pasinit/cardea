@@ -1825,6 +1825,11 @@ class Records:
                     data = old["data"]
                     assert isinstance(data, dict)
                     new["data"] = _data(spec, {**data, **values})
+                data = new["data"]
+                assert isinstance(data, dict)
+                new["data"] = waiting.repointed(
+                    data, transition.requires_receipt.operation, transition.to, at
+                )
             if "waiting_on" in targs or transition.to in spec.terminal:
                 # A hold or a question moves the turn; a finished item waits on no one.
                 data = new["data"]

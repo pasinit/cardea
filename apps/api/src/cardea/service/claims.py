@@ -39,7 +39,7 @@ import sqlalchemy as sa
 from pydantic import ValidationError
 
 from cardea.kernel.models import OperationReceipt, OperationState, RetryClass
-from cardea.service import mailbox
+from cardea.service import mailbox, turns
 from cardea.service.database import Fault, borrow
 from cardea.service.models import DISABLED_REQUEST_PREFIX, TriggerSpec, now
 from cardea.service.records import (
@@ -345,5 +345,6 @@ def upkeep(kernel: "Kernel", at: datetime) -> None:
     try:
         sweep(kernel, at)
         followups(kernel, at)
+        turns.reminders(kernel, at)
     except Exception:
         log.exception("claim upkeep failed")
