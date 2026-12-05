@@ -106,6 +106,10 @@ class Scenario(Record):
         return self
 
 
+# A Debian binary package name (policy 5.6.1).
+PACKAGE_NAME = r"^[a-z0-9][a-z0-9+.-]{1,99}$"
+
+
 class Toolchain(Record):
     """The host owner's pinned toolchain image, unpacked read-only under its digest."""
 
@@ -124,6 +128,12 @@ class Environment(Record):
 
     tiers: Annotated[tuple[Literal["process", "init"], ...], Field(min_length=1)] = ("process",)
     toolchain: Toolchain | None = None
+    # Debian packages this repository's scenarios need on top of the toolchain's base
+    # (for example `chromium`). The host's `try_toolchain.py` builds the image from the union
+    # over all repositories, so the list is part of the run key through the toolchain digest.
+    packages: tuple[Annotated[str, Field(strict=True, pattern=PACKAGE_NAME)], ...] = Field(
+        default=(), max_length=64
+    )
     scenarios: Annotated[dict[ScenarioName, Scenario], Field(min_length=1, max_length=32)]
     # Fixed variables for every scenario, such as an offline package cache; never a
     # credential-shaped name (the worker refuses them).

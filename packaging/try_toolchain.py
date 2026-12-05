@@ -128,7 +128,52 @@ def fetch_uv(
     return path
 
 
-def mmdebstrap_argv(target: Path, uv: Path) -> list[str]:
+PACKAGES_RECORD = ".packages.json"
+# Declared packages the host's workspaces need too (cardea-preview's browser): cardea-update
+# installs these on the host from the same declaration.
+WORKSPACE_PACKAGES = ("chromium", "fonts-liberation")
+
+
+class PackageError(SystemExit):
+    """A declared package does not exist in the suite."""
+
+
+def declared_packages(registry: Path | None) -> list[str]:
+    """The union of every repository's `environment.packages`, sorted."""
+    if registry is None or not registry.exists():
+        return []
+    found: set[str] = set()
+    for entry in json.loads(registry.read_text()).get("repositories", {}).values():
+        environment = entry.get("environment") or {}
+        found.update(p for p in environment.get("packages", []) if isinstance(p, str))
+    return sorted(found)
+
+
+def wanted_packages(registry: Path | None) -> list[str]:
+    return sorted({*PACKAGES, *declared_packages(registry)})
+
+
+def apt_has(package: str) -> bool:
+    """Whether the build host's apt index (a Debian `SUITE` host) knows the package."""
+    done = subprocess.run(
+        ["/usr/bin/apt-cache", "show", "--no-all-versions", package],
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def check_packages(
+    packages: list[str], exists: Callable[[str], bool] | None = None
+) -> None:
+    missing = [p for p in packages if not (exists or apt_has)(p)]
+    if missing:
+        raise PackageError(f"package_unknown: not in Debian {SUITE}: {', '.join(missing)}")
+
+
+def mmdebstrap_argv(
+    target: Path, uv: Path, packages: tuple[str, ...] | list[str] = PACKAGES
+) -> list[str]:
     # mmdebstrap's root mode makes every mount of the namespace it runs in private. Run in
     # the host's namespace, it left `/` private, and systemd then silently stopped giving
     # units their LoadCredential files: every credentialed confined worker (session,
@@ -145,7 +190,7 @@ def mmdebstrap_argv(target: Path, uv: Path) -> list[str]:
         "--variant=minbase",
         "--mode=root",
         "--format=tar",
-        f"--include={','.join(PACKAGES)}",
+        f"--include={','.join(packages)}",
         # The verified uv binary, keeping its mode and date; then the directory's date, which
         # the copy changed, so the tarball stays the same for the same week; then a check that
         # the binary runs.
@@ -251,12 +296,14 @@ def build(root: Path, keep: int, registry: Path | None) -> str:
     if os.geteuid() != 0:
         raise SystemExit("build the toolchain as root")
     root.mkdir(parents=True, exist_ok=True)
+    packages = wanted_packages(registry)
+    check_packages([p for p in packages if p not in PACKAGES])
     epoch = week_start(time.time())
     env = {**os.environ, "SOURCE_DATE_EPOCH": str(epoch)}
     with tempfile.TemporaryDirectory(dir=root, prefix=".build-") as scratch:
         tarball = Path(scratch) / "toolchain.tar"
         uv = fetch_uv(Path(scratch) / "uv", epoch)
-        subprocess.run(mmdebstrap_argv(tarball, uv), env=env, check=True)
+        subprocess.run(mmdebstrap_argv(tarball, uv, packages), env=env, check=True)
         digest = sha256_file(tarball)
         unpack(tarball, root, digest)
     record_build(root, digest)
@@ -282,6 +329,21 @@ def pin(registry: Path, root: Path, digest: str) -> dict[str, Any]:
     return result
 
 
+def ensure(registry: Path, root: Path, keep: int) -> str | None:
+    """Build and pin a new image when the declared package list changed since the last
+    `ensure`; returns the new digest, or None when nothing changed."""
+    wanted = wanted_packages(registry)
+    record = root / PACKAGES_RECORD
+    previous = json.loads(record.read_text()) if record.exists() else {}
+    digest = previous.get("sha256")
+    if previous.get("packages") == wanted and digest and digest in pinned(registry):
+        return None
+    digest = build(root, keep, registry)
+    pin(registry, root, digest)
+    record.write_text(json.dumps({"packages": wanted, "sha256": digest}) + "\n")
+    return digest
+
+
 def latest(root: Path) -> str:
     images = images_newest_first(root)
     if not images:
@@ -300,7 +362,14 @@ def main(argv: list[str]) -> int:
     pinning.add_argument("registry", type=Path)
     pinning.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     pinning.add_argument("--sha256", default=None)
+    ensuring = commands.add_parser("ensure")
+    ensuring.add_argument("registry", type=Path)
+    ensuring.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    ensuring.add_argument("--keep", type=int, default=2)
     args = parser.parse_args(argv)
+    if args.command == "ensure":
+        print(ensure(args.registry, args.root, args.keep) or "unchanged")
+        return 0
     if args.command == "build":
         print(build(args.root, args.keep, args.registry))
         return 0
