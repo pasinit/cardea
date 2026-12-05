@@ -1,0 +1,313 @@
+{
+  "schema_version": "0.2",
+  "group": "docs-team",
+  "namespace": "docs",
+  "state": "active",
+  "generation": 1,
+  "observed_generation": 1,
+  "as_of": "2026-12-01T14:30:00+00:00",
+  "cursor": 14,
+  "pools": [
+    {
+      "name": "pm",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "docs-team.pm.0",
+          "pool": "pm",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": null,
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "tl",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "docs-team.tl.0",
+          "pool": "tl",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": null,
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "dev",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "docs-team.dev.0",
+          "pool": "dev",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": null,
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "name": "work",
+      "status": "ok",
+      "by_state": {
+        "open": 2
+      },
+      "total": 2,
+      "claimed": [],
+      "truncated": 0
+    }
+  ],
+  "mailbox": {
+    "addresses": [
+      {
+        "address": "docs-team.pm",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 1
+      }
+    ],
+    "truncated": 0
+  },
+  "supervisor_mail": {
+    "unanswered": 0,
+    "oldest_at": null,
+    "items": []
+  },
+  "approvals": {
+    "items": [],
+    "truncated": 0
+  },
+  "spend": {
+    "accounts": [
+      {
+        "account": "group",
+        "usd": 10.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 0.0,
+        "runs": 20,
+        "used_runs": 0
+      }
+    ],
+    "expectations": [],
+    "expectations_truncated": 0
+  },
+  "journal": {
+    "events": [
+      {
+        "cursor": 14,
+        "type": "cardea.record.created",
+        "producer_id": "docs-team.tl.0",
+        "task_id": null,
+        "subject": null,
+        "at": "2026-12-01T14:29:36+00:00"
+      },
+      {
+        "cursor": 13,
+        "type": "cardea.record.created",
+        "producer_id": "docs-team.tl.0",
+        "task_id": null,
+        "subject": null,
+        "at": "2026-12-01T14:29:13+00:00"
+      },
+      {
+        "cursor": 12,
+        "type": "cardea.record.created",
+        "producer_id": "docs-team.pm.0",
+        "task_id": null,
+        "subject": null,
+        "at": "2026-12-01T14:28:44+00:00"
+      }
+    ],
+    "truncated": 0
+  },
+  "fixture": {
+    "mail": [
+      {
+        "message_id": "4dc80c7a-52cf-4958-8b16-57824bbb1b8c",
+        "kind": "message",
+        "from": {
+          "address": "owner",
+          "role": "supervisor"
+        },
+        "to": {
+          "address": "docs-team.pm",
+          "role": "pm",
+          "kind": "pool"
+        },
+        "item": null,
+        "about_message_id": null,
+        "sent_at": "2026-12-01T14:24:00+00:00",
+        "parts": [
+          {
+            "text": "Welcome. Start with the getting-started guide; the outline is in the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      }
+    ],
+    "members": {
+      "docs-team.pm.0": {
+        "capabilities": [
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "web.fetch",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": null,
+          "archive_bytes": 0,
+          "limit_bytes": 1048576,
+          "files": []
+        },
+        "runs": []
+      },
+      "docs-team.tl.0": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.dev",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.pm",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": null,
+          "archive_bytes": 0,
+          "limit_bytes": 1048576,
+          "files": []
+        },
+        "runs": []
+      },
+      "docs-team.dev.0": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:docs-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": null,
+          "archive_bytes": 0,
+          "limit_bytes": 1048576,
+          "files": []
+        },
+        "runs": []
+      }
+    },
+    "calls": {},
+    "replies": []
+  }
+}

@@ -537,6 +537,8 @@ DASHBOARD_FIXTURES = (
     ("running", "dashboard.fixture.json"),  # a member has a run in progress
     ("stalled", "dashboard.fixture.stalled.json"),  # nothing runs, yet a claim and mail wait
     ("aerarium", "dashboard.fixture.aerarium.json"),
+    ("busy", "dashboard.fixture.gen-busy.json"),  # synthetic: a large team, everything at once
+    ("desk", "dashboard.fixture.gen-desk.json"),  # synthetic: a trading desk's roles
 )
 # Extra routes a commit wants captured, one per line (for example a member page), else "/".
 DASHBOARD_ROUTES = f"{DASHBOARD}/screenshots.routes"
