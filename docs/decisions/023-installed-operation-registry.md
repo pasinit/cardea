@@ -92,7 +92,7 @@ Decided by the lead for [ADR-037](037-coding-and-vcs-operations.md) (its questio
 
 Added for `vcs.merge` ([ADR-037, amendment 2026-11-17](037-coding-and-vcs-operations.md#amendment-2026-11-17-the-developer-merges)). A confined worker has no store, and a caller's own claims about earlier calls cannot be trusted. Some operations need facts that only the kernel's receipts hold: who opened a pull request, and who approved it at which commit.
 
-- **Descriptor field.** `evidence`: up to four queries, each with:
+- **Descriptor field.** `evidence`: up to six queries (four until 2026-12-05, when `vcs.merge` added the work record's `start` receipts), each with:
   - `name`;
   - `operation`;
   - `match`: receipt paths `arguments/...` or `output/...`, each mapped to a pointer into this call's arguments;

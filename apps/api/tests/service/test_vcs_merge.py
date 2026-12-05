@@ -524,6 +524,47 @@ def test_the_team_lead_closes_a_pull_request(
     refused(merge(kernel, session, "eng.dev.0", number), "merge_not_open")
 
 
+def entry(agent_id: str, minutes: int, **fields: Any) -> dict[str, Any]:
+    """An evidence entry as the kernel builds it from a receipt, `minutes` after noon."""
+    at = datetime(2026, 12, 1, 12, tzinfo=UTC) + timedelta(minutes=minutes)
+    return {
+        "receipt_id": "r",
+        "agent_id": agent_id,
+        "group": "eng",
+        "at": at.isoformat(),
+        "fields": fields,
+    }
+
+
+def test_the_item_holder_or_the_newer_hand_over_may_merge_the_items_pull_request() -> None:
+    """One open pull request per item: a new holder continues the earlier holder's pull
+    request and may merge it as the holder, but only with the record's own pull request."""
+    from cardea_vcs_ops.ops import merge_owner
+
+    record = "rec-" + "e" * 32
+    opened = entry("eng.dev.0", 0, **{"output/head": f"agent/eng/{record}-1"})
+    started = entry("eng.dev.1", 10, **{"arguments/record_id": record})
+    evidence = {"opened": (opened,), "starts": (started,)}
+    # Without a record_id the opener keeps it; with it, the item's newest holder.
+    assert merge_owner({}, evidence) == "eng.dev.0"
+    assert merge_owner({"record_id": record}, evidence) == "eng.dev.1"
+    # A record the pull request is not for gives its holder nothing.
+    other = "rec-" + "f" * 32
+    elsewhere = {**evidence, "starts": (entry("eng.dev.1", 10, **{"arguments/record_id": other}),)}
+    assert merge_owner({"record_id": other}, elsewhere) == "eng.dev.0"
+    # A pull request opened for the record (any branch) counts as the record's change.
+    for_record = entry(
+        "eng.dev.0", 0, **{"output/head": "agent/eng/x", "arguments/record_id": record}
+    )
+    assert merge_owner({"record_id": record}, {**evidence, "opened": (for_record,)}) == "eng.dev.1"
+    # The newer of a hand-over and a start wins.
+    later = entry("eng.lead.0", 20, **{"arguments/agent_id": "eng.dev.2"})
+    assert merge_owner({"record_id": record}, {**evidence, "handovers": (later,)}) == "eng.dev.2"
+    earlier = entry("eng.lead.0", 5, **{"arguments/agent_id": "eng.dev.2"})
+    assert merge_owner({"record_id": record}, {**evidence, "handovers": (earlier,)}) == "eng.dev.1"
+    assert merge_owner({"record_id": record}, {"starts": (started,)}) is None
+
+
 def caller(agent_id: str | None, group: str | None) -> OperationContext:
     return OperationContext(
         task_id="t",
@@ -605,7 +646,7 @@ def test_evidence_queries_keep_old_digests_and_reject_bad_paths() -> None:
 
     (merging,) = [d for d in descriptors() if d.name == "vcs.merge"]
     names = [q.name for q in merging.cardea.evidence or ()]
-    assert names == ["opened", "handovers", "approvals", "tries"]
+    assert names == ["opened", "starts", "handovers", "approvals", "tries"]
     plain = merging.model_dump(mode="json")
     del plain["cardea"]["evidence"]
     without = OperationDescriptor.model_validate(plain)

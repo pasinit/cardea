@@ -717,5 +717,6 @@ def test_a_merge_runs_in_its_worker_with_the_kernels_evidence(
     evidence = json.loads(document)["context"]["evidence"]
     (opened,) = evidence["opened"]
     assert opened["agent_id"] == "eng.dev.0" and opened["group"] == "eng"
-    assert opened["fields"] == {"output/head": branch} and evidence["approvals"] == []
+    assert opened["fields"] == {"output/head": branch, "arguments/record_id": None}
+    assert evidence["approvals"] == []
     assert "merge" not in host.calls

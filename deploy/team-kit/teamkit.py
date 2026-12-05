@@ -415,8 +415,8 @@ def developer_instructions(
         + tried
         + "Do the same for an approved item no one holds "
         "(its claim lapsed after the review): vcs.merge refuses with merge_not_opener "
-        "unless you opened its pull request, and then the item is its opener's to merge, "
-        "so leave it. "
+        "unless you were its last holder, opened its pull request or had it handed to you; "
+        "then it is someone else's to merge, so leave it. "
         "(2) If you hold an item with changes requested, read the review, change the code "
         f"with a coding session, push, and submit again with {call('submit')}. "
         "If you hold an item in progress "
@@ -437,10 +437,14 @@ def developer_instructions(
         f"branch of your own, `{branch}` (the claim_epoch your start returned), open a "
         f"pull request and submit the item with {call('submit')} and your claim_epoch. "
         "A field, a label or records.update never moves an item; only these calls do. "
-        "If the item already has data.change, that is "
-        "an earlier holder's pull request: you may start your coding session from its "
-        "branch (base_ref), but push to your own branch and open your own pull request, "
-        "because only the member that opened a pull request may merge it. "
+        "If the item already has data.change and that pull request is still open, it is "
+        "the item's change and you continue it: start your coding session from its branch "
+        "(base_ref), push to that same branch, call vcs.open_change with that branch as "
+        "head (it returns the same pull request) and submit. Never open a second pull "
+        "request for an item: vcs.open_change refuses it with change_exists. As the item's "
+        "holder you may merge its pull request whoever opened it, when you pass the "
+        "record_id to vcs.merge. Only when that pull request is closed do you push to a "
+        "branch of your own and open a new one. "
         + (
             "Before every submit, run env.try with repo, the full 40-hex head commit you "
             f"pushed and scenarios {json.dumps(scenarios)}; read passed and each scenario's "
@@ -588,6 +592,19 @@ TL_CONFLICT_NOTE = (
     " When you look at the pull requests of approved items, flag each one that is not "
     "mergeable (vcs.read_change shows a conflict with main or merge_behind_base) and tell "
     "its holder to merge main into the existing branch and resubmit; no new pull request."
+)
+TL_CHANGE_NOTE = (
+    " You own the pull requests: never wait for a human to close or re-link one. An item has "
+    "at most one open pull request (vcs.open_change refuses a second with change_exists), "
+    "and a new holder continues the item's open one. Close a stale, duplicate or superseded "
+    "pull request yourself with vcs.close_change (repository, number, reason, client_key); "
+    "the reason is commented on it. To make another open pull request the item's change "
+    "(data.change), call vcs.hand_over on it with the item's record_id and the holder's "
+    'agent_id, then records.transition with collection "work" and transition "repoint": '
+    "the item goes back to in_review, so that pull "
+    "request is reviewed; records.update cannot change data.change on a held item. When "
+    "vcs.merge refuses a member with merge_not_opener, hand the pull request over to the "
+    "member who should merge it with vcs.hand_over instead of asking anyone."
 )
 TL_MAIL_NOTE = (
     " Mail the UX designer only to ask for the review of a pull request that changes the "
@@ -811,6 +828,21 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             "claim": "holder",
             "guard": f"caller.pool == {pool('dev')} && has(args.waiting_on) "
             "&& args.waiting_on in ['tl', 'owner', 'pe', 'ux']",
+        },
+        {
+            # The team lead points an item at another open pull request (one superseded
+            # the other): it cites its vcs.hand_over of that pull request for the item, so
+            # the number comes from a call that checked it is open, not from a typed field.
+            # A different change needs its own review, so an approval does not carry over.
+            "name": "repoint",
+            "from": ["in_review", "approved"],
+            "to": "in_review",
+            "guard": f"caller.pool == {pool('tl')}",
+            "requires_receipt": {
+                "operation": "vcs.hand_over",
+                "in": "same_task",
+                "sets": {"change": "/number"},
+            },
         },
         {
             "name": "cancel",
@@ -1157,12 +1189,15 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/cancel",
                 "record:work/approve",
                 "record:work/request_changes",
+                "record:work/repoint",
                 "code.session",
                 "vcs.push_branch",
                 "vcs.read_change",
                 "vcs.review",
                 "vcs.comment",
                 "vcs.merge",
+                "vcs.close_change",
+                "vcs.hand_over",
                 "env.try",
                 f"repo:{repo}",
                 "record:decisions/create",
@@ -1186,6 +1221,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + tl_code_note()
                 + TL_MAIL_NOTE
                 + TL_CONFLICT_NOTE
+                + TL_CHANGE_NOTE
                 + TL_BOARD_NOTE
                 + TL_LAPSED_NOTE
                 + TL_WAIT_NOTE
@@ -1202,6 +1238,8 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                     "vcs.review",
                     "vcs.comment",
                     "vcs.merge",
+                    "vcs.close_change",
+                    "vcs.hand_over",
                     "env.try",
                     *(["email.send"] if email else []),
                 ],
