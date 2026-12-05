@@ -83,10 +83,10 @@ function ago(iso) {
 }
 
 const BOARD = [
-  ["Open", ["open", "ready"]],
-  ["In progress", ["in_progress"]],
-  ["In review", ["in_review"]],
-  ["Done", ["done"]],
+  ["Waiting to start", ["open", "ready"]],
+  ["Working", ["in_progress"]],
+  ["Needs review", ["in_review"]],
+  ["Finished", ["done"]],
 ];
 
 // Plain-language labels for a state the board has no column for.
@@ -190,7 +190,7 @@ function waitingRows(rows) {
       else age.append(waitAge(ms));
     }
     const tr = el("tr");
-    tr.append(el("td", r.title || r.record_id), el("td", r.state), el("td", r.holder), turn, age);
+    tr.append(el("td", r.title || r.record_id), el("td", plain(r.state).replace(/^./, (ch) => ch.toUpperCase())), el("td", r.holder), turn, age);
     return tr;
   });
 }
@@ -235,7 +235,7 @@ function waitingBoardFor(view) {
     const t = el("table", null, "wait-table");
     t.append(el("caption", "In progress and in review, longest wait first", "muted"));
     const head = el("tr");
-    ["Item", "State", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
+    ["Item", "Status", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
     const thead = el("thead");
     thead.append(head);
     const tbody = el("tbody");
@@ -353,7 +353,6 @@ function summary(view) {
     });
   });
   const mails = view.mailbox.addresses.reduce((n, a) => n + a.pending + a.in_flight, 0);
-  const day = view.spend.accounts.find((a) => a.account === "group" && a.window === "day");
   const cards = el("div", null, "cards");
   cards.setAttribute("role", "group");
   cards.setAttribute("aria-label", "Summary");
@@ -365,33 +364,25 @@ function summary(view) {
   cards.append(card(`${working} of ${members.length}`, "members working"));
   cards.append(card(String(open), `work items open, ${review} in review`));
   cards.append(card(String(mails), "mails waiting"));
-  if (day && day.usd !== null && day.usd > 0) {
-    const c = card(`$${day.used_usd} of $${day.usd}`, "spent today");
-    const meter = el("div", null, "meter");
-    meter.setAttribute("role", "img");
-    const pct = Math.min(100, Math.round((100 * day.used_usd) / day.usd));
-    meter.setAttribute("aria-label", `${pct} percent of the daily limit`);
-    const bar = el("i");
-    bar.style.width = `${pct}%`;
-    meter.append(bar);
-    c.append(meter);
-    cards.append(c);
-  } else if (day) {
-    cards.append(card(`$${day.used_usd}`, "spent today"));
-  }
   return cards;
 }
+
+const STATE_WORD = { running: "Working", idle: "Idle", paused: "Paused" };
+const STATE_ICON = { running: "\u25b6", idle: "\u25cb", paused: "\u23f8" };
 
 function memberCard(pool, m) {
   const card = el("div", null, "member");
   const running = Boolean(m.active_task_id);
   const state = m.disabled ? "paused" : running ? "running" : "idle";
-  const head = el("div");
-  head.append(memberLink(selected, m.principal_id), document.createTextNode(" "), el("span", ROLE_WORDS[pool] || pool, "muted"));
-  head.append(el("span", state, `state state-${state}`));
+  const head = el("div", null, "member-head");
+  const avatar = el("span", String(shortName(m.principal_id)).charAt(0).toUpperCase(), "avatar");
+  avatar.setAttribute("aria-hidden", "true");
+  const who = el("div", null, "member-who");
+  who.append(memberLink(selected, m.principal_id), el("span", ROLE_WORDS[pool] || pool, "muted"));
+  head.append(avatar, who, el("span", `${STATE_ICON[state]} ${STATE_WORD[state]}`, `state state-${state}`));
   card.append(head);
   const claim = m.claims && m.claims[0];
-  card.append(el("div", running ? (claim ? `Working on ${claim}` : "Working") : "Waiting for work"));
+  card.append(el("div", running ? (claim ? `Working on ${claim}` : "Working") : m.disabled ? "Paused, not taking work" : "Ready for work"));
   if (m.last_run) {
     const failed = m.last_run.outcome === "failed" || Boolean(m.last_run.failure_code);
     const outcome = failed ? `failed, ${failureWords(m.last_run.failure_code)}` : m.last_run.outcome === "succeeded" ? "finished" : String(m.last_run.outcome);
@@ -416,9 +407,9 @@ function overview(team) {
   box.append(needsYou(view), summary(view));
   const grid = el("div", null, "grid");
   allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
-  box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
+  box.append(el("h3", "Team"), allMembers(view).length ? grid : note("No members."));
   box.append(...heading("Work", paused), work(view, team), ...section("Waiting on", waitingBoard(view)), ...heading("Mail", paused), mail(view));
-  box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
+  box.append(...section("Approvals", approvals(view)), ...section("Latest events", events(view)));
   return box;
 }
 
