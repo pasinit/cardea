@@ -225,6 +225,7 @@ used by the examples.
 
 | Code | Meaning | Raised in |
 |---|---|---|
+| `already_reviewed_head` | You already reviewed this pull request at its head {…} (receipt {…}); nothing was pushed since your last review. Do not review it again: wait for a new push, then review the new head. | `cardea_vcs_ops.ops` |
 | `approve_refused` | APPROVE reviews are not allowed on this host | `cardea_vcs_ops.ops` |
 | `artifact_refused` | — | `cardea.service.kernel` |
 | `attachment_external_reference` | The HTML attachment must be self-contained | `cardea_email_ops.attachments` |

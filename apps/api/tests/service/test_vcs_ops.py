@@ -442,9 +442,77 @@ def test_approve_reviews_are_refused_unless_allowed(
     vcs.config = vcs.config.model_copy(update={"allow_approve": ("eng.dev",)})
     _, _, (pooled,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a3"})])
     assert not pooled.is_error and pooled.structured_content["state"] == "APPROVED"
+    # Allowed for every caller, but this one already reviewed this head.
     vcs.config = vcs.config.model_copy(update={"allow_approve": True})
-    _, _, (allowed,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a4"})])
-    assert not allowed.is_error and allowed.structured_content["state"] == "APPROVED"
+    _, _, (again,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a4"})])
+    assert again.is_error and "already_reviewed_head" in text(again)
+    assert len(host.repositories["acme/cardea"].reviews[opened]) == 1
+
+
+def push_to(host: FakeGitHub, tmp_path: Path, branch: str) -> str:
+    """A new commit on an existing branch of the fake host, as a developer's push; its SHA."""
+    branch_on_host(host, tmp_path, f"{branch}-next")
+    repo = host.repositories["acme/cardea"]
+    head = repo.head(f"{branch}-next")
+    assert head is not None
+    subprocess.run(
+        ["git", "-C", str(repo.path), "update-ref", f"refs/heads/{branch}", head], check=True
+    )
+    return head
+
+
+@pytest.mark.loopback
+def test_a_principal_reviews_each_head_once(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, tmp_path: Path
+) -> None:
+    """The same caller re-reviewing an unchanged head is refused before anything is sent;
+    a new push makes a new review possible, pinned to the new head."""
+    number = open_pull(kernel, session, tmp_path, name="once")
+    repo = host.repositories["acme/cardea"]
+    first_head = repo.pull(number)["head"]["sha"]  # type: ignore[index]
+    review = {
+        "repository": "cardea",
+        "number": number,
+        "event": "REQUEST_CHANGES",
+        "body": "Add a test.",
+        "client_key": "r1",
+    }
+    # A retry in the same run with the same client_key returns the first review (its effect
+    # scope): no refusal, no new review.
+    _, _, (first, retried) = run_calls(kernel, session, [("vcs-review", review)] * 2)
+    assert not first.is_error and first.structured_content["commit_id"] == first_head
+    assert not retried.is_error
+    assert retried.structured_content["review_id"] == first.structured_content["review_id"]
+    # Another review of the same head, of any kind, is refused naming the head.
+    for key, event in (("r2", "REQUEST_CHANGES"), ("r3", "COMMENT")):
+        _, _, (again,) = run_calls(
+            kernel, session, [("vcs-review", {**review, "client_key": key, "event": event})]
+        )
+        assert again.is_error and "already_reviewed_head" in text(again)
+        assert first_head in text(again) and "wait for a new push" in text(again)
+    assert len(repo.reviews[number]) == 1
+    # The developer pushes: the new head can be reviewed once, and the review is pinned.
+    second_head = push_to(host, tmp_path, "agent/eng/once")
+    _, _, (second,) = run_calls(kernel, session, [("vcs-review", {**review, "client_key": "r4"})])
+    assert not second.is_error and second.structured_content["commit_id"] == second_head
+    assert [r["commit_id"] for r in repo.reviews[number]] == [first_head, second_head]
+
+
+def test_another_principal_may_review_the_same_head() -> None:
+    from dataclasses import replace as with_fields
+
+    from cardea_vcs_ops.ops import _not_reviewed_yet
+
+    from cardea.service.operations import OperationRejected
+
+    head = "a" * 40
+    earlier = {"receipt_id": "op-1", "agent_id": "eng.pe.0", "fields": {"output/commit_id": head}}
+    context = with_fields(caller("eng"), evidence={"reviews": (earlier,)})
+    _not_reviewed_yet(with_fields(context, agent_id="eng.ux.0"), head)  # another principal
+    _not_reviewed_yet(with_fields(context, agent_id="eng.pe.0"), "b" * 40)  # another head
+    with pytest.raises(OperationRejected) as refused:
+        _not_reviewed_yet(with_fields(context, agent_id="eng.pe.0"), head)
+    assert refused.value.code == "already_reviewed_head"
 
 
 def test_approve_pools_match_the_kernel_member_id(vcs: Vcs) -> None:
