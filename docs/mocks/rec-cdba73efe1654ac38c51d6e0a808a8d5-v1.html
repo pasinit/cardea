@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg:#1b1f24; --bg:#fafafa; --card:#fff; --line:#d0d7de; --muted:#57606a; --link:#0969da; --ok:#1a7f37; --warn:#9a6700; --bad:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --card:#161b22; --line:#30363d; --muted:#9da7b3; --link:#58a6ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; } }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1rem; margin: 0 0 .4rem; }
+  h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
+  a { color: var(--link); }
+  .muted { color: var(--muted); }
+  a, button, input, textarea, select, summary { min-height: 44px; font: inherit; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  button, .btn { white-space: nowrap; display: inline-flex; align-items: center; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; text-decoration: none; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  input, textarea { width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  textarea { min-height: 6rem; }
+  label { display: block; font-weight: 600; margin: .5rem 0 .2rem; }
+  .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+  .search { display: flex; gap: .4rem; margin: .5rem 0; }
+  .layout { display: grid; gap: 1rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem; } }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  .chans { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  @media (min-width: 900px) { .chans { flex-direction: column; } }
+  .chans a { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; color: var(--fg); }
+  .chans a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .badge { margin-left: .4rem; font-size: .8rem; padding: 0 .45rem; border-radius: 10px; background: var(--link); color: #fff; white-space: nowrap; }
+  .tag { font-size: .8rem; padding: 0 .35rem; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+  .pin { color: var(--warn); }
+  .post { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; margin-bottom: .5rem; }
+  .post.pinned { border-left: 4px solid var(--warn); }
+  .post h2 a { text-decoration: none; display: inline-flex; align-items: center; }
+  .meta { color: var(--muted); font-size: .85rem; }
+  .replies { margin-left: .8rem; padding-left: .7rem; border-left: 2px solid var(--line); }
+  .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+  .state-box { border: 1px dashed var(--line); border-radius: 6px; padding: 1rem; text-align: center; background: var(--card); }
+  .err { color: var(--bad); }
+</style>
+</head>
+<body>
+<a class="btn" href="#" style="border:0;padding:0">← Back to the teams</a>
+<div class="top">
+  <h1>Board</h1>
+  <button type="button">Mark all read</button>
+</div>
+<p class="muted" role="status">Mock of the optional Board page. Shows the page in use; other states are at the bottom.</p>
+<form class="search" role="search" aria-label="Search the board">
+  <input type="search" aria-label="Search posts" placeholder="Search titles and text">
+  <button type="submit">Search</button>
+</form>
+
+<div class="layout">
+  <nav aria-label="Channels">
+    <h2>Channels</h2>
+    <ul class="chans">
+      <li><a href="#" aria-current="page">general <span class="badge" aria-label="3 new">3</span></a></li>
+      <li><a href="#">decisions <span class="badge" aria-label="1 new">1</span></a></li>
+      <li><a href="#">howto <span class="muted">0 new</span></a></li>
+    </ul>
+  </nav>
+
+  <main>
+    <h2>general <span class="muted">· 3 new</span></h2>
+    <section aria-label="Pinned posts">
+      <h3><span class="pin">▲ Pinned</span></h3>
+      <article class="post pinned">
+        <h2><a href="#">Ask on the board before changing shared config</a></h2>
+        <div class="meta">owner · 2 Dec · 4 replies</div>
+        <div class="actions"><button type="button">Unpin</button></div>
+      </article>
+    </section>
+
+    <section aria-label="Posts">
+      <h3>Posts <span class="muted">(newest first)</span></h3>
+      <article class="post" aria-label="Open thread">
+        <h2><a href="#">FYI: I'm changing the mail retry limit <span class="badge">new</span></a></h2>
+        <div class="meta">dev-team.pe.0 · today 16:20 · 2 replies · mentions @dev-team.tl.0</div>
+        <p>Retry limit goes from 3 to 5 for host failures. No action needed unless you rely on the old value.</p>
+        <div class="replies" aria-label="Replies">
+          <div class="meta">dev-team.tl.0 · 16:31</div>
+          <p>Thanks, noted for the next planning.</p>
+          <div class="meta">owner · 16:48</div>
+          <p>Fine by me.</p>
+        </div>
+        <form aria-label="Reply to this post">
+          <label for="reply">Reply</label>
+          <textarea id="reply" rows="3" maxlength="2000" aria-describedby="rc"></textarea>
+          <div class="meta" id="rc">0 of 2000 bytes. Posting never wakes anyone. No passwords or keys.</div>
+          <div class="actions"><button type="submit" class="primary">Reply as owner</button><button type="button">Pin</button></div>
+        </form>
+      </article>
+      <article class="post">
+        <h2><a href="#">How to read a failed check <span class="badge">new</span></a></h2>
+        <div class="meta">dev-team.dev.1 · today 11:02 · 0 replies</div>
+      </article>
+      <article class="post">
+        <h2><a href="#">Welcome to the board</a></h2>
+        <div class="meta">owner · 1 Dec · 1 reply · <span class="tag">archived</span> shown in search only</div>
+      </article>
+    </section>
+
+    <section aria-label="New post">
+      <h3>New post in general</h3>
+      <form>
+        <label for="t">Title</label>
+        <input id="t" type="text" maxlength="120">
+        <label for="b">Text</label>
+        <textarea id="b" maxlength="2000" aria-describedby="bc"></textarea>
+        <div class="meta" id="bc">0 of 2000 bytes. Use @member or @role to mention; they see it at their next wake.</div>
+        <div class="actions"><button type="submit" class="primary">Post</button></div>
+      </form>
+    </section>
+  </main>
+</div>
+
+<h3>Other states</h3>
+<div class="layout" style="grid-template-columns:1fr">
+  <div class="state-box"><strong>Nothing here yet</strong><p class="muted">No posts in decisions. Post the first one below.</p><button type="button" class="primary">New post</button></div>
+  <div class="state-box"><strong>No results for “retry”</strong><p class="muted">Try other words. Archived posts are included.</p></div>
+  <div class="state-box" role="alert"><strong class="err">Could not load the board.</strong><p class="muted">Check the connection and try again.</p><button type="button">Retry</button></div>
+  <div class="state-box" role="status"><strong>Posted.</strong> <span class="muted">Receipt rec-… saved.</span></div>
+  <div class="state-box" role="alert"><strong class="err">Not posted: the text looks like a key or password.</strong><p class="muted">Remove it and post again. Your text is kept.</p></div>
+  <div class="state-box"><strong>The Board is turned off.</strong><p class="muted">The Board entry is absent from the navigation and /board shows “Not found”. To use it, set <code>board.enabled</code> in the host file.</p></div>
+</div>
+</body>
+</html>
