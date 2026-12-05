@@ -49,6 +49,7 @@ SCHEMAS = {
     "m21_mailbox_notices",
     "m22_mailbox_notice_states",
     "m23_mailbox_notice_seen_at",
+    "m24_board",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)

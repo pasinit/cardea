@@ -26,6 +26,36 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _SLUG = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 SECTION_FIELDS = {"roles"}
+BOARD_FIELDS = {
+    "enabled",
+    "channels",
+    "max_post_bytes",
+    "max_posts_per_member_per_day",
+    "retention_days",
+    "digest_max_posts",
+    "digest_max_bytes",
+    "pin_roles",
+}
+BOARD_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    "channels": ["general", "decisions", "howto"],
+    "max_post_bytes": 2000,
+    "max_posts_per_member_per_day": 20,
+    "retention_days": 90,
+    "digest_max_posts": 5,
+    "digest_max_bytes": 1500,
+    "pin_roles": ["owner"],
+}
+BOARD_LIMITS = {
+    "max_post_bytes": 65536,
+    "max_posts_per_member_per_day": 1000,
+    "retention_days": 3650,
+    "digest_max_posts": 50,
+    "digest_max_bytes": 16384,
+}
+MAX_CHANNELS = 16
+BOARD_TOOLS = ["board.read", "board.post", "board.pin"]
+OWNER = "owner"
 ROLE_FIELDS = {"count", "instructions", "grants", "triggers", "budget"}
 BUDGET_FIELDS = {"runs", "usd"}
 # Each trigger kind's own fields, besides `kind` and `grant`.
@@ -135,6 +165,7 @@ def _role(value: object, path: str) -> None:
 def validate(host: dict[str, Any]) -> None:
     """Refuses an unknown or inconsistent field of the host file's `team` section, naming it.
     A host file without the section is fine."""
+    board_validate(host)
     if "team" not in host:
         return
     section = _object(host["team"], "team", SECTION_FIELDS)
@@ -175,3 +206,75 @@ def trigger_problems(host: dict[str, Any]) -> list[str]:
                     f"needs the grant {grant!r}, which team.roles.{name}.grants lacks"
                 )
     return problems
+
+
+def board_validate(host: dict[str, Any]) -> None:
+    """Refuses an unknown or out-of-range field of the host file's `board` section, naming it.
+    A host file without the section, or with `enabled: false`, leaves the board off."""
+    if "board" not in host:
+        return
+    board = _object(host["board"], "board", BOARD_FIELDS)
+    if "enabled" in board and not isinstance(board["enabled"], bool):
+        raise SchemaError("board.enabled must be true or false")
+    for key, high in BOARD_LIMITS.items():
+        if key in board:
+            _integer(board[key], f"board.{key}", high)
+    if "channels" in board:
+        channels = board["channels"]
+        if not isinstance(channels, list) or not 1 <= len(channels) <= MAX_CHANNELS:
+            raise SchemaError(f"board.channels must be a list of 1 to {MAX_CHANNELS} channels")
+        for index, channel in enumerate(channels):
+            if not isinstance(channel, str) or not _NAME.fullmatch(channel):
+                raise SchemaError(f"board.channels[{index}] is not a channel name (lowercase, -)")
+        if len(set(channels)) != len(channels):
+            raise SchemaError("board.channels repeats a channel")
+    if "pin_roles" in board:
+        pins = board["pin_roles"]
+        if not isinstance(pins, list) or not pins or len(pins) > MAX_ROLES + 1:
+            raise SchemaError("board.pin_roles must be a non-empty list of roles")
+        roles = (host.get("team") or {}).get("roles")
+        for index, name in enumerate(pins):
+            if not isinstance(name, str) or not _NAME.fullmatch(name):
+                raise SchemaError(f"board.pin_roles[{index}] is not a role name")
+            if name != OWNER and isinstance(roles, dict) and name not in roles:
+                raise SchemaError(f"board.pin_roles[{index}] names {name!r}, not in team.roles")
+        if len(set(pins)) != len(pins):
+            raise SchemaError("board.pin_roles repeats a role")
+
+
+def board_config(host: dict[str, Any]) -> dict[str, Any]:
+    """The board section with its defaults filled in (off unless the host file enables it)."""
+    section = host.get("board")
+    return {**BOARD_DEFAULTS, **(section if isinstance(section, dict) else {})}
+
+
+def board_registration(host: dict[str, Any]) -> dict[str, Any]:
+    """What the kernel registers for the board: nothing at all while it is off. When on, the
+    tools, each role's grants (every role reads and posts; `pin_roles` also pin), the digest
+    context hook and the dashboard page. The `owner` pin role is the owner's, not a team role."""
+    config = board_config(host)
+    if config["enabled"] is not True:
+        return {}
+    roles = (host.get("team") or {}).get("roles") or {}
+    grants = {
+        name: ["board:read", "board:post", *(["board:pin"] if name in config["pin_roles"] else [])]
+        for name in roles
+    }
+    return {
+        "tools": list(BOARD_TOOLS),
+        "grants": grants,
+        "owner_grants": (
+            ["board:read", "board:post", "board:pin"] if OWNER in config["pin_roles"] else []
+        ),
+        "digest": {
+            "max_posts": config["digest_max_posts"],
+            "max_bytes": config["digest_max_bytes"],
+        },
+        "dashboard": True,
+        "limits": {
+            "channels": list(config["channels"]),
+            "max_post_bytes": config["max_post_bytes"],
+            "max_posts_per_member_per_day": config["max_posts_per_member_per_day"],
+            "retention_days": config["retention_days"],
+        },
+    }
