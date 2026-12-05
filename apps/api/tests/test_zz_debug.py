@@ -10,13 +10,7 @@ def sh(*cmd: str) -> str:
 
 
 def test_debug() -> None:
-    diff = "\n".join(
-        difflib.unified_diff(DOCUMENT.read_text().splitlines(), render().splitlines(), lineterm="", n=0)
-    )
-    fmt = sh("uv", "run", "ruff", "format", "--diff", "src", "tests")
-    chk = sh("uv", "run", "ruff", "check", "src", "tests")
-    run = sh(
-        "uv", "run", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider", "-n", "3",
-        "tests/service/test_board.py",
-    )
-    assert False, "\n##DIFF\n" + diff[-1200:] + "\n##FMT\n" + fmt[-2500:] + "\n##CHK\n" + chk[-800:] + "\n##RUN\n" + run[-2500:]
+    old, new = DOCUMENT.read_text().splitlines(), render().splitlines()
+    diff = "\n".join(difflib.unified_diff(old, new, lineterm="", n=0))
+    fmt = sh("uv", "run", "ruff", "format", "--diff", "src", "tests/service", "tests/hosts")
+    raise AssertionError("\n##DIFF\n" + diff[-2200:] + "\n##FMT\n" + fmt[-3800:])
