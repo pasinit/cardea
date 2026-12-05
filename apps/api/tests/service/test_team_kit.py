@@ -17,6 +17,7 @@ from cardea_email_ops import descriptors as email_descriptors
 from cardea_email_ops import handlers as email_handlers
 from cardea_env_ops import descriptors as env_descriptors
 from cardea_vcs_ops import in_process_descriptors
+from cardea_vcs_ops.ops import merge_owner
 from mcp.client.session import ClientSession
 from test_agent_runs import FakeSession, call
 from test_vcs_ops import text
@@ -1384,9 +1385,11 @@ def test_developers_keep_working_and_move_past_a_lost_start() -> None:
     assert "member $member" in text and "position n mod k" in text
     assert "try the next item" in text and "after 3 refused starts" in text
     assert "if start is refused, stop" not in text
-    # A developer pushes its own branch per claim, so it is the opener of what it submits.
+    # A developer pushes its own branch per claim, unless the item already has an open pull
+    # request: one per item, which a new holder continues and may merge as its holder.
     assert "`agent/dev-team/<record_id>-<claim_epoch>`" in text
-    assert "only the member that opened a pull request may merge it" in text
+    assert "Never open a second pull request for an item" in text
+    assert "push to that same branch" in text and "change_exists" in text
     # Items whose claim lapsed after review: in progress can be taken over, approved waits
     # for its opener.
     assert "An in-progress item no one holds" in text
@@ -1509,9 +1512,10 @@ LEASE = timedelta(seconds=14400 + 60)
 
 
 def fake_review_and_merge(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Reviews state what they asked for. A merge applies `vcs.merge`'s opener rule to the
-    kernel's evidence (the oldest `vcs.open_change` receipt for the pull request) and then
-    succeeds without a host; the rule itself is tested in test_vcs_merge."""
+    """Reviews state what they asked for. A merge applies `vcs.merge`'s ownership rule
+    (`merge_owner`: the opener, the item's newest holder or a newer hand-over) to the
+    kernel's evidence and then succeeds without a host; the rest is tested in
+    test_vcs_merge."""
     states = {"REQUEST_CHANGES": "CHANGES_REQUESTED", "APPROVE": "APPROVED"}
 
     async def reviewed(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -1525,8 +1529,7 @@ def fake_review_and_merge(kernel: Kernel, monkeypatch: pytest.MonkeyPatch) -> No
     merge = str(kernel.operations.get("vcs.merge").cardea.handler)
 
     async def merged(arguments: dict[str, Any], context: Any) -> Any:
-        opened = context.evidence.get("opened") or ()
-        if not opened or opened[0].get("agent_id") != context.agent_id:
+        if merge_owner(arguments, context.evidence) != context.agent_id:
             raise OperationRejected(
                 "Only the member that opened the pull request may merge it", "merge_not_opener"
             )
@@ -1733,6 +1736,118 @@ def test_a_lapse_when_approved_keeps_the_approval_for_the_opener(
     assert item(kernel, record_id)[:2] == ("done", None)
 
 
+@pytest.mark.loopback
+def test_a_new_holder_continues_the_items_pull_request_and_merges_it(
+    team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One open pull request per item: after a lapse and requested changes, another
+    developer starts the item, reopens the same branch's pull request (the same number) and
+    submits; approved, it merges as the item's holder. The earlier opener no longer may."""
+    kernel, session = team
+    fake_open_change(kernel, monkeypatch)
+    fake_review_and_merge(kernel, monkeypatch)
+    record_id = ready_item(kernel, session)
+    as_member(kernel, session, "dev-team.dev.0", develop(record_id))
+    assert claims.sweep(kernel, now() + LEASE) == 1
+    as_member(
+        kernel,
+        session,
+        "dev-team.pe.0",
+        review(kernel, record_id, "REQUEST_CHANGES", "request_changes"),
+    )
+
+    async def continues(client: ClientSession, request: SessionRequest) -> SessionResult:
+        started, output = await start(client, record_id)
+        assert started == "", started
+        made = await call(
+            client,
+            "vcs-open_change",
+            repository="cardea",
+            head=f"agent/dev-team/{record_id}-1",
+            base="main",
+            title="Fix it",
+            record_id=record_id,
+        )
+        assert not made.is_error and made.structured_content["number"] == 42, made.content
+        epoch = output["claim"]["claim_epoch"]
+        assert await transition(client, record_id, "submit", claim_epoch=epoch) == ""
+        return SessionResult(text="Submitted.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.1", continues)
+    assert item(kernel, record_id) == ("in_review", "dev-team.dev.1", 3, 42)
+    as_member(kernel, session, "dev-team.pe.0", review(kernel, record_id, "APPROVE", "approve"))
+    outcome: list[str] = []
+    as_member(kernel, session, "dev-team.dev.0", merge(record_id, 42, outcome))
+    assert "merge_not_opener" in outcome[0]
+    outcome.clear()
+    as_member(kernel, session, "dev-team.dev.1", merge(record_id, 42, outcome, epoch=3))
+    assert outcome == ["", ""]
+    assert item(kernel, record_id)[:2] == ("done", None)
+
+
+@pytest.mark.loopback
+def test_the_team_lead_repoints_an_item_at_another_pull_request(
+    team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A superseded pull request: the team lead hands the other one to the holder for the
+    item and repoints the item at it, while a developer holds it. The item goes back to
+    review. A plain records.update of data.change on the held item is refused, and only
+    the team lead may repoint."""
+    kernel, session = team
+    fake_open_change(kernel, monkeypatch)
+    fake_review_and_merge(kernel, monkeypatch)
+
+    async def handed(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
+        return {"number": arguments["number"], "agent_id": arguments["agent_id"]}
+
+    handler = kernel.operations.get("vcs.hand_over").cardea.handler
+    monkeypatch.setitem(kernel.operations.handlers, str(handler), handed)
+    record_id = ready_item(kernel, session)
+    as_member(kernel, session, "dev-team.dev.0", develop(record_id))
+    as_member(kernel, session, "dev-team.pe.0", review(kernel, record_id, "APPROVE", "approve"))
+    assert item(kernel, record_id) == ("approved", "dev-team.dev.0", 1, 42)
+    refusals: list[str] = []
+
+    async def dev_tries(client: ClientSession, request: SessionRequest) -> SessionResult:
+        refusals.append(await transition(client, record_id, "repoint"))
+        return SessionResult(text="Tried.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.0", dev_tries)
+    assert refusals[0]
+
+    with kernel.database.read() as conn:
+        version, data = conn.exec_driver_sql(
+            "SELECT version, data_json FROM records WHERE record_id=?", (record_id,)
+        ).one()
+
+    async def lead(client: ClientSession, request: SessionRequest) -> SessionResult:
+        updated = await call(
+            client,
+            "records-update",
+            collection="work",
+            record_id=record_id,
+            expected_version=version,
+            data={**json.loads(data), "change": 43},
+        )
+        refusals.append(text(updated) if updated.is_error else "")
+        made = await call(
+            client,
+            "vcs-hand_over",
+            repository="cardea",
+            number=43,
+            agent_id="dev-team.dev.0",
+            client_key="repoint-43",
+            record_id=record_id,
+        )
+        assert not made.is_error, made.content
+        refusals.append(await transition(client, record_id, "repoint"))
+        return SessionResult(text="Repointed.", is_error=False)
+
+    as_member(kernel, session, "dev-team.tl.0", lead)
+    assert "record_claimed" in refusals[1] and refusals[2] == ""
+    assert item(kernel, record_id) == ("in_review", "dev-team.dev.0", 1, 43)
+
+
 def test_instructions_name_only_transitions_the_work_collection_has() -> None:
     """Agents told a state or a verb wrote fields instead of moving items. Every transition
     an instruction names exists in the rendered collection, and every role names, as an
@@ -1754,7 +1869,7 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         granted = {g.removeprefix("record:work/") for g in pool["grants"]} & names
         assert granted <= named, (name, granted - named)
         named_by[name] = named
-    assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes"}
+    assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes", "repoint"}
     assert named_by["dev"] == {"start", "submit", "resubmit", "merge", "wait"}
     assert named_by["pe"] == {"approve", "request_changes"}
     assert named_by["ux"] == set()
@@ -1885,12 +2000,15 @@ EXPECTED_GRANTS = {
         "record:work/cancel",
         "record:work/approve",
         "record:work/request_changes",
+        "record:work/repoint",
         "record:decisions/create",
         "record:decisions/read",
         "vcs.read_change",
         "vcs.review",
         "vcs.comment",
         "vcs.merge",
+        "vcs.close_change",
+        "vcs.hand_over",
         "env.try",
         "email.send",
         "repo:cardea",

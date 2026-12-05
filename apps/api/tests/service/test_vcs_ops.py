@@ -850,6 +850,57 @@ def test_a_second_change_for_the_same_record_is_refused_naming_the_first(
     assert third["number"] == 3
 
 
+def test_a_branch_naming_a_record_with_an_open_change_is_refused_without_receipts(
+    host: FakeGitHub, vcs: Vcs, tmp_path: Path
+) -> None:
+    """Two pull requests were opened for one item when a call omitted record_id, so the
+    receipts held nothing to compare. The host's open pull requests are checked too: a head
+    that names the same record (`agent/<group>/<record>-<epoch>`) is refused."""
+    import asyncio
+    from dataclasses import replace
+
+    from cardea.service.operations import OperationRejected
+
+    record = "rec-" + "c" * 32
+    first_head, second_head = f"agent/eng/{record}-1", f"agent/eng/{record}-2"
+    mock = f"agent/eng/mock-{record}-v1"
+    for branch in (first_head, second_head, mock, f"agent/eng/{record}-3"):
+        branch_on_host(host, tmp_path, branch)
+    pulls = host.repositories["acme/cardea"].pulls
+    context = replace(caller("eng"), check_content=lambda **_: None)
+
+    # A UX mock for the item neither blocks nor is blocked.
+    assert asyncio.run(vcs.open_change(open_args(mock, None), context))["number"] == 1
+    first = asyncio.run(vcs.open_change(open_args(first_head, None), context))
+    assert first["number"] == 2
+
+    # No record_id and no evidence: the branch names the record, and the host has it open.
+    for record_id in (None, record):
+        with pytest.raises(OperationRejected) as refused:
+            asyncio.run(vcs.open_change(open_args(second_head, record_id), context))
+        assert refused.value.code == "change_exists"
+        assert "#2" in str(refused.value) and first_head in str(refused.value)
+    assert len(pulls) == 2 and host.calls.count("create_pull") == 2
+
+    # The same head is the idempotent reopen (a new holder continuing the item's change).
+    assert asyncio.run(vcs.open_change(open_args(first_head, None), context))["number"] == 2
+
+    # Once the team lead closed it, the item may have a new one.
+    pulls[1]["state"] = "closed"
+    assert asyncio.run(vcs.open_change(open_args(second_head, None), context))["number"] == 3
+
+
+def test_a_branch_names_its_record_unless_it_is_a_mock() -> None:
+    from cardea_vcs_ops.ops import branch_record
+
+    record = "rec-" + "d" * 32
+    assert branch_record(f"agent/eng/{record}-1") == record
+    assert branch_record(f"agent/eng/{record}-1-r2") == record
+    assert branch_record(f"agent/eng/mock-{record}-v1") is None
+    assert branch_record(f"agent/eng/{record}e-1") is None
+    assert branch_record("agent/eng/feature") is None
+
+
 # The credential stays with the host call
 
 

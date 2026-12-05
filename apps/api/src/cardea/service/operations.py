@@ -332,7 +332,7 @@ class Binding(Record):
     # the handler receives as verified bytes in `OperationContext.inputs` (ADR-037).
     inputs: Annotated[tuple[Pointer, ...], Field(min_length=1, max_length=4)] | None = None
     # Earlier receipts the handler receives in `OperationContext.evidence` (ADR-037).
-    evidence: Annotated[tuple[EvidenceQuery, ...], Field(min_length=1, max_length=4)] | None = None
+    evidence: Annotated[tuple[EvidenceQuery, ...], Field(min_length=1, max_length=6)] | None = None
     # Confined operations only: bytes of named artifacts the worker may return beside its
     # output, stored as task-owned kernel objects in parts of at most 1 MiB (ADR-037). 0
     # means none. The output then carries the objects' references, not the bytes.

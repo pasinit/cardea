@@ -240,7 +240,7 @@ used by the examples.
 | `branch_not_allowed` | Only agent-group members push branches or open changes; Branches must be named {…}<name> | `cardea_vcs_ops.ops` |
 | `branch_unknown` | No branch {…} | `cardea_vcs_ops.ops` |
 | `call_abandoned` | — | `cardea.service.invocation` |
-| `change_exists` | Work record {…} already has an open pull request: #{…} ({…}, branch {…}). Push further commits to that branch instead of opening a second change. | `cardea_vcs_ops.ops` |
+| `change_exists` | Work record {…} already has an open pull request: #{…} ({…}, branch {…}). Push further commits to that branch instead of opening a second change, or ask the team lead to close it first. | `cardea_vcs_ops.ops` |
 | `change_head_missing` | the record already has pull request #{…} ({…}), but its branch {…} is not in the repository source; no session was started from {…} so as not to begin a second change | `cardea_coding_ops.session` |
 | `change_head_stale` | the repository source is behind pull request #{…}: branch {…} does not contain {…}, the head last pushed for the record; no session was started from an older head | `cardea_coding_ops.session` |
 | `change_invalid` | The change bundle was not staged | `cardea_vcs_ops.ops` |
@@ -296,7 +296,7 @@ used by the examples.
 | `merge_not_mergeable` | The host does not report the pull request as mergeable | `cardea_vcs_ops.ops` |
 | `merge_not_open` | Only an open pull request can be handed over; Only an open, ready pull request can merge | `cardea_vcs_ops.ops` |
 | `merge_not_opened` | No vcs.open_change receipt for this pull request | `cardea_vcs_ops.ops` |
-| `merge_not_opener` | Only the member that opened the pull request may merge it | `cardea_vcs_ops.ops` |
+| `merge_not_opener` | Only the member that opened the pull request, the holder of its work item (with record_id) or the member it was handed over to may merge it | `cardea_vcs_ops.ops` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |

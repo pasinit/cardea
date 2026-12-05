@@ -118,6 +118,21 @@ def is_mock_branch(branch: object) -> bool:
     return isinstance(branch, str) and branch.rsplit("/", 1)[-1].startswith("mock-")
 
 
+# A developer's branch for an item names its record: `agent/<group>/<record_id>-<epoch>`.
+BRANCH_RECORD = re.compile(r"^(rec-[0-9a-f]{32})(?![0-9a-f])")
+# Open pull requests read to find another one for the same record (the host's page size).
+MAX_OPEN_SCANNED = 100
+
+
+def branch_record(branch: object) -> str | None:
+    """The work record a branch is for, from its last segment; none for a UX mock's branch,
+    which is not the item's change."""
+    if not isinstance(branch, str) or is_mock_branch(branch):
+        return None
+    found = BRANCH_RECORD.match(branch.rsplit("/", 1)[-1])
+    return found.group(1) if found else None
+
+
 def marker(context: OperationContext) -> str:
     """Hidden in a comment or review so the reconciler can find it again."""
     return f"<!-- cardea:{context.effect_key} -->"
@@ -503,6 +518,7 @@ class Vcs:
         self.gate(context, "vcs.open_change", texts={"title": title, "body": body})
         async with await self.client(repository, context, "pull_requests:write") as host:
             await self._one_change_per_record(host, arguments, context)
+            await self._one_open_change_per_branch_record(host, arguments)
             try:
                 pull = await host.create_pull(head, base, title, body, bool(arguments.get("draft")))
             except DuplicatePull:
@@ -551,7 +567,36 @@ class Vcs:
                 raise OperationRejected(
                     f"Work record {record_id} already has an open pull request: #{number} "
                     f"({fields.get('output/url')}, branch {fields.get('output/head')}). "
-                    "Push further commits to that branch instead of opening a second change.",
+                    "Push further commits to that branch instead of opening a second change, "
+                    "or ask the team lead to close it first.",
+                    "change_exists",
+                )
+
+    async def _one_open_change_per_branch_record(
+        self, host: GitHub, arguments: dict[str, JsonValue]
+    ) -> None:
+        """The host's open pull requests whose head names the same work record, whether or
+        not the earlier call passed a `record_id` (two changes for one item were opened that
+        way). The record is the call's `record_id`, else the one its head names; a UX mock's
+        branch neither counts nor is counted."""
+        head = str(arguments["head"])
+        if is_mock_branch(head):
+            return
+        record_id = arguments.get("record_id") or branch_record(head)
+        if not record_id:
+            return
+        try:
+            pulls = await host.open_pulls(MAX_OPEN_SCANNED)
+        except HostRefused as refused:
+            raise OperationRejected(str(refused), "host_refused") from None
+        for pull in pulls:
+            other = str(pull["head"]["ref"])
+            if other != head and branch_record(other) == record_id:
+                raise OperationRejected(
+                    f"Work record {record_id} already has an open pull request: "
+                    f"#{pull['number']} ({pull.get('html_url', '')}, branch {other}). "
+                    "Push further commits to that branch instead of opening a second change, "
+                    "or ask the team lead to close it first.",
                     "change_exists",
                 )
 
@@ -740,15 +785,13 @@ class Vcs:
                 "No vcs.open_change receipt for this pull request", "merge_not_opened"
             )
         opener = opened[0]
-        # The team lead may hand the pull request to another member (`vcs.hand_over`): the
-        # newest hand-over names the member who may merge it, in place of the opener.
         handed = (context.evidence.get("handovers") or ())[:1]
-        owner: object = opener.get("agent_id")
-        if handed:
-            owner = _field(handed[0], "arguments/agent_id")
+        owner = merge_owner(arguments, context.evidence)
         if context.agent_id is None or owner != context.agent_id:
             raise OperationRejected(
-                "Only the member that opened the pull request may merge it", "merge_not_opener"
+                "Only the member that opened the pull request, the holder of its work item "
+                "(with record_id) or the member it was handed over to may merge it",
+                "merge_not_opener",
             )
         # 2. Approved by an allowed pool, as the kernel recorded it.
         approvals = [
@@ -1224,6 +1267,51 @@ def check_state(runs: list[dict[str, Any]]) -> str:
     if any(r.get("conclusion") not in PASSING for r in runs):
         return "failing"
     return "passing"
+
+
+def merge_owner(
+    arguments: Mapping[str, JsonValue],
+    evidence: Mapping[str, tuple[Mapping[str, JsonValue], ...]],
+) -> JsonValue:
+    """The member who may merge a pull request, from `vcs.merge`'s evidence: its opener (the
+    oldest `vcs.open_change` receipt), unless a newer event names another member:
+
+    - the team lead's newest `vcs.hand_over` of it;
+    - the newest `start` of the work record passed as `record_id`, when the pull request is
+      that record's change (opened for the record, or from a branch that names it). An item
+      has one open pull request, so a new holder continues it and merges it as its holder.
+
+    The newer of the two wins. Without a `record_id` only the opener and hand-overs count
+    (the start query is then not narrowed to one record)."""
+    opened = evidence.get("opened") or ()
+    if not opened:
+        return None
+    opener = opened[0]
+    owner: JsonValue = opener.get("agent_id")
+    latest: datetime | None = None
+    for handed in (evidence.get("handovers") or ())[:1]:
+        owner, latest = _field(handed, "arguments/agent_id"), _at(handed)
+    record_id = arguments.get("record_id")
+    if not record_id or (
+        _field(opener, "arguments/record_id") != record_id
+        and branch_record(_field(opener, "output/head")) != record_id
+    ):
+        return owner
+    for start in evidence.get("starts") or ():
+        if _field(start, "arguments/record_id") != record_id:
+            continue
+        at = _at(start)
+        if latest is None or (at is not None and at > latest):
+            owner = start.get("agent_id")
+        break
+    return owner
+
+
+def _at(entry: Mapping[str, JsonValue]) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(entry.get("at")))
+    except ValueError:
+        return None
 
 
 def _field(entry: Mapping[str, JsonValue], path: str) -> JsonValue:

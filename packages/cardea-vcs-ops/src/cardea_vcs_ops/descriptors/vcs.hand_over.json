@@ -2,7 +2,7 @@
   "tool": {
     "name": "vcs.hand_over",
     "title": "Hand a pull request to another member to merge",
-    "description": "Team lead only: name the member (full ID, for example dev-team.dev.1) who may merge an open pull request from now on, in place of the member that opened it; vcs.merge reads the newest hand-over. The pull request must be open. Needs repo:<alias>.",
+    "description": "Team lead only: name the member (full ID, for example dev-team.dev.1) who may merge an open pull request from now on, in place of the member that opened it; vcs.merge reads the newest hand-over. With a record_id, the call is evidence for repointing that work record at this pull request. The pull request must be open. Needs repo:<alias>.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -23,6 +23,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^rec-[0-9a-f]{32}$",
+          "description": "The work record this pull request is for: cite this call in the record's repoint transition to make it the record's change. Recorded in the receipt only; never sent to the host."
         }
       },
       "required": [
