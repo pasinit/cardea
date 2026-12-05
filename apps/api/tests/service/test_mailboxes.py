@@ -950,3 +950,87 @@ def test_a_failed_delivery_backs_off_and_its_notice_is_done_on_success(
     assert AgentRunRuntime(kernel).execute(late) == "succeeded"
     assert len(inbox_block(session.requests[2])["messages"]) == 1
     assert states(kernel)[0]["state"] == "done"
+
+
+# Push notices (phase 3): priorities, coalescing, rate limits, measurement
+
+
+def peer_send(kernel: Kernel, sender: str, count: int = 1, at: Any = None) -> None:
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        for number in range(count):
+            mailbox.send(
+                conn,
+                tx,
+                namespace="test",
+                sender_id=sender,
+                supervisor_id="supervisor",
+                to=mailbox.Address(instance="bob"),
+                parts=[{"text": f"{sender} {number}"}],
+                runtime_id="runtime",
+                at=at or now(),
+            )
+
+
+def test_a_supervisors_notice_is_high_priority_and_comes_first(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    peer_send(kernel, "alice")
+    supervisor_send(kernel)
+    assert [r["priority"] for r in notice_rows(kernel)] == ["normal", "high"]
+    block = inject(kernel, run(kernel, "bob", "bob-1", operations=["mailbox.inbox"]))
+    assert block is not None and block.index('"priority": "high"') < block.index('"normal"')
+
+
+def test_a_storm_of_normal_notices_is_one_summary_in_one_batch(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    peer_send(kernel, "alice", 4)
+    task_id = run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])
+    block = inject(kernel, task_id)
+    assert block is not None and block.count('"kind": "summary"') == 1
+    assert '"count": 4' in block and "alice 0" not in block
+    assert {r["state"] for r in states(kernel)} == {"seen"}
+    # Within the batch window further normal notices wait; a supervisor's does not.
+    peer_send(kernel, "alice", 1)
+    assert inject(kernel, task_id) is None
+    supervisor_send(kernel)
+    assert inject(kernel, task_id) is not None
+
+
+def test_normal_notices_are_rate_limited_per_sender_and_recipient_but_not_urgent_ones(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    peer_send(kernel, "alice", mailbox.SENDER_NOTICES_PER_MINUTE + 5)
+    assert len(notice_rows(kernel)) == mailbox.SENDER_NOTICES_PER_MINUTE
+    assert len(mail_rows(kernel)) == mailbox.SENDER_NOTICES_PER_MINUTE + 5
+    supervisor_send(kernel)
+    assert len(notice_rows(kernel)) == mailbox.SENDER_NOTICES_PER_MINUTE + 1
+    monkeypatch.setattr(mailbox, "RECIPIENT_NOTICES_PER_MINUTE", 15)
+    peer_send(kernel, "carol", 10)
+    normal = [r for r in notice_rows(kernel) if r["priority"] == "normal"]
+    assert len(normal) == 15
+
+
+def test_notice_metrics_report_latency_and_misses(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(mailbox.NOTICES_FLAG, "1")
+    start = now()
+    peer_send(kernel, "alice", mailbox.SENDER_NOTICES_PER_MINUTE + 1, at=start)
+    task_id = run(kernel, "bob", "bob-1", operations=["mailbox.inbox"])
+    with kernel.database.engine.begin() as conn:
+        mailbox.inject_notices(
+            conn,
+            task_id=task_id,
+            recipient="bob",
+            namespace="test",
+            at=start + timedelta(seconds=2),
+        )
+        out = mailbox.notice_metrics(conn, "test")
+    assert out["notices"] == mailbox.SENDER_NOTICES_PER_MINUTE
+    assert out["seen"] == mailbox.SENDER_NOTICES_PER_MINUTE
+    assert out["unannounced"] == 1 and out["read_unseen"] == 0
+    assert out["latency_p50_seconds"] == 2.0 and out["latency_p95_seconds"] == 2.0
