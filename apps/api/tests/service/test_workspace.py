@@ -227,6 +227,31 @@ def test_a_workspace_names_only_registered_repositories(tmp_path: Path, source: 
         workspace.prepare(tmp_path, ("other",))
 
 
+def test_the_workspace_installs_cardea_preview_and_the_prompt_teaches_the_loop(
+    tmp_path: Path, source: Path
+) -> None:
+    # ADR-037 amendment 2026-12-05: the in-workspace UI preview.
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    workspace.prepare(workdir, ("app",))
+    tool = workdir / workspace.BIN / "cardea-preview"
+    assert tool.stat().st_mode & 0o777 == 0o700
+    assert tool.read_text().startswith(f"#!{sys.executable} -I\n")
+    done = subprocess.run([str(tool), "--help"], capture_output=True, text=True, check=False)
+    assert done.returncode == 0 and "cardea-preview shot TARGET" in done.stdout
+    prompt = workspace.instructions(("app",))
+    for needle in (
+        "cardea-preview serve",
+        "--width 390",
+        "--dark",
+        "--click SEL",
+        "cardea-preview compare docs/mocks/",
+        "file-reading tool",
+        "`screenshots`",
+    ):
+        assert needle in prompt
+
+
 # A member's memory
 
 

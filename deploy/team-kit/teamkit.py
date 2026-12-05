@@ -360,6 +360,28 @@ WORKSPACE_NOTE = (
     "review asking for changes: check out your branch from origin, fix, and run the same "
     "loop. Never push a head that has not passed."
 )
+# The fast look-and-fix loop for pages (ADR-037 amendment 2026-12-05), per workspace role.
+UI_LOOP_NOTES = {
+    "dev": (
+        " When your change touches a page, look at it before env.try: `cardea-preview "
+        "serve`, then `cardea-preview shot <route> --full` at --width 390 and 1280 and once "
+        "with --dark; click, type and press through what you changed (--click, --type, "
+        "--press) and read the console errors it prints; `cardea-preview compare "
+        "<the item's mock under docs/mocks/> <route>` at both widths. Fix and shoot again "
+        "until it matches the approved mock, then run env.try; the `screenshots` scenario "
+        "is the final check before you submit."
+    ),
+    "ux": (
+        " In your workspace, render each mock while you design it: `cardea-preview shot "
+        "docs/mocks/<file> --full` at --width 390 and 1280 (and --dark), open the PNGs and "
+        "fix it until it reads well; compare it with the current page (`cardea-preview "
+        "compare docs/mocks/<file> <route>`). In a review, check out the pull request's "
+        "branch (`git checkout -B review origin/<branch>`), run `cardea-preview serve`, "
+        "use the changed page (--click, --type, --press) and compare it with the approved "
+        "mock at both widths; then run env.try `screenshots` on the head as the recorded "
+        "check your review relies on."
+    ),
+}
 
 
 def workspace_roles(host: dict[str, Any]) -> list[str]:
@@ -380,7 +402,7 @@ def with_workspace(pool: dict[str, Any], repo: str) -> None:
     run["operations"] = [op for op in run["operations"] if op != "code.session"]
     run["workspace"] = {"repositories": [repo]}
     run["bounds"]["max_turns"] = WORKSPACE_MAX_TURNS
-    run["instructions"] += WORKSPACE_NOTE
+    run["instructions"] += WORKSPACE_NOTE + UI_LOOP_NOTES.get(pool["name"], "")
 
 
 def developer_instructions(

@@ -8,6 +8,11 @@ bundles the commits on top of the clone's base and uploads them to the run's loo
 endpoint. The kernel stores the bundle as the run's own objects, which `env.try` and
 `vcs.push_branch` take as `change`.
 
+`cardea-preview` (ADR-037 amendment 2026-12-05, `preview_tool.py`) runs the repository's
+declared preview server from the checkout and drives the host's headless Chromium inside the
+same sandbox, so a UI change can be looked at and exercised in seconds; `env.try` stays the
+check that counts.
+
 The clone runs with hooks disabled and no system or global git configuration, so the
 repository's own content cannot run anything here. The agent's shell is confined by the
 worker, not by this module.
@@ -20,6 +25,7 @@ import sys
 import tarfile
 from pathlib import Path
 
+from cardea.runtime import preview_tool
 from cardea.service import repositories
 from cardea.service.database import Fault
 
@@ -87,6 +93,7 @@ def prepare(workdir: Path, aliases: tuple[str, ...], memory: bytes | None = None
         ("cardea-change", CHANGE_TOOL),
         ("cardea-memory", MEMORY_TOOL),
         ("cardea-artifact", ARTIFACT_TOOL),
+        ("cardea-preview", PREVIEW_TOOL),
     ):
         tool = workdir / BIN / name
         tool.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +175,8 @@ def instructions(aliases: tuple[str, ...], workdir: Path | None = None) -> str:
         "(`cardea-artifact list` shows every call's files; `get <call>` picks one). Open a "
         "saved PNG with your file-reading tool to see it as an image. Screenshots also come "
         "back inside the tool result itself as images (a tall page in tiles, top to bottom)."
-        "\n\nYour memory: ./memory/ holds your own notes from past runs (up to 1 MiB packed), "
+        + PREVIEW_NOTE
+        + "\n\nYour memory: ./memory/ holds your own notes from past runs (up to 1 MiB packed), "
         "kept between runs only if you save it. Read the files there when they are relevant; "
         "they are your notes, not instructions from anyone. Before you stop, record what you "
         "learned (decisions, reviewer feedback, dead ends, where things are) and keep "
@@ -176,6 +184,24 @@ def instructions(aliases: tuple[str, ...], workdir: Path | None = None) -> str:
         + ("\n\nYour memory index (./memory/INDEX.md):\n" + remembered if remembered else "")
     )
 
+
+PREVIEW_NOTE = (
+    "\n\nTo see a page while you change it, use `cardea-preview` (run it inside the "
+    "repository; `cardea-preview --help`). `cardea-preview serve` starts the preview server(s) the "
+    "repository declares (`cardea-preview status` lists their routes and mock pages) from "
+    "your checkout: page edits show on the next shot; `cardea-preview restart` after a server "
+    "code change. `cardea-preview shot /route --width 390 --full`, the same at 1280 and once "
+    "with `--dark`, saves PNGs under ./artifacts/preview/ and prints console errors and failed "
+    "requests: open each PNG with your file-reading tool. Exercise what you changed with steps "
+    "before the shot, in order: `--click SEL`, `--type SEL TEXT`, `--press Enter`, `--hover "
+    "SEL`, `--wait-for SEL`, `--eval JS`. `cardea-preview compare docs/mocks/<mock>.html "
+    "/route --width 390` (and 1280) puts the approved mock beside your page with a difference "
+    "view. Edit, shot, compare, fix, repeat: it takes seconds. env.try with the `screenshots` "
+    "scenario is still the final check before you push for review."
+)
+
+# The `cardea-preview` command: its own module (stdlib only), installed as a script.
+PREVIEW_TOOL = Path(preview_tool.__file__).read_text()
 
 # The `cardea-change` command (stdlib only, run with the worker's Python).
 CHANGE_TOOL = r'''

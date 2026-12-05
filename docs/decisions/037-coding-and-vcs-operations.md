@@ -637,3 +637,48 @@ A dry run of the dev team showed the principal engineer could not review: `vcs.r
   - There is no viewer yet: reading or rolling back a version goes through the object store. A console and CLI view is follow-up work.
   - Memory is per member, not shared across the pool.
   - A run that ends without `cardea-memory save` keeps nothing new.
+
+## Amendment (2026-12-05): an in-workspace UI preview
+
+- **Finding.** A developer or UX designer with a workspace saw a UI change only through `env.try` with the `screenshots` scenario: commit, `cardea-change`, then a separate throwaway environment. That costs minutes per look and gives static fixture screenshots with no interaction. It is too slow and too blind to iterate on a page.
+- **Decision (owner, 2026-12-05).** The workspace gets a `cardea-preview` command beside `cardea-change` (`apps/api/src/cardea/runtime/preview_tool.py`, installed into `.cardea/bin`). The agent edits, shoots, looks and interacts in seconds, and compares against the approved mock. `env.try` stays the final, recorded check.
+  - `serve [NAME]`, `restart`, `stop`, `status`: start the repository's declared preview server(s) on a free loopback port from the checkout, in their own process group, recorded in the clone's git directory. Page and script edits show on the next shot. A server-code change needs `restart`.
+  - `shot TARGET [steps] [--width N] [--height N] [--full] [--dark]`: open a route, a file (a mock page, an image) or a loopback URL, and run the steps in order (`--wait`, `--wait-for`, `--click`, `--hover`, `--type`, `--press`, `--eval`). Then save a PNG under `./artifacts/preview/`, kept out of git through the clone's own `info/exclude`. A full page is cut into equal tiles of at most 1568 px on the long edge. The command prints the paths, the page's console errors, uncaught exceptions, failed requests, horizontal overflow and the browser's memory peak. A failed step skips the rest, still takes the screenshot, and exits 1.
+  - `compare A B [--width N]`: render both full page at the same width, then screenshot a generated page that shows them side by side with a difference view (CSS `mix-blend-mode: difference`) and the share of differing pixels (a canvas count). No image library is needed.
+- **The repository declares its servers** in `cardea-preview.json` at its root: each server's command (`{python}`, `{port}`, `{root}`, `{fixtures}`), a fixture glob, a ready path and its routes, plus the mock folder. The tool itself stays generic. This repository declares the teams dashboard with every `deploy/team-kit/dashboard.fixture*.json`. They are picked up by glob, so a new fixture appears without an edit. It also declares the team, settings and member routes and `docs/mocks/`. Why not the alternatives:
+  - `deploy/team-kit/screenshots.routes` is a route list for `env.try`. It cannot name a command or fixtures, and its location is specific to this repository.
+  - `.cardea/` is this repository's git-ignored private kernel state.
+  - `screenshots.routes` stays as the `env.try` scenario's own list.
+- **Standards first.**
+  - Driving: the Chrome DevTools Protocol, the protocol Playwright and Puppeteer themselves speak to Chromium, over `--remote-debugging-pipe`. It uses fd 3 and fd 4, one NUL-terminated JSON message per frame.
+  - Rejected: Playwright and Puppeteer. Neither is installable in the session: there is no package index, they need Node or a bundled browser, and they would duplicate the host's browser.
+  - Rejected: W3C WebDriver through Debian's `chromium-driver`. It needs another package and process, and has no full-page capture, colour-scheme emulation, console or failed-request events in the standard. Those would still come from CDP passthrough.
+  - Rejected: `chromium --screenshot`, as `env.try` uses it. It allows no interaction and reports no console.
+  - The pipe rather than a debugging port: a TCP port would let any process in the session drive the browser. The pipe is private to the tool.
+  - The custom part is the stdlib client: framing, a dozen commands and the tiling.
+- **Confinement.**
+  - The tool, its servers and the browser run inside the session's existing sandbox (ADR-028 `session` profile, bwrap). They run as the session's user, with the session's memory, task and CPU limits, and see `/usr` read-only.
+  - There is no new authority, operation, grant or credential. The tool talks to nothing but loopback.
+  - Chromium runs with `--no-proxy-server` and a resolver that maps every host except `127.0.0.1` and `localhost` to nothing, so a page cannot reach the model proxy or anything else.
+  - Its own sandbox cannot nest inside bwrap (`--no-sandbox`, as in `env.try`).
+  - The browser is started for one command and ended with its whole process group afterwards. Its profile is a temporary directory that is then removed. There is no browser daemon.
+  - The host supplies Debian's `chromium` and `fonts-dejavu-core`. The tool starts `/usr/lib/chromium/chromium` directly, because the `/usr/bin` wrapper sources `/etc/chromium.d`, which the sandbox lacks. `CARDEA_CHROMIUM` overrides the path for local runs. The package Recommends both, without a version pin, so security updates flow.
+- **Memory budget.** The worker's `session` unit has `MemoryMax` 768 MiB, which also holds the scratch tmpfs. A live workspace session has peaked at about 205 MB so far. The browser keeps to one tab and one renderer (`--renderer-process-limit=1`, no site isolation, in-process GPU, no extensions, caches of 1 MiB, V8 old space at 192 MB). Measured on Debian 13 arm64 with Chromium 156, in a transient unit with `MemoryMax=768M`, no swap, 1 CPU and the session's bwrap flags, `memory.peak` was:
+  - the teams dashboard server alone: 27 MiB;
+  - a full-page shot of the dashboard at 1280 px, with its server: 247 MiB (the browser's own anonymous memory peaked at 178 MiB);
+  - a click-through shot at 390 px, then a 1280 px mock-versus-page comparison: 312 MiB.
+
+  With the session itself, that is about 520 MiB, inside 768 MiB. A heavier page, or a session that has grown, can still reach the limit. Then the unit's OOM handling ends the browser or the session, like any other memory overrun.
+- **Unchanged.** `env.try` with `screenshots` remains the check that counts before a push for review and in UX review. A preview is the agent's own look, not a receipt. Code review, the content gate and merge rules are as before.
+- **Limits.**
+  - One page per command. State such as an opened dialog does not carry from one command to the next: repeat the steps.
+  - A page that names another host fails to load that part. It is reported as a failed request.
+  - Fixtures are whatever the repository records. There is no live kernel data in the preview.
+  - Rendering inside the session's sandbox was measured on a Debian 13 development host with the flags above. A team host needs `apt install chromium fonts-dejavu-core` before members can use it.
+- **Tests.**
+  - The pipe's framing and the driver run against a stand-in browser process on fd 3 and fd 4: step order, tiling, scaling, events from other sessions ignored, cleanup, and a browser that dies at start.
+  - Option parsing.
+  - The repository's declaration: every fixture file, names and routes.
+  - `serve`, `status` and `stop` against the real dashboard (loopback).
+  - The workspace installs the command, and the prompt and team-kit instructions teach the loop.
+  - Real-browser tests (click, type, dark mode, full-page tiles, console, exceptions, failed requests, compare, and the dashboard) run where a working Chromium is found and are skipped with the reason otherwise.
