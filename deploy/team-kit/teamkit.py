@@ -467,9 +467,14 @@ def developer_instructions(
         "failed, read why before you change anything: vcs.read_change lists the head's "
         "checks, failed first, with the annotations CI attached (the failing tests, type "
         "and lint errors, and the log's tail). Fix that cause in a coding session and push; "
-        "never push a guess and wait for CI to tell you. If you are blocked on an item "
-        "you hold, or vcs.merge refuses an item you hold with merge_not_opener, tell the "
-        "team lead once."
+        "never push a guess and wait for CI to tell you. If vcs.merge refuses an item you "
+        "hold with merge_not_opener, tell the team lead once. If you cannot go on with an "
+        "item you hold until someone answers (the team lead, the owner, a reviewer), call "
+        f"{call('wait')} with args.waiting_on set to tl, owner, pe or ux and your "
+        "claim_epoch, mail that person (the owner through the team lead) one clear "
+        "question, and stop. Do not just keep holding the item: a claim renews only when "
+        "you work on it, and an answer by mail wakes you. When it comes, go on with the "
+        "item at once."
     )
 
 
@@ -599,6 +604,13 @@ TL_BOARD_NOTE = (
     "those are recorded on the item. Flag a held item whose last event is old. The board only "
     "informs you: redirect developers yourself (reassign, unblock, split); nothing escalates "
     "on its own."
+)
+TL_WAIT_NOTE = (
+    " Items waiting on you (waiting_on tl) come first at every wake: answer the question, "
+    "or pass on the answer you were given. When an answer reaches you (mail from the "
+    "supervisor or a member, a recorded decision), send it to every member waiting for it "
+    "in the same run, before anything else; a promise to tell them later is not an answer. "
+    "A question only the owner can answer goes to the supervisor once, by mail."
 )
 TL_LAPSED_NOTE = (
     " A claim renews only when its holder works on the item (writes it, codes, pushes, opens or "
@@ -787,6 +799,17 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             "requires_receipt": {"operation": "vcs.merge", "in": "same_task"},
         },
         {
+            # A holder that cannot go on says whose answer it waits for (args.waiting_on),
+            # keeping its claim: the item shows who it waits on and since when, the team lead
+            # is woken, and a claim with no progress after it still lapses (ADR-034).
+            "name": "wait",
+            "from": ["in_progress"],
+            "to": "in_progress",
+            "claim": "holder",
+            "guard": f"caller.pool == {pool('dev')} && has(args.waiting_on) "
+            "&& args.waiting_on in ['tl', 'owner', 'pe', 'ux']",
+        },
+        {
             "name": "cancel",
             "from": ["open", "ready", "in_progress", "in_review", "approved"],
             "to": "cancelled",
@@ -906,6 +929,17 @@ def _lapsed_trigger() -> dict[str, Any]:
         "event": {
             "types": ["cardea.record.claim_expired"],
             "filters": [{"prefix": {"subject": "work/"}}],
+        },
+    }
+
+
+def _waited_trigger() -> dict[str, Any]:
+    """Wake the team lead when a developer waits for an answer (the `wait` transition)."""
+    return {
+        "name": "waited",
+        "event": {
+            "types": ["cardea.record.transitioned"],
+            "filters": [{"prefix": {"subject": "work/"}}, {"exact": {"transition": "wait"}}],
         },
     }
 
@@ -1146,6 +1180,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + TL_CONFLICT_NOTE
                 + TL_BOARD_NOTE
                 + TL_LAPSED_NOTE
+                + TL_WAIT_NOTE
                 + (TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
                 [
@@ -1191,6 +1226,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 _state_trigger(state="in_review"),
                 _decided_trigger(),
                 _lapsed_trigger(),
+                _waited_trigger(),
             ],
             "spend": spend("tl"),
         },
@@ -1204,6 +1240,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/submit",
                 "record:work/resubmit",
                 "record:work/merge",
+                "record:work/wait",
                 "code.session",
                 "vcs.push_branch",
                 "vcs.open_change",
