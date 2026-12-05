@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team settings: cannot read (mock v1)</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1.5rem; color: #1b1f24; background: #fafafa; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1rem; margin: 1.5rem 0 .4rem; border-bottom: 1px solid #d0d7de; }
+  a { color: #0969da; display: inline-block; min-height: 44px; line-height: 44px; }
+  a:focus-visible, button:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
+  button { min-height: 44px; font: inherit; padding: 0 1rem; }
+  .muted { color: #57606a; }
+  .code { font-size: 12px; color: #57606a; }
+  #status { margin: .5rem 0 1rem; padding: .6rem .8rem; border: 1px solid #b42318; border-radius: 6px; color: #b42318; background: #fff; max-width: 40rem; }
+  #status .headline { font-weight: 600; margin: 0 0 .25rem; }
+  #status p { margin: .25rem 0; }
+  p, h1, h2 { overflow-wrap: anywhere; }
+  @media (max-width: 600px) { body { margin: 0; padding: 16px; } button { width: 100%; } }
+</style>
+</head>
+<body>
+<a href="#">&larr; Back to teams</a>
+<h1>Team settings</h1>
+<p class="muted">Team: <strong>alpha</strong></p>
+<div id="status" role="alert">
+<p class="headline"><span aria-hidden="true">!</span> Settings can't be shown for this team</p>
+<p>This team has no settings file connected to the dashboard, so there is nothing to read or change here. Its work and mail are not affected.</p>
+<p><strong>What to do:</strong> ask whoever runs the team's host to connect its settings file, then try again.</p>
+<p class="code">Code: settings_unavailable</p>
+</div>
+<button type="button">Try again</button>
+<h2>Other reasons you may see this page</h2>
+<p><strong>Not allowed:</strong> you are not this team's supervisor. Ask the owner to grant you access.</p>
+<p><strong>Team not found:</strong> the team name in the link is wrong. Go back to the teams list and pick it again.</p>
+<p><strong>Dashboard unreachable:</strong> retry in a minute; if it keeps failing, tell the owner.</p>
+<p class="muted">When the team is paused, its status stays visible above; only changes are blocked.</p>
+</body>
+</html>
