@@ -2237,6 +2237,13 @@ def test_workspace_roles_edit_in_their_own_checkout_instead_of_code_session() ->
         assert {"env.try", "vcs.push_branch"} <= set(run["operations"])
         assert "cardea-change" in run["instructions"]
         assert run["bounds"]["max_turns"] == kit().WORKSPACE_MAX_TURNS
+        # ADR-037 amendment 2026-12-05: look at the page in the workspace, env.try last.
+        assert run["instructions"].endswith(kit().UI_LOOP_NOTES[name])
+        for needle in ("cardea-preview serve", "--width 390", "--dark", "compare", "--click"):
+            assert needle in run["instructions"]
+    assert "final check before you submit" in pools["dev"]["run"]["instructions"]
+    assert "cardea-preview shot docs/mocks/" in pools["ux"]["run"]["instructions"]
+    assert "cardea-preview" not in plain["dev"]["run"]["instructions"]
     # The other roles are unchanged, and the kernel accepts the rendered group.
     assert pools["pe"] == plain["pe"] and pools["tl"] == plain["tl"]
     GroupSpec.model_validate(kit().group_document(document)["spec"])

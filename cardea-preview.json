@@ -1,0 +1,27 @@
+{
+  "servers": {
+    "teams": {
+      "command": [
+        "{python}", "-I", "deploy/team-kit/dashboard_teams.py",
+        "--port", "{port}", "--preview-controls", "--fixtures", "{fixtures}"
+      ],
+      "fixtures": {
+        "glob": "deploy/team-kit/dashboard.fixture*.json",
+        "arg": "{name}={path}",
+        "names": {"dashboard.fixture.json": "running"}
+      },
+      "ready": "/",
+      "routes": [
+        "/",
+        "/?team=paused",
+        "/?team=running",
+        "/?team=stalled",
+        "/?team=aerarium",
+        "/?view=paused&wait=states",
+        "/settings",
+        "/member?team=running&member=dev-team.dev.0"
+      ]
+    }
+  },
+  "mocks": "docs/mocks"
+}
