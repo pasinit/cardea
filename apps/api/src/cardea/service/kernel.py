@@ -721,7 +721,7 @@ class Kernel:
             ),
             on_rejected=mirror.lazy(refresher, name),
         )
-        return mirror.after(refresher, name, handler)
+        return mirror.after(refresher, name, mirror.retry_hint(refresher, name, handler))
 
     def _artifact_store(self, limit: int) -> StoreArtifacts | None:
         """Where a confined operation's artifacts go: task-owned objects (ADR-037)."""

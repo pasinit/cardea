@@ -1121,6 +1121,12 @@ def refresh_mirror(
     mirror = Path(source)
     if mirror.parent != mirrors or not mirror.is_dir() or mirror.is_symlink():
         return {"refreshed": False}
+    if not os.access(mirror, os.W_OK):
+        # The helper runs in the kernel unit's mount namespace. Under `ProtectSystem=strict`
+        # the mirrors are read-only unless the unit lists them in `ReadWritePaths`
+        # (deploy/small-host: cardea-kernel.service.d/repositories.conf); then every fetch
+        # fails, so say so instead of reporting an unreachable host.
+        return {"refreshed": False, "code": "mirror_read_only"}
     before = heads(mirror)
     try:
         done = subprocess.run(

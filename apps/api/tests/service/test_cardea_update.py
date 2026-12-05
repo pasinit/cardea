@@ -208,3 +208,47 @@ def test_admissions_resume_when_the_deploy_and_the_rollback_fail(
     update.healthy = lambda host, baseline=None: (True, "ok")
     assert update.update(_update_args(tmp_path)) == 1
     assert teamkit_calls[-1] == "resume"
+
+
+def test_kernel_dropins_restart_and_wait_for_the_owner() -> None:
+    update = module()
+    path = f"{update.DROPINS_SOURCE}/repositories.conf"
+    kinds = update.classify([path])
+    assert kinds == {"root": [path], "restart": [path]}
+
+
+def test_unedited_kernel_dropins_are_updated_and_edited_ones_left(tmp_path: Path) -> None:
+    update = module()
+    checkout, dropins = tmp_path / "checkout", tmp_path / "dropins"
+    source = checkout / update.DROPINS_SOURCE
+    source.mkdir(parents=True)
+    dropins.mkdir()
+    for name in ("repositories.conf", "host-execution.conf", "extra.conf"):
+        (source / name).write_text(f"[Service]\n# new {name}\n")
+    (dropins / "repositories.conf").write_text("old\n")  # an earlier version
+    (dropins / "host-execution.conf").write_text("edited on the host\n")
+    # extra.conf is not installed: left out.
+    calls: list[tuple[str, ...]] = []
+
+    def fake_run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        calls.append(argv)
+        if argv[0] == "install":
+            Path(argv[-1]).write_bytes(Path(argv[-2]).read_bytes())
+        return ""
+
+    update.CHECKOUT, update.DROPINS, update.run = checkout, dropins, fake_run
+    update._history = lambda path, old: [b"old\n"]
+    did = update._sync_dropins("old")
+    assert did == [
+        "drop-in host-execution.conf LOCALLY CHANGED, left as is",
+        "drop-in repositories.conf updated",
+    ]
+    assert (dropins / "repositories.conf").read_text().endswith("# new repositories.conf\n")
+    assert (dropins / "host-execution.conf").read_text() == "edited on the host\n"
+    assert not (dropins / "extra.conf").exists()
+    assert calls[-1] == ("systemctl", "daemon-reload")
+    calls.clear()
+    assert update._sync_dropins("old") == [
+        "drop-in host-execution.conf LOCALLY CHANGED, left as is"
+    ]
+    assert calls == []
