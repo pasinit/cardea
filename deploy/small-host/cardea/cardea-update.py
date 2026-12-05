@@ -70,6 +70,8 @@ RESTART_PATHS = (
     "packages/*/descriptors/*.json",
     f"{DROPINS_SOURCE}/*",
 )
+# A deploy that adds one of these changes the store for good: it is never rolled back.
+MIGRATIONS = "apps/api/src/cardea/service/migrations/versions/"
 # Run in a fresh process per call, so a new checkout is picked up without a restart.
 HOT_EXCEPTIONS = ("apps/api/src/cardea/hosts/operation_worker.py",)
 # Host data the update syncs itself (new entries only), so they need no approval.
@@ -420,13 +422,20 @@ def update(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("\n".join(f"  {k}: {v}" for k, v in kinds.items()))
         return 0
+    if restart and team_paused(args.host):
+        # A paused team's supervisor is disabled: `apply` would be refused after the
+        # restart, and the closing resume would undo the owner's (or the brake's) pause.
+        print(f"{plan}: the team is paused; the deploy waits until it is resumed")
+        _log({**entry, "result": "waiting_paused"})
+        return 0
     # What passed before the deploy must pass after it (`cardea-ready.py`).
     baseline = readiness(args.host)
     if restart:
         left = teamkit(args.host, "drain", "--wait", str(args.drain_wait), check=False)
         print(left.strip())
     try:
-        return _deploy_or_roll_back(args, entry, target, old, restart, baseline)
+        migrates = any(p.startswith(MIGRATIONS) for p in paths)
+        return _deploy_or_roll_back(args, entry, target, old, restart, baseline, migrates)
     finally:
         if restart:
             # Every exit path, including a failed rollback, lets the team run again.
@@ -440,6 +449,7 @@ def _deploy_or_roll_back(
     old: str,
     restart: bool,
     baseline: dict[str, Any] | None,
+    migrates: bool = False,
 ) -> int:
     try:
         did = deploy(args.host, target, old, restart)
@@ -447,6 +457,8 @@ def _deploy_or_roll_back(
         if not ok:
             raise RuntimeError(why)
     except (RuntimeError, OSError, StopIteration) as failed:
+        if migrates:
+            return _keep_migrated(args, entry, target, failed, baseline)
         print(f"FAILED: {failed}; going back to {old[:7]}")
         try:
             deploy(args.host, old, target, restart=True)
@@ -469,6 +481,39 @@ def _deploy_or_roll_back(
     print(f"deployed {target[:7]}")
     _log({**entry, "result": "deployed", "did": did})
     return 0
+
+
+def _keep_migrated(
+    args: argparse.Namespace,
+    entry: dict[str, Any],
+    target: str,
+    failed: BaseException,
+    baseline: dict[str, Any] | None,
+) -> int:
+    """A failed deploy whose target adds a store migration is not rolled back: the older
+    kernel refuses the migrated store (`unsupported_schema`), so going back would leave no
+    kernel at all. Keep the target, make sure its kernel runs, and alert the owner."""
+    print(f"FAILED: {failed}; NOT rolled back: {target[:7]} migrates the store")
+    try:
+        run("systemctl", "restart", "cardea-kernel")
+        up, why = healthy(args.host, baseline)
+    except (RuntimeError, OSError) as again:
+        up, why = False, str(again)
+    _log(
+        {
+            **entry,
+            "result": "failed_kept_target" if up else "failed_kernel_down",
+            "error": str(failed)[:300],
+        }
+    )
+    print(f"kept {target[:7]}: {'kernel running' if up else 'KERNEL DOWN: ' + why}")
+    alert(target, rollback_streak(target), str(failed)[:300])
+    return 1
+
+
+def team_paused(host: Path) -> bool:
+    """Whether the team is paused (its supervisor disabled), from `teamkit status`."""
+    return "team paused" in teamkit(host, "status", check=False)
 
 
 def rollback_streak(target: str, path: Path | None = None) -> int:

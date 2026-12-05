@@ -252,3 +252,61 @@ def test_unedited_kernel_dropins_are_updated_and_edited_ones_left(tmp_path: Path
         "drop-in host-execution.conf LOCALLY CHANGED, left as is"
     ]
     assert calls == []
+
+
+def _fake_update(update: Any, changed: str, teamkit_out: str = "") -> dict[str, list[Any]]:
+    seen: dict[str, list[Any]] = {"teamkit": [], "deploy": [], "log": [], "alert": [], "run": []}
+
+    def fake_git(*a: str) -> str:
+        if a[0] != "rev-parse":
+            return changed
+        return "old" if a[1] == "HEAD" else "new"
+
+    def teamkit(host: Path, *args: str, check: bool = True) -> str:
+        seen["teamkit"].append(args[0])
+        return teamkit_out if args[0] == "status" else ""
+
+    def deploy(host: Path, target: str, old: str, restart: bool) -> list[str]:
+        seen["deploy"].append(target)
+        raise RuntimeError("principal_disabled")
+
+    update.git = fake_git
+    update.classify = lambda paths: {"restart": ["x"], "root": [], "hot": []}
+    update.readiness = lambda host, ready=None: None
+    update._log = lambda entry: seen["log"].append(entry)
+    update.rollback_streak = lambda target, path=None: 1
+
+    def alert(*a: Any, **k: Any) -> str:
+        seen["alert"].append(a)
+        return ""
+
+    def run(*argv: str, check: bool = True, user: str | None = None) -> str:
+        seen["run"].append(argv)
+        return ""
+
+    update.alert = alert
+    update.run = run
+    update.teamkit = teamkit
+    update.deploy = deploy
+    update.healthy = lambda host, baseline=None: (True, "ok")
+    return seen
+
+
+def test_a_restart_deploy_waits_while_the_team_is_paused(tmp_path: Path) -> None:
+    update = module()
+    seen = _fake_update(update, "apps/api/src/cardea/service/x.py", "team paused: ...")
+    assert update.update(_update_args(tmp_path)) == 0
+    assert seen["deploy"] == [] and seen["log"][-1]["result"] == "waiting_paused"
+    # No drain and no resume: the owner's pause stands.
+    assert seen["teamkit"] == ["status"]
+
+
+def test_a_failed_deploy_that_migrates_the_store_is_not_rolled_back(tmp_path: Path) -> None:
+    update = module()
+    migration = "apps/api/src/cardea/service/migrations/versions/m23_x.py"
+    seen = _fake_update(update, migration)
+    assert update.update(_update_args(tmp_path)) == 1
+    # Deployed once, never back to the old commit; the target's kernel is restarted.
+    assert seen["deploy"] == ["new"]
+    assert ("systemctl", "restart", "cardea-kernel") in seen["run"]
+    assert seen["log"][-1]["result"] == "failed_kept_target" and seen["alert"]
