@@ -111,7 +111,8 @@ def archive(conn: sa.Connection, namespace: str, at: datetime) -> int:
         (at.isoformat(), namespace, cutoff),
     ).rowcount
     conn.exec_driver_sql(
-        "UPDATE board_settings SET last_archive_at=? WHERE namespace=?", (at.isoformat(), namespace)
+        "UPDATE board_settings SET last_archive_at=? WHERE namespace=?",
+        (at.isoformat(), namespace),
     )
     return int(done)
 
@@ -121,9 +122,7 @@ def archive_due(database: Database, at: datetime) -> int:
     after a crash, because the run time is stored and the archive is idempotent."""
     total = 0
     with database.engine.begin() as conn:
-        rows = conn.exec_driver_sql(
-            "SELECT namespace, last_archive_at FROM board_settings"
-        ).all()
+        rows = conn.exec_driver_sql("SELECT namespace, last_archive_at FROM board_settings").all()
         for namespace, last in rows:
             if last is None or datetime.fromisoformat(last) <= at - ARCHIVE_EVERY:
                 total += archive(conn, namespace, at)
@@ -177,14 +176,10 @@ def export(conn: sa.Connection, namespace: str) -> str:
     return json.dumps({"namespace": namespace, "posts": posts}, indent=2)
 
 
-def purge(
-    conn: sa.Connection, namespace: str, *, actor: str, confirm: str, at: datetime
-) -> int:
+def purge(conn: sa.Connection, namespace: str, *, actor: str, confirm: str, at: datetime) -> int:
     """Delete all of a switched-off board's data (owner). `confirm` must repeat the namespace.
     Leaves a `board_purges` row; returns the number of posts deleted."""
-    if conn.exec_driver_sql(
-        "SELECT 1 FROM board_settings WHERE namespace=?", (namespace,)
-    ).first():
+    if conn.exec_driver_sql("SELECT 1 FROM board_settings WHERE namespace=?", (namespace,)).first():
         raise Fault("board_enabled", "Switch the board off before purging it", 409)
     if confirm != namespace:
         raise Fault("confirmation_required", "Repeat the namespace to confirm the purge", 400)
@@ -197,7 +192,9 @@ def purge(
     for post_id in ids:
         conn.exec_driver_sql("DELETE FROM board_fts WHERE rowid=?", (post_id,))
     # Replies point at their post, so delete newest first.
-    conn.exec_driver_sql("DELETE FROM board_posts WHERE namespace=? AND parent_id IS NOT NULL", (namespace,))
+    conn.exec_driver_sql(
+        "DELETE FROM board_posts WHERE namespace=? AND parent_id IS NOT NULL", (namespace,)
+    )
     conn.exec_driver_sql("DELETE FROM board_posts WHERE namespace=?", (namespace,))
     conn.exec_driver_sql(
         "INSERT INTO board_purges(namespace,actor,posts_deleted,purged_at) VALUES (?,?,?,?)",

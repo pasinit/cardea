@@ -239,6 +239,8 @@ def test_text_stays_immutable(kernel: Kernel) -> None:
 
 def age(kernel: Kernel, post_id: int, days: float) -> None:
     with kernel.database.engine.begin() as conn:
+        # Test only: the trigger guards the stored text; ageing a post needs it out of the way.
+        conn.exec_driver_sql("DROP TRIGGER IF EXISTS board_posts_immutable")
         conn.exec_driver_sql(
             "UPDATE board_posts SET created_at=? WHERE post_id=?",
             ((now() - timedelta(days=days)).isoformat(), post_id),

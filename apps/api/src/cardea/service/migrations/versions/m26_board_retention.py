@@ -20,8 +20,10 @@ def upgrade() -> None:
         "CHECK(retention_days BETWEEN 1 AND 3650)"
     )
     op.execute("ALTER TABLE board_settings ADD COLUMN last_archive_at TEXT")
-    op.execute("CREATE INDEX board_posts_archive ON board_posts(namespace, created_at) "
-               "WHERE archived_at IS NULL AND pinned_by IS NULL")
+    op.execute(
+        "CREATE INDEX board_posts_archive ON board_posts(namespace, created_at) "
+        "WHERE archived_at IS NULL AND pinned_by IS NULL"
+    )
     op.execute("""CREATE TABLE board_purges (
       purge_id INTEGER PRIMARY KEY AUTOINCREMENT,
       namespace TEXT NOT NULL,
