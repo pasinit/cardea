@@ -999,7 +999,7 @@ def _summary(rows: Sequence[sa.RowMapping]) -> dict[str, JsonValue]:
     return {
         "kind": "summary",
         "count": len(rows),
-        "from": sorted({str(row["sender_id"]) for row in rows}),
+        "from": cast(JsonValue, sorted({str(row["sender_id"]) for row in rows})),
         "priority": "normal",
         "first_seq": min(int(row["seq"]) for row in rows),
         "last_seq": max(int(row["seq"]) for row in rows),
