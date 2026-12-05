@@ -589,3 +589,32 @@ def test_needs_you_lists_unanswered_mail_and_items_held_without_progress() -> No
     fixture = json.loads((KIT / "dashboard.fixture.json").read_text())
     assert fixture["supervisor_mail"]["unanswered"] == 1
     assert fixture["collections"][0]["claimed"][0]["updated_at"]
+
+
+def test_member_refresh_keeps_open_panels_and_focus() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = (KIT / "dashboard_member.js").read_text()
+    start = script.index("function keepOpen")
+    code = script[start : script.index("\n}\n", start) + 3]
+    probe = (
+        """
+const box = (key, open) => ({ tagName: "DETAILS", dataset: { key }, open, summary: null,
+  querySelector() { return this.summary; } });
+const make = (keys, openKeys) => keys.map((k) => { const d = box(k, openKeys.includes(k));
+  d.summary = { tagName: "SUMMARY", dataset: {}, parentElement: d, focus() { global.focused = k; } }; return d; });
+let items = make(["a", "b", "c"], ["b"]);
+const root = { contains: (n) => n === document.activeElement || items.some((d) => d.summary === n),
+  querySelectorAll(sel) { return sel === "details[open]" ? items.filter((d) => d.open) : items; } };
+global.window = { scrollX: 0, scrollY: 120, scrollTo(x, y) { global.scrolled = [x, y]; } };
+global.document = { activeElement: items[1].summary };
+"""
+        + code
+        + """
+keepOpen([root], () => { items = make(["new", "a", "b", "c"], []); });
+console.log(items.map((d) => d.open).join(","), global.focused, global.scrolled.join(","));
+"""
+    )
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "false,false,true,false b 0,120"
