@@ -1054,7 +1054,10 @@ def test_artifact_globs_keep_one_directorys_files_in_order(tmp_path: Path) -> No
     (tmp_path / "shots" / "sub").mkdir()
     kept: dict[str, bytes] = {}
     listed = collect(tmp_path, ("shots/*",), kept, {"artifacts": 0})
-    assert [a["path"] for a in listed] == ["shots/a.png", "shots/b.png"]  # type: ignore[index]
+    assert [dict(a)["path"] for a in listed if isinstance(a, dict)] == [
+        "shots/a.png",
+        "shots/b.png",
+    ]
 
 
 def test_the_screenshots_kind_runs_the_built_in_runner_from_the_checkout(tmp_path: Path) -> None:
