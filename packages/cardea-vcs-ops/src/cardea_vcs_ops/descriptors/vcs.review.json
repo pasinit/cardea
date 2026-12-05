@@ -2,7 +2,7 @@
   "tool": {
     "name": "vcs.review",
     "title": "Review a pull request",
-    "description": "Submit one review (COMMENT or REQUEST_CHANGES; APPROVE only where the host owner allows it, and then only when every check run on the head succeeded: approve_checks_missing, approve_checks_pending, approve_checks_action_required or approve_checks_failed otherwise, naming the checks) on a pull request of an allowed repository. The same client_key never reviews twice, and you review a pull request at most once per head commit: a second review of the same head is refused (already_reviewed_head), so wait for a new push. Needs repo:<alias>.",
+    "description": "Submit one review (COMMENT or REQUEST_CHANGES; APPROVE only where the host owner allows it, and then only when every check run on the head succeeded: approve_checks_missing, approve_checks_pending, approve_checks_action_required or approve_checks_failed otherwise, naming the checks) on a pull request of an allowed repository. The same client_key never reviews twice, and you review a pull request at most once per head commit: a second review of the same head is refused (already_reviewed_head), so wait for a new push. The one exception is a single APPROVE at a head you only commented on or requested changes at (for example once its checks passed). Needs repo:<alias>.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -44,7 +44,7 @@
         "name": "reviews",
         "operation": "vcs.review",
         "match": {"arguments/repository": "/repository", "arguments/number": "/number"},
-        "fields": ["output/commit_id"]
+        "fields": ["output/commit_id", "arguments/event"]
       }
     ]
   }

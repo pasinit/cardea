@@ -506,13 +506,57 @@ def test_another_principal_may_review_the_same_head() -> None:
     from cardea.service.operations import OperationRejected
 
     head = "a" * 40
-    earlier = {"receipt_id": "op-1", "agent_id": "eng.pe.0", "fields": {"output/commit_id": head}}
+    earlier = {
+        "receipt_id": "op-1",
+        "agent_id": "eng.pe.0",
+        "fields": {"output/commit_id": head, "arguments/event": "COMMENT"},
+    }
     context = with_fields(caller("eng"), evidence={"reviews": (earlier,)})
-    _not_reviewed_yet(with_fields(context, agent_id="eng.ux.0"), head)  # another principal
-    _not_reviewed_yet(with_fields(context, agent_id="eng.pe.0"), "b" * 40)  # another head
-    with pytest.raises(OperationRejected) as refused:
-        _not_reviewed_yet(with_fields(context, agent_id="eng.pe.0"), head)
-    assert refused.value.code == "already_reviewed_head"
+    pe = with_fields(context, agent_id="eng.pe.0")
+    _not_reviewed_yet(with_fields(context, agent_id="eng.ux.0"), head, "COMMENT")  # another
+    _not_reviewed_yet(pe, "b" * 40, "COMMENT")  # another head
+    for event in ("COMMENT", "REQUEST_CHANGES"):
+        with pytest.raises(OperationRejected) as refused:
+            _not_reviewed_yet(pe, head, event)
+        assert refused.value.code == "already_reviewed_head"
+    # One APPROVE may follow non-approving reviews of the same head; a second may not.
+    _not_reviewed_yet(pe, head, "APPROVE")
+    approved = {**earlier, "fields": {"output/commit_id": head, "arguments/event": "APPROVE"}}
+    with pytest.raises(OperationRejected):
+        _not_reviewed_yet(
+            with_fields(pe, evidence={"reviews": (approved, earlier)}), head, "APPROVE"
+        )
+
+
+@pytest.mark.loopback
+def test_an_approval_may_follow_a_review_of_the_same_head_once(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, vcs: Vcs, tmp_path: Path
+) -> None:
+    """Changes requested while checks ran; once they pass the same reviewer approves the
+    same head, once. Nothing else is accepted at that head."""
+    number = open_pull(kernel, session, tmp_path, name="upgrade")
+    repo = host.repositories["acme/cardea"]
+    repo.pulls[0]["user"] = {"login": "author[bot]"}  # the host refuses self-approval
+    vcs.config = vcs.config.model_copy(update={"allow_approve": True})
+    review = {"repository": "cardea", "number": number, "body": "Review.", "client_key": "u1"}
+    _, _, (changes,) = run_calls(
+        kernel, session, [("vcs-review", {**review, "event": "REQUEST_CHANGES"})]
+    )
+    assert not changes.is_error
+    head = repo.pull(number)["head"]["sha"]  # type: ignore[index]
+    repo.pass_checks(head, "lint", "test")
+    approve = {**review, "event": "APPROVE"}
+    _, _, (approved,) = run_calls(
+        kernel, session, [("vcs-review", {**approve, "client_key": "u2"})]
+    )
+    assert not approved.is_error and approved.structured_content["state"] == "APPROVED"
+    assert approved.structured_content["commit_id"] == head
+    for key, event in (("u3", "APPROVE"), ("u4", "COMMENT")):
+        _, _, (again,) = run_calls(
+            kernel, session, [("vcs-review", {**review, "client_key": key, "event": event})]
+        )
+        assert again.is_error and "already_reviewed_head" in text(again)
+    assert [r["state"] for r in repo.reviews[number]] == ["CHANGES_REQUESTED", "APPROVED"]
 
 
 def test_approve_pools_match_the_kernel_member_id(vcs: Vcs) -> None:

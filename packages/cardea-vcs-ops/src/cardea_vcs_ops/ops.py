@@ -33,7 +33,8 @@ Rules checked here, before any network call:
   naming the checks);
 - a principal reviews a pull request at most once per head: a second `vcs.review` by the
   same caller at the same head is refused (`already_reviewed_head`), from the kernel's
-  own `vcs.review` receipts, so a reviewer waits for a new push instead of repeating itself;
+  own `vcs.review` receipts, so a reviewer waits for a new push instead of repeating itself
+  (one `APPROVE` may still follow only non-approving reviews of that head);
 - `vcs.merge` needs the kernel's own receipts: the caller opened the pull request, and an
   allowed pool approved its current head (ADR-037 amendment 2026-11-17);
 - where the registry sets `require_up_to_date`, `vcs.merge` also needs the head to contain
@@ -618,7 +619,7 @@ class Vcs:
                 head = str((await host.pull(number))["head"]["sha"])
             except HostRefused as refused:
                 raise OperationRejected(str(refused), "host_refused") from None
-            _not_reviewed_yet(context, head)
+            _not_reviewed_yet(context, head, event)
             if event == "APPROVE":
                 # Kernel-enforced, not left to the reviewer's instructions: an approval
                 # needs every check run on the head to have succeeded.
@@ -1230,23 +1231,29 @@ def _field(entry: Mapping[str, JsonValue], path: str) -> JsonValue:
     return fields.get(path) if isinstance(fields, dict) else None
 
 
-def _not_reviewed_yet(context: OperationContext, head: str) -> None:
+def _not_reviewed_yet(context: OperationContext, head: str, event: str) -> None:
     """One review per principal per head: the kernel's `vcs.review` receipts (the `reviews`
-    evidence) show whether this caller already reviewed the pull request at `head`. A
-    retry with the same `client_key` in the same run never gets here: its effect scope
-    returns the first receipt. A later run is a new effect and is refused like any other."""
+    evidence) show whether this caller already reviewed the pull request at `head`. The one
+    exception is a single `APPROVE` after only non-approving reviews of that head (its checks
+    passed later, say). A retry with the same `client_key` in the same run never gets here:
+    its effect scope returns the first receipt. A later run is a new effect."""
     if context.agent_id is None:
         return
-    for earlier in context.evidence.get("reviews") or ():
-        if earlier.get("agent_id") == context.agent_id and (
-            _field(earlier, "output/commit_id") == head
-        ):
-            raise OperationRejected(
-                f"You already reviewed this pull request at its head {head} (receipt "
-                f"{earlier.get('receipt_id')}); nothing was pushed since your last review. "
-                "Do not review it again: wait for a new push, then review the new head.",
-                "already_reviewed_head",
-            )
+    mine = [
+        earlier
+        for earlier in context.evidence.get("reviews") or ()
+        if earlier.get("agent_id") == context.agent_id
+        and _field(earlier, "output/commit_id") == head
+    ]
+    if event == "APPROVE" and not any(_field(e, "arguments/event") == "APPROVE" for e in mine):
+        return
+    if mine:
+        raise OperationRejected(
+            f"You already reviewed this pull request at its head {head} (receipt "
+            f"{mine[0].get('receipt_id')}); nothing was pushed since your last review. "
+            "Do not review it again: wait for a new push, then review the new head.",
+            "already_reviewed_head",
+        )
 
 
 def _host_approved(reviews: list[dict[str, Any]], login: str, head: str) -> bool:
