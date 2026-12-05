@@ -52,6 +52,7 @@ SCHEMAS = {
     "m24_board",
     "m25_board_tools",
     "m26_board_retention",
+    "m27_board_digest",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)

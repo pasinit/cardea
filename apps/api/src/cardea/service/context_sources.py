@@ -28,6 +28,7 @@ from cardea.service.operations import OperationContext, OperationDescriptor
 RECENT = "runs.recent"
 INBOX = "mailbox.inbox"
 CLAIMED = "records.claimed"
+DIGEST = "board.digest"
 # Sources filled before every other block, in this order; never dropped entirely.
 PRIORITY = (INBOX, CLAIMED)
 # Default block budgets (ADR-034 decision 5.1); other operations share the total only.
@@ -100,6 +101,10 @@ def fit(fetched: list[Fetched], total: int) -> list[str]:
     rendered: list[str] = []
     for index in order:
         item = fetched[index]
+        if item.name == DIGEST and isinstance(item.output, dict) and item.output.get("empty"):
+            # Nothing new on the board: the section is left out and adds no tokens.
+            rendered.append("")
+            continue
         if item.output is None:
             block = item.block(None)
         elif item.name == INBOX:
@@ -117,7 +122,7 @@ def fit(fetched: list[Fetched], total: int) -> list[str]:
             block = item.block(output)
         left -= len(block.encode())
         rendered.append(block)
-    return rendered
+    return [block for block in rendered if block]
 
 
 def _tail(text: str, limit: int) -> str:
