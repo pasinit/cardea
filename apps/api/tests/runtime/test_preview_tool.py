@@ -553,3 +553,73 @@ def test_start_reports_a_server_that_exits_before_answering_with_its_log(
     monkeypatch.setattr(os, "killpg", lambda pid, sig: None)
     with pytest.raises(preview_tool.PreviewError, match="(?s)did not start.*boom: bad config"):
         preview_tool.start(tmp_path, "teams", {})
+
+
+def test_shots_takes_every_route_and_mock_at_every_declared_width(
+    fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "docs" / "mocks").mkdir(parents=True)
+    (tmp_path / "docs" / "mocks" / "x.html").write_text("<p>mock</p>")
+    (tmp_path / "index.html").write_text("<p>home</p>")
+    (tmp_path / preview_tool.DECLARATION).write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "web": {
+                        "command": ["{python}", "-m", "http.server", "{port}", "-b", "127.0.0.1"],
+                        "routes": ["/", "/index.html"],
+                    }
+                },
+                "mocks": "docs/mocks",
+                "dark": True,
+            }
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    try:
+        status = preview_tool.main(["shots"])
+    finally:
+        preview_tool.main(["stop"])
+    printed = capsys.readouterr().out
+    assert status == 0, printed
+    files = sorted(p.name for p in (tmp_path / "screenshots").glob("*.png"))
+    # 3 targets x 2 default widths x light and dark = 12 shots, all within the file budget.
+    assert len(files) == 12 and "screenshots: PASS" in printed
+    assert any("-390-dark.png" in f for f in files) and any("-1280.png" in f for f in files)
+    assert "0 failed, 0 skipped" in (tmp_path / "screenshots" / "index.txt").read_text()
+
+
+def test_shots_stays_inside_the_artifact_budget_and_says_what_it_skipped(
+    fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    routes = [f"/page{n}" for n in range(12)]
+    (tmp_path / preview_tool.DECLARATION).write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "web": {
+                        "command": ["{python}", "-m", "http.server", "{port}", "-b", "127.0.0.1"],
+                        "routes": routes,
+                    }
+                },
+                "widths": [390, 1280],
+            }
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    try:
+        status = preview_tool.main(["shots", "--out", "shots"])
+    finally:
+        preview_tool.main(["stop"])
+    printed = capsys.readouterr().out
+    assert status == 0, printed  # the server answers 404 for these; the page is still shot
+    assert len(list((tmp_path / "shots").glob("*.png"))) == preview_tool.SHOT_FILES
+    assert printed.count("skipped (artifact budget)") == 24 - preview_tool.SHOT_FILES
+
+
+def test_shots_without_anything_to_shoot_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / preview_tool.DECLARATION).write_text('{"widths": [390, 1280]}')
+    monkeypatch.chdir(tmp_path)
+    assert preview_tool.main(["shots"]) == 1

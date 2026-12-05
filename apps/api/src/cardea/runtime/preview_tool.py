@@ -10,6 +10,10 @@ usage:
                                   open TARGET in headless Chromium, run the steps in order,
                                   then save a PNG screenshot and print its path(s), the page's
                                   console errors, uncaught exceptions and failed requests
+  cardea-preview shots [--out DIR]
+                                  shoot every declared route (and every mock page) full page at
+                                  each declared width, as `env.try`'s built-in screenshots
+                                  scenario does; see below
   cardea-preview compare A B [--width N] [--dark] [--no-diff] [--out FILE]
                                   A and B rendered full page at the same width, side by side
                                   (stacked at desktop widths), with a difference view (black
@@ -47,7 +51,14 @@ The repository declares its servers in `cardea-preview.json` at its root:
                         "fixtures": {"glob": "data/fixture*.json", "arg": "{name}={path}",
                                      "names": {"fixture.json": "default"}},
                         "ready": "/", "routes": ["/", "/?team=x"]}},
-   "mocks": "docs/mocks"}
+   "mocks": "docs/mocks",
+   "widths": [390, 1280], "dark": false}
+
+`shots` (and the `screenshots` scenario kind of env.try) takes `widths` (CSS px, default 390
+and 1280) and `dark` (also shoot with prefers-color-scheme: dark, default false) from the
+file, starts every server on the loopback, and writes one PNG per mock page and width (first), then per
+route and width, to --out (default `screenshots`) plus `index.txt`, within env.try's
+artifact limits (16 files, 512 KiB each, 2 MiB in all; what does not fit is listed as skipped).
 
 `{python}` is this Python, `{port}` the free port, `{root}` the checkout, `{fixtures}` one
 argument per file matching the glob (sorted; NAME is the file name without the glob's
@@ -1162,12 +1173,122 @@ def compare(args: list[str]) -> int:
     return 0
 
 
+SHOT_FILES = 15  # env.try keeps 16 artifacts; one is index.txt
+SHOT_EACH = 512 * 1024
+SHOT_TOTAL = 2 * 1024 * 1024
+SHOT_SCALES = (1.0, 0.75, 0.5, 0.35, 0.25)
+SHOT_HEIGHT = 10000
+DEFAULT_WIDTHS = (390, 1280)
+
+
+def fit(data: bytes, limit: int) -> bytes:
+    """`data` re-encoded as a 256-colour PNG when it is over `limit` and Pillow is there."""
+    if len(data) <= limit:
+        return data
+    try:
+        import io
+
+        from PIL import Image
+    except ImportError:
+        return data
+    image = Image.open(io.BytesIO(data)).convert("RGB").quantize(256)
+    out = io.BytesIO()
+    image.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def widths_of(declared: dict[str, Any]) -> list[int]:
+    value = declared.get("widths", list(DEFAULT_WIDTHS))
+    if not (isinstance(value, list) and value and all(isinstance(w, int) for w in value)):
+        raise PreviewError(f"{DECLARATION}: widths is a list of CSS px, such as [390, 1280]")
+    if not all(100 <= w <= 4000 for w in value):
+        raise PreviewError(f"{DECLARATION}: a width is from 100 to 4000 CSS px")
+    return list(dict.fromkeys(value))
+
+
+def shots(args: list[str]) -> int:
+    """Every declared route and mock page at every declared width, into one directory."""
+    out = Path("screenshots")
+    if args[:1] == ["--out"] and len(args) == 2:
+        out = Path(args[1])
+    elif args:
+        raise PreviewError("usage: cardea-preview shots [--out DIR]")
+    root = repository()
+    declared = declaration(root)
+    widths = widths_of(declared)
+    modes = [False, True] if declared.get("dark") is True else [False]
+    targets: list[tuple[str, str | None]] = []  # (route or file, server)
+    mocks = declared.get("mocks")
+    if mocks and (root / str(mocks)).is_dir():  # the approved designs first: reviewers compare
+        targets += [(str(p), None) for p in sorted((root / str(mocks)).glob("*.htm*"))]
+    for name, server in declared["servers"].items():
+        targets += [(str(route), name) for route in server.get("routes", [])]
+    if not targets:
+        raise PreviewError(f"{DECLARATION} declares no route and {mocks or 'docs/mocks'} no page")
+    out.mkdir(parents=True, exist_ok=True)
+    jobs = [(t, s, w, d) for t, s in targets for w in widths for d in modes]
+    lines: list[str] = []
+    taken = used = 0
+    failed = 0
+    request = Request()
+    with browser_for(request) as browser:
+        for number, (target, server, width, dark) in enumerate(jobs):
+            label = f"{Path(target).relative_to(root) if server is None else target}"
+            label += f" at {width}px{' dark' if dark else ''}"
+            left = len(jobs) - number
+            if taken >= SHOT_FILES or SHOT_TOTAL - used < 4096:
+                lines.append(f"skipped (artifact budget): {label}")
+                continue
+            share = min(SHOT_EACH, (SHOT_TOTAL - used) // min(left, SHOT_FILES - taken))
+            name = f"{taken + 1:02d}-{slug(target)}-{width}{'-dark' if dark else ''}.png"
+            try:
+                url = resolve(target, root, declared, server)
+                browser.console.clear()
+                browser.exceptions.clear()
+                browser.failed.clear()
+                browser.viewport(width, 844 if width < PHONE else 800, dark)
+                browser.open(url)
+                content_width, content_height = browser.measure()
+                height = min(max(content_height, 800), SHOT_HEIGHT)
+                data = b""
+                for scale in SHOT_SCALES:
+                    data = fit(browser.capture(0, 0, width, height, scale), share)
+                    if len(data) <= share:
+                        break
+                else:
+                    raise PreviewError(f"{len(data)} bytes, over its {share} byte share")
+            except PreviewError as error:
+                failed += 1
+                lines.append(f"FAILED {label}: {error}")
+                continue
+            (out / name).write_bytes(data)
+            taken += 1
+            used += len(data)
+            notes = ""
+            if content_width > width:
+                notes += f"; HORIZONTAL OVERFLOW: content is {content_width}px wide"
+            if content_height > SHOT_HEIGHT:
+                notes += f"; page is {content_height}px tall, first {SHOT_HEIGHT}px shown"
+            problems = [*browser.console, *browser.exceptions, *browser.failed]
+            if problems:
+                notes += f"; {len(problems)} console/request problems: {problems[0][:120]}"
+            lines.append(f"{name}: {label}, {len(data) // 1024} KiB{notes}")
+    for server in declared["servers"]:
+        stop(root, server)
+    summary = f"{taken} screenshots, {failed} failed, {len(jobs) - taken - failed} skipped"
+    (out / "index.txt").write_text("\n".join([*lines, summary]) + "\n")
+    print("\n".join([*lines, summary]))
+    print(f"screenshots: {'FAIL' if failed else 'PASS'}")
+    return 1 if failed else 0
+
+
 COMMANDS: dict[str, Callable[[list[str]], int]] = {
     "serve": serve,
     "restart": lambda args: serve(args, restart=True),
     "stop": stop_command,
     "status": status,
     "shot": shot,
+    "shots": shots,
     "compare": compare,
 }
 

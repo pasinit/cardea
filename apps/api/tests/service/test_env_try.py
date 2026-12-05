@@ -1027,3 +1027,41 @@ def test_the_profile_cache_reaches_the_scenarios(
     env = try_.environment(tmp_path, catalog)
     assert env["UV_CACHE_DIR"] == "/cache/uv" and env["MYPY_CACHE_DIR"] == "/cache/mypy"
     assert "XDG_CACHE_HOME" not in env
+
+
+def test_the_screenshots_kind_has_no_argv_and_defaults_to_loopback_and_its_artifacts() -> None:
+    from pydantic import ValidationError
+
+    from cardea.service.repositories import Scenario
+
+    built_in = Scenario.model_validate({"kind": "screenshots"})
+    assert built_in.argv == () and built_in.network == "loopback"
+    assert built_in.artifacts == ("screenshots/*",)
+    with pytest.raises(ValidationError):
+        Scenario.model_validate({"kind": "screenshots", "argv": ["/bin/true"]})
+    with pytest.raises(ValidationError):
+        Scenario.model_validate({"kind": "screenshots", "network": "proxy"})
+    with pytest.raises(ValidationError):
+        Scenario.model_validate({})  # a command scenario needs its argv
+
+
+def test_artifact_globs_keep_one_directorys_files_in_order(tmp_path: Path) -> None:
+    from cardea_env_ops.try_ import collect
+
+    (tmp_path / "shots").mkdir()
+    for name in ("b.png", "a.png"):
+        (tmp_path / "shots" / name).write_bytes(b"x")
+    (tmp_path / "shots" / "sub").mkdir()
+    kept: dict[str, bytes] = {}
+    listed = collect(tmp_path, ("shots/*",), kept, {"artifacts": 0})
+    assert [a["path"] for a in listed] == ["shots/a.png", "shots/b.png"]  # type: ignore[index]
+
+
+def test_the_screenshots_kind_runs_the_built_in_runner_from_the_checkout(tmp_path: Path) -> None:
+    from cardea_env_ops.try_ import command_of
+
+    from cardea.service.repositories import Scenario
+
+    argv = command_of(Scenario.model_validate({"kind": "screenshots"}), tmp_path)
+    assert argv[:3] == ("python3", ".cardea-try/preview_tool.py", "shots")
+    assert (tmp_path / ".cardea-try" / "preview_tool.py").is_file()
