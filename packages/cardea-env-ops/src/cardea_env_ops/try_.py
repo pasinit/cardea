@@ -61,11 +61,14 @@ from typing import Any
 from pydantic import JsonValue
 
 from cardea.hosts import isolation
+from cardea.runtime import preview_tool
 from cardea.runtime.harness import PROXY_VARIABLES
 from cardea.service import repositories
 from cardea.service.operations import OperationContext, OperationRejected, WithArtifacts
 
 TIER = "process"
+# Where the built-in scenario kinds put their runner inside the checkout.
+BUILTIN = ".cardea-try"
 # The refusal when a scenario's processes cannot be contained.
 CODE = "env_isolation_failed"
 MAX_TAIL = 4096
@@ -237,7 +240,17 @@ def collect(
     `earlier` is the count and size of the artifacts an earlier phase of the call kept."""
     listed: list[JsonValue] = []
     root = checkout.resolve()
-    for relative in paths:
+    expanded: list[str] = []
+    for path in paths:
+        if "*" in path:
+            expanded += sorted(
+                str(found.relative_to(checkout))
+                for found in checkout.glob(path)
+                if found.is_file() and not found.is_symlink()
+            )
+        else:
+            expanded.append(path)
+    for relative in expanded:
         target = (checkout / relative).resolve()
         if not target.is_relative_to(root) or not target.is_file():
             dropped["artifacts"] += 1
@@ -283,6 +296,18 @@ def _admit(arguments: dict[str, JsonValue]) -> tuple[str, str, list[str], Any, A
     if catalog.toolchain is not None and not Path(catalog.toolchain.path).is_dir():
         raise OperationRejected("The pinned toolchain image is missing", "env_toolchain_missing")
     return alias, commit, names, entry, catalog
+
+
+def command_of(scenario: repositories.Scenario, checkout: Path) -> tuple[str, ...]:
+    """The argv to run: the catalog's, or for the built-in screenshots kind Cardea's own
+    stdlib-only runner (preview_tool.py), placed in the throwaway checkout first."""
+    if scenario.kind != "screenshots":
+        return scenario.argv
+    folder = checkout / BUILTIN
+    folder.mkdir(exist_ok=True)
+    source = Path(preview_tool.__file__)
+    (folder / source.name).write_bytes(source.read_bytes())
+    return ("python3", f"{BUILTIN}/{source.name}", "shots", "--out", "screenshots")
 
 
 def _scenario(
@@ -362,7 +387,7 @@ def try_commit(
             continue
         scenario = catalog.scenarios[name]
         results[name] = _scenario(
-            name, scenario.argv, scenario.timeout_seconds, scenario.artifacts,
+            name, command_of(scenario, checkout), scenario.timeout_seconds, scenario.artifacts,
             checkout, env, deadline, kept, dropped,
         )  # fmt: skip
     # The dependency fetch of each loopback scenario, through the proxy, before its phase.
@@ -444,7 +469,7 @@ def phase_two(
             continue
         scenario = catalog.scenarios[name]
         results[name] = _scenario(
-            name, scenario.argv, scenario.timeout_seconds, scenario.artifacts,
+            name, command_of(scenario, checkout), scenario.timeout_seconds, scenario.artifacts,
             checkout, env, deadline, kept, dropped, earlier,
         )  # fmt: skip
     try:

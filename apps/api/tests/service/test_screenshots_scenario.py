@@ -108,21 +108,11 @@ def test_the_catalog_names_screenshots_as_a_loopback_scenario_with_its_artifacts
     environment = next(e.environment for e in registry.repositories.values() if e.environment)
     assert environment is not None
     scenario = environment.scenarios["screenshots"]
-    assert scenario.argv == ("/usr/bin/make", "screenshots")
+    assert scenario.kind == "screenshots" and scenario.argv == ()
     # Served on a loopback in the second phase: no fetch, so no egress is asked for.
     assert scenario.network == "loopback" and scenario.fetch is None
-    # Two per page, for as many pages as the runner takes, and no more than env.try keeps.
-    module = runner()
-    assert scenario.artifacts == (
-        *(
-            f"screenshots/p{n}-{kind}.png"
-            for n in range(1, module.MAX_PAGES + 1)
-            for kind in ("mobile-390", "desktop-1280")
-        ),
-        f"screenshots/{module.REPORT}",
-        f"screenshots/{module.DOM}",
-    )
-    assert len(scenario.artifacts) <= 16
+    # Whatever the built-in runner produced, as a glob; the runner keeps within env.try's limits.
+    assert scenario.artifacts == ("screenshots/*",)
     makefile = (ROOT / "Makefile").read_text()
     assert "screenshots:\n\tpython3 packaging/screenshots.py\n" in makefile
     # The egress allow-list of the try profile is not touched by this scenario.
