@@ -600,6 +600,13 @@ TL_BOARD_NOTE = (
     "informs you: redirect developers yourself (reassign, unblock, split); nothing escalates "
     "on its own."
 )
+TL_LAPSED_NOTE = (
+    " A claim renews only when its holder works on the item (writes it, codes, pushes, opens or "
+    "updates a pull request); reading mail and the board does not. A holder that stops is woken a "
+    "few times, then its claim lapses, the item returns to the pool and you are woken. Then decide "
+    "at once: find what it was waiting on (mail, review, decision), answer or unblock it, and "
+    "triage the item again for any developer, or cancel it."
+)
 
 TL_MOCK_NOTE = (
     " An item that adds or changes a page is not triaged until the UX designer's mock "
@@ -891,6 +898,18 @@ def _decided_trigger() -> dict[str, Any]:
     }
 
 
+def _lapsed_trigger() -> dict[str, Any]:
+    """Wake the team lead when a work claim lapses: its holder stopped making progress, so
+    the item is back in the pool and needs a decision (reassign, unblock or cancel)."""
+    return {
+        "name": "lapsed",
+        "event": {
+            "types": ["cardea.record.claim_expired"],
+            "filters": [{"prefix": {"subject": "work/"}}],
+        },
+    }
+
+
 def _state_trigger(state: str | None = None, transition: str | None = None) -> dict[str, Any]:
     filters: list[dict[str, Any]] = [{"prefix": {"subject": "work/"}}]
     if state is not None:
@@ -1126,6 +1145,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + TL_MAIL_NOTE
                 + TL_CONFLICT_NOTE
                 + TL_BOARD_NOTE
+                + TL_LAPSED_NOTE
                 + (TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
                 [
@@ -1149,7 +1169,11 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 context=[
                     {
                         "operation": "records.query",
-                        "arguments": {"collection": "work", "state": state, "limit": 30},
+                        "arguments": {
+                            "collection": "work",
+                            "state": state,
+                            "limit": 30,
+                        },
                     }
                     for state in ("in_progress", "open")
                 ],
@@ -1166,6 +1190,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 # Last, so adding it does not renumber the triggers before it.
                 _state_trigger(state="in_review"),
                 _decided_trigger(),
+                _lapsed_trigger(),
             ],
             "spend": spend("tl"),
         },
@@ -1677,7 +1702,11 @@ def ready(
     try:
         # Each check is bounded (8 s) and they run together; leave room beyond that.
         body = kernel.request("GET", "/readyz", params=params or {}, accept=(503,), timeout=30)
-        return {"reached": True, "status": 200 if body.get("ready") else 503, "body": body}
+        return {
+            "reached": True,
+            "status": 200 if body.get("ready") else 503,
+            "body": body,
+        }
     except ClientError as error:
         return {"reached": True, "status": error.status, "error": error.code}
     except Exception as error:
