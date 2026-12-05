@@ -664,7 +664,8 @@ class Vcs:
             )
         self.gate(context, "vcs.review", texts={"review": body})
         number = int(str(arguments["number"]))
-        async with await self.client(repository, context, "pull_requests:write", review=True) as host:
+        reviewing = await self.client(repository, context, "pull_requests:write", review=True)
+        async with reviewing as host:
             # Every review is pinned to the head it read, so a push in between cannot
             # inherit it, and the receipt records which head was reviewed.
             try:
