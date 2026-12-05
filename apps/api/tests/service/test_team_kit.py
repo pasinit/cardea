@@ -933,6 +933,15 @@ def test_the_pe_approves_only_over_passing_checks() -> None:
     assert "name the failing check" in text and "or say that no check ran" in text
 
 
+def test_reviewers_review_each_head_once() -> None:
+    """The kernel refuses a second review of the same head (test_vcs_ops.py); the
+    reviewers' instructions say to wait for a new push instead."""
+    pools = kit().group_document(host())["spec"]["pools"]
+    for name in ("pe", "tl", "ux"):
+        text = " ".join(next(p for p in pools if p["name"] == name)["run"]["instructions"].split())
+        assert "already_reviewed_head" in text and "wait for a new push" in text, name
+
+
 def test_the_ux_role_renders_from_the_kit_and_gates_ui_pull_requests(tmp_path: Path) -> None:
     module = kit()
     module.render(example(), tmp_path)

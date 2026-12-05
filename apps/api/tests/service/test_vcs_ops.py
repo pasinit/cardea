@@ -442,9 +442,121 @@ def test_approve_reviews_are_refused_unless_allowed(
     vcs.config = vcs.config.model_copy(update={"allow_approve": ("eng.dev",)})
     _, _, (pooled,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a3"})])
     assert not pooled.is_error and pooled.structured_content["state"] == "APPROVED"
+    # Allowed for every caller, but this one already reviewed this head.
     vcs.config = vcs.config.model_copy(update={"allow_approve": True})
-    _, _, (allowed,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a4"})])
-    assert not allowed.is_error and allowed.structured_content["state"] == "APPROVED"
+    _, _, (again,) = run_calls(kernel, session, [("vcs-review", {**approve, "client_key": "a4"})])
+    assert again.is_error and "already_reviewed_head" in text(again)
+    assert len(host.repositories["acme/cardea"].reviews[opened]) == 1
+
+
+def push_to(host: FakeGitHub, tmp_path: Path, branch: str) -> str:
+    """A new commit on an existing branch of the fake host, as a developer's push; its SHA."""
+    branch_on_host(host, tmp_path, f"{branch}-next")
+    repo = host.repositories["acme/cardea"]
+    head = repo.head(f"{branch}-next")
+    assert head is not None
+    subprocess.run(
+        ["git", "-C", str(repo.path), "update-ref", f"refs/heads/{branch}", head], check=True
+    )
+    return head
+
+
+@pytest.mark.loopback
+def test_a_principal_reviews_each_head_once(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, tmp_path: Path
+) -> None:
+    """The same caller re-reviewing an unchanged head is refused before anything is sent;
+    a new push makes a new review possible, pinned to the new head."""
+    number = open_pull(kernel, session, tmp_path, name="once")
+    repo = host.repositories["acme/cardea"]
+    first_head = repo.pull(number)["head"]["sha"]  # type: ignore[index]
+    review = {
+        "repository": "cardea",
+        "number": number,
+        "event": "REQUEST_CHANGES",
+        "body": "Add a test.",
+        "client_key": "r1",
+    }
+    # A retry in the same run with the same client_key returns the first review (its effect
+    # scope): no refusal, no new review.
+    _, _, (first, retried) = run_calls(kernel, session, [("vcs-review", review)] * 2)
+    assert not first.is_error and first.structured_content["commit_id"] == first_head
+    assert not retried.is_error
+    assert retried.structured_content["review_id"] == first.structured_content["review_id"]
+    # Another review of the same head, of any kind, is refused naming the head.
+    for key, event in (("r2", "REQUEST_CHANGES"), ("r3", "COMMENT")):
+        _, _, (again,) = run_calls(
+            kernel, session, [("vcs-review", {**review, "client_key": key, "event": event})]
+        )
+        assert again.is_error and "already_reviewed_head" in text(again)
+        assert first_head in text(again) and "wait for a new push" in text(again)
+    assert len(repo.reviews[number]) == 1
+    # The developer pushes: the new head can be reviewed once, and the review is pinned.
+    second_head = push_to(host, tmp_path, "agent/eng/once")
+    _, _, (second,) = run_calls(kernel, session, [("vcs-review", {**review, "client_key": "r4"})])
+    assert not second.is_error and second.structured_content["commit_id"] == second_head
+    assert [r["commit_id"] for r in repo.reviews[number]] == [first_head, second_head]
+
+
+def test_another_principal_may_review_the_same_head() -> None:
+    from dataclasses import replace as with_fields
+
+    from cardea_vcs_ops.ops import _not_reviewed_yet
+
+    from cardea.service.operations import OperationRejected
+
+    head = "a" * 40
+    earlier = {
+        "receipt_id": "op-1",
+        "agent_id": "eng.pe.0",
+        "fields": {"output/commit_id": head, "arguments/event": "COMMENT"},
+    }
+    context = with_fields(caller("eng"), evidence={"reviews": (earlier,)})
+    pe = with_fields(context, agent_id="eng.pe.0")
+    _not_reviewed_yet(with_fields(context, agent_id="eng.ux.0"), head, "COMMENT")  # another
+    _not_reviewed_yet(pe, "b" * 40, "COMMENT")  # another head
+    for event in ("COMMENT", "REQUEST_CHANGES"):
+        with pytest.raises(OperationRejected) as refused:
+            _not_reviewed_yet(pe, head, event)
+        assert refused.value.code == "already_reviewed_head"
+    # One APPROVE may follow non-approving reviews of the same head; a second may not.
+    _not_reviewed_yet(pe, head, "APPROVE")
+    approved = {**earlier, "fields": {"output/commit_id": head, "arguments/event": "APPROVE"}}
+    with pytest.raises(OperationRejected):
+        _not_reviewed_yet(
+            with_fields(pe, evidence={"reviews": (approved, earlier)}), head, "APPROVE"
+        )
+
+
+@pytest.mark.loopback
+def test_an_approval_may_follow_a_review_of_the_same_head_once(
+    kernel: Kernel, session: FakeSession, host: FakeGitHub, vcs: Vcs, tmp_path: Path
+) -> None:
+    """Changes requested while checks ran; once they pass the same reviewer approves the
+    same head, once. Nothing else is accepted at that head."""
+    number = open_pull(kernel, session, tmp_path, name="upgrade")
+    repo = host.repositories["acme/cardea"]
+    repo.pulls[0]["user"] = {"login": "author[bot]"}  # the host refuses self-approval
+    vcs.config = vcs.config.model_copy(update={"allow_approve": True})
+    review = {"repository": "cardea", "number": number, "body": "Review.", "client_key": "u1"}
+    _, _, (changes,) = run_calls(
+        kernel, session, [("vcs-review", {**review, "event": "REQUEST_CHANGES"})]
+    )
+    assert not changes.is_error
+    head = repo.pull(number)["head"]["sha"]  # type: ignore[index]
+    repo.pass_checks(head, "lint", "test")
+    approve = {**review, "event": "APPROVE"}
+    _, _, (approved,) = run_calls(
+        kernel, session, [("vcs-review", {**approve, "client_key": "u2"})]
+    )
+    assert not approved.is_error and approved.structured_content["state"] == "APPROVED"
+    assert approved.structured_content["commit_id"] == head
+    for key, event in (("u3", "APPROVE"), ("u4", "COMMENT")):
+        _, _, (again,) = run_calls(
+            kernel, session, [("vcs-review", {**review, "client_key": key, "event": event})]
+        )
+        assert again.is_error and "already_reviewed_head" in text(again)
+    assert [r["state"] for r in repo.reviews[number]] == ["CHANGES_REQUESTED", "APPROVED"]
 
 
 def test_approve_pools_match_the_kernel_member_id(vcs: Vcs) -> None:
