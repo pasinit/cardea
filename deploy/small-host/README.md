@@ -300,3 +300,14 @@ by `cardea-ready.py` but does not roll a deploy back. `cardea-ready.py` lives un
 ### Packages in config
 
 A repository entry in `repositories.json` may declare `environment.packages`, a list of Debian packages its scenarios need on top of the toolchain's base (for example `["chromium", "fonts-liberation"]`). `cardea-update` builds the `env.try` toolchain from the union over all entries and pins it whenever the list changed (`try_toolchain.py ensure`), so no code edit or manual build is needed. A name missing from the suite fails the update with `package_unknown`. `chromium` and `fonts-liberation` are also installed on the host for `cardea-preview` in workspaces. The update also runs `uv sync` when `apps/api/pyproject.toml` or `uv.lock` changed, and checks that the kernel imports before `init`.
+
+### Recipe: enable the UI loop for a repository
+
+The UI loop lets developers and the UX designer edit in their own workspace, look at the page with `cardea-preview`, and record a `screenshots` run before review. It is configuration only; four settings:
+
+1. Team host file (`team.host.json`): `"workspace_roles": ["dev", "ux"]`. Only `dev` and `ux` are accepted; any other role fails `render` with `workspace_roles: only dev, ux may have one`.
+2. Team host file: add `screenshots` to `env_try.scenarios` (and to `pe_scenarios` if the PE should run it while reviewing), for example `"env_try": {"scenarios": ["try", "screenshots"], "merge_scenarios": ["try"]}`. `teamsetup` checks that every listed scenario exists in the repository entry's `environment.scenarios` and that the toolchain is pinned.
+3. Repository entry in `repositories.json`: a `screenshots` scenario (`{"kind": "screenshots", "timeout_seconds": 300}`) and `environment.packages` with `["chromium", "fonts-liberation"]` (see Packages in config above; `cardea-update` rebuilds the toolchain when the list changes).
+4. The repository root has a `cardea-preview.json` that declares its preview servers, routes and fixtures.
+
+Then run `cardea-update` (or `render` for the team) and check that `teamsetup` reports no missing scenario. Nothing else needs a code change.
