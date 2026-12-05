@@ -555,6 +555,7 @@ def test_start_reports_a_server_that_exits_before_answering_with_its_log(
         preview_tool.start(tmp_path, "teams", {})
 
 
+@pytest.mark.loopback
 def test_shots_takes_every_route_and_mock_at_every_declared_width(
     fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -589,6 +590,7 @@ def test_shots_takes_every_route_and_mock_at_every_declared_width(
     assert "0 failed, 0 skipped" in (tmp_path / "screenshots" / "index.txt").read_text()
 
 
+@pytest.mark.loopback
 def test_shots_stays_inside_the_artifact_budget_and_says_what_it_skipped(
     fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
