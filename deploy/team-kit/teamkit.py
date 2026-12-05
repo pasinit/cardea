@@ -623,8 +623,9 @@ TL_CHANGE_NOTE = (
     "the reason is commented on it. To make another open pull request the item's change "
     "(data.change), call vcs.hand_over on it with the item's record_id and the holder's "
     'agent_id, then records.transition with collection "work" and transition "repoint": '
-    "the item goes back to in_review, so that pull "
-    "request is reviewed; records.update cannot change data.change on a held item. When "
+    "the item goes (back) to in_review, so that pull request is reviewed. This works from "
+    "in_progress too: do it at once when a holder reports change_exists for the item's old "
+    "pull request. records.update cannot change data.change on a held item. When "
     "vcs.merge refuses a member with merge_not_opener, hand the pull request over to the "
     "member who should merge it with vcs.hand_over instead of asking anyone."
 )
@@ -652,7 +653,9 @@ TL_WAIT_NOTE = (
     "or pass on the answer you were given. When an answer reaches you (mail from the "
     "supervisor or a member, a recorded decision), send it to every member waiting for it "
     "in the same run, before anything else; a promise to tell them later is not an answer. "
-    "A question only the owner can answer goes to the supervisor once, by mail."
+    "A question only the owner can answer goes to the supervisor once, by mail. The kernel "
+    "reminds you every hour an item still waits on you (a run started for `turn: work/<id>`): "
+    "settle that item in that run, or move the turn with a reply the holder can act on."
 )
 TL_LAPSED_NOTE = (
     " A claim renews only when its holder works on the item (writes it, codes, pushes, opens or "
@@ -857,7 +860,9 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             # the number comes from a call that checked it is open, not from a typed field.
             # A different change needs its own review, so an approval does not carry over.
             "name": "repoint",
-            "from": ["in_review", "approved"],
+            # From in progress too: a holder blocked by its item's old pull request
+            # (vcs.open_change change_exists) cannot move the item itself.
+            "from": ["in_progress", "in_review", "approved"],
             "to": "in_review",
             "guard": f"caller.pool == {pool('tl')}",
             "requires_receipt": {

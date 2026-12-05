@@ -5,7 +5,7 @@ import importlib.util
 import json
 import time
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, cast
@@ -24,7 +24,7 @@ from test_vcs_ops import text
 
 from cardea.kernel.models import DispatchLease, TaskState
 from cardea.runtime.agent_session import SessionRequest, SessionResult
-from cardea.service import agent_run_runtime, claims, journal
+from cardea.service import agent_run_runtime, claims, journal, waiting
 from cardea.service import kernel as handlers
 from cardea.service.agent_run_runtime import AgentRunRuntime
 from cardea.service.auth import Authentication, Proof
@@ -1846,6 +1846,105 @@ def test_the_team_lead_repoints_an_item_at_another_pull_request(
     as_member(kernel, session, "dev-team.tl.0", lead)
     assert "record_claimed" in refusals[1] and refusals[2] == ""
     assert item(kernel, record_id) == ("in_review", "dev-team.dev.0", 1, 43)
+
+
+def test_the_team_lead_repoints_an_item_in_progress(
+    team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A holder blocked by its item's old pull request (change_exists) cannot move the item:
+    the team lead repoints it from in progress, and the new change's review starts over
+    with the first reviewer."""
+    kernel, session = team
+
+    async def handed(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
+        return {"number": arguments["number"], "agent_id": arguments["agent_id"]}
+
+    handler = kernel.operations.get("vcs.hand_over").cardea.handler
+    monkeypatch.setitem(kernel.operations.handlers, str(handler), handed)
+    record_id = ready_item(kernel, session)
+
+    async def dev_waits(client: ClientSession, request: SessionRequest) -> SessionResult:
+        started, output = await start(client, record_id)
+        assert started == "", started
+        waited = await transition(
+            client,
+            record_id,
+            "wait",
+            claim_epoch=output["claim"]["claim_epoch"],
+            args={"waiting_on": "tl"},
+        )
+        assert waited == "", waited
+        return SessionResult(text="Waiting.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.0", dev_waits)
+    assert item(kernel, record_id)[0] == "in_progress"
+    moved: list[str] = []
+
+    async def lead(client: ClientSession, request: SessionRequest) -> SessionResult:
+        made = await call(
+            client,
+            "vcs-hand_over",
+            repository="cardea",
+            number=43,
+            agent_id="dev-team.dev.0",
+            client_key="repoint-43",
+            record_id=record_id,
+        )
+        assert not made.is_error, made.content
+        moved.append(await transition(client, record_id, "repoint"))
+        return SessionResult(text="Repointed.", is_error=False)
+
+    as_member(kernel, session, "dev-team.tl.0", lead)
+    assert moved == [""]
+    assert item(kernel, record_id) == ("in_review", "dev-team.dev.0", 1, 43)
+    with kernel.database.read() as conn:
+        (data,) = conn.exec_driver_sql(
+            "SELECT data_json FROM records WHERE record_id=?", (record_id,)
+        ).one()
+    data = json.loads(data)
+    assert data["waiting_on"] == waiting.required(data)[0]
+    assert data.get("reviewed_by") == []
+
+
+def test_an_item_waiting_on_the_team_lead_reminds_it_hourly(
+    team: tuple[Kernel, FakeSession],
+) -> None:
+    """The wait wakes the team lead once; if that run does not answer, the tick reminds it
+    every hour the item still waits, once per interval and at most MAX_REMINDERS times."""
+    from cardea.service import turns
+
+    kernel, session = team
+    record_id = ready_item(kernel, session)
+
+    async def dev_waits(client: ClientSession, request: SessionRequest) -> SessionResult:
+        started, output = await start(client, record_id)
+        assert started == "", started
+        waited = await transition(
+            client,
+            record_id,
+            "wait",
+            claim_epoch=output["claim"]["claim_epoch"],
+            args={"waiting_on": "tl"},
+        )
+        assert waited == "", waited
+        return SessionResult(text="Waiting.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.0", dev_waits)
+    with kernel.database.read() as conn:
+        (data,) = conn.exec_driver_sql(
+            "SELECT data_json FROM records WHERE record_id=?", (record_id,)
+        ).one()
+    since = datetime.fromisoformat(json.loads(data)["waiting_since"])
+    assert turns.reminders(kernel, since + timedelta(minutes=30)) == []
+    (first,) = turns.reminders(kernel, since + timedelta(minutes=61))
+    # The same interval admits nothing again, even once that run is done.
+    assert turns.reminders(kernel, since + timedelta(minutes=62)) == []
+    with kernel.database.read() as conn:
+        agent, request_id = conn.exec_driver_sql(
+            "SELECT agent_id, request_id FROM task_bindings WHERE task_id=?", (first,)
+        ).one()
+    assert agent == "dev-team.tl.0" and f".turn.{record_id}." in request_id
+    assert turns.interval(since, since + timedelta(days=2)) == turns.MAX_REMINDERS
 
 
 def test_instructions_name_only_transitions_the_work_collection_has() -> None:

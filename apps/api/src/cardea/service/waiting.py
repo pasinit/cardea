@@ -8,6 +8,7 @@ moves the turn, so they cannot drift from it:
   not approved, or the merger once all have;
 * a `records.transition` carrying `args.waiting_on`: a hold (whoever set it) or a question
   to the owner;
+* a transition into review citing `vcs.hand_over` (a repoint): the first required reviewer;
 * a terminal state clears both.
 
 The required reviewers are the item's `required_reviewers` (a list of `ux`, `pe`, `tl`);
@@ -115,6 +116,16 @@ def record_event(
         conn.exec_driver_sql(
             "UPDATE records SET data_json=? WHERE seq=?", (json.dumps(new), row[0])
         )
+
+
+def repointed(
+    data: Mapping[str, Any], operation: str | None, to: str, at: datetime
+) -> dict[str, Any]:
+    """`data` after a transition into review that cites `vcs.hand_over` (a repoint): another
+    pull request is the change now, so its review starts over with the first reviewer."""
+    if operation != "vcs.hand_over" or to != "in_review":
+        return dict(data)
+    return apply(data, required(data)[0], at, [])
 
 
 def hold(data: Mapping[str, Any], arguments: Mapping[str, Any], at: datetime) -> dict[str, Any]:

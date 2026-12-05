@@ -58,6 +58,12 @@ MAX_REPLAY = 50
 MAX_DEFER_SECONDS = 7 * 24 * 3600
 BACKOFF_BASE_SECONDS = 30
 BACKOFF_CAP_SECONDS = 3600
+# A run that failed for the host's reasons, not its own (an effect left to reconcile, an
+# attempt that raised), says nothing about the mail it held: such failures get this many
+# times `max_deliveries` before the mail is dead-lettered, so a host fault that outlasts a
+# few runs does not silently drop a member's question.
+HOST_FAILURES = frozenset({"reconciliation_required", "attempt_abandoned", "checkpoint_missing"})
+HOST_FAILURE_GRACE = 4
 # Phase 3: a supervisor's notice is high priority and shown at once; the rest are batched
 # (at most one batch per run per NORMAL_BATCH_SECONDS), coalesced into one summary entry above
 # COALESCE_AFTER, and rate limited per sender and per recipient (the mail itself is never).
@@ -1162,10 +1168,13 @@ def settle(
 
     Success consumes them. Failure or cancellation returns them to pending, or makes
     those already delivered `max_deliveries` times dead and notifies the sender and the
-    supervisor. A non-terminal run keeps its leases.
+    supervisor; a host failure (HOST_FAILURES) allows HOST_FAILURE_GRACE times as many.
+    A non-terminal run keeps its leases.
     """
     if state not in TERMINAL:
         return
+    failure = tx.get_task(task_id).failure if state == "failed" else None
+    grace = HOST_FAILURE_GRACE if failure is not None and failure.code in HOST_FAILURES else 1
     for row in _held(conn, task_id):
         delivery_id = int(row["delivery_id"])
         subject = str(row["recipient_id"] or row["pool"])
@@ -1190,7 +1199,7 @@ def settle(
                 data={"task_id": task_id, "deliveries": row["deliveries"]},
             )
             continue
-        dead = row["deliveries"] >= row["max_deliveries"]
+        dead = row["deliveries"] >= row["max_deliveries"] * grace
         state_after = "dead" if dead else "pending"
         # A released pool delivery is unbound, so another active member can take it; its
         # count keeps accumulating toward max_deliveries across members.
