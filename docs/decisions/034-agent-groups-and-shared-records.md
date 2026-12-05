@@ -954,3 +954,12 @@ Decided by the lead on 2026-11-09 in the review of slice 2 (claims); the owner m
     - a lapse in progress returns the item to `ready`;
     - a lapse in review keeps `in_review` with its pull request; changes requested leave it in progress with no holder; another developer starts it, opens its own pull request, is approved and merges it;
     - a lapse when approved keeps the approval; another developer's merge is refused with `merge_not_opener`, and the opener merges it without holding it.
+
+## Amendment 2026-12-05: only work on the claimed item renews it
+
+- *Observed:* a developer held two work items for about three days without acting on either. Every one of its runs succeeded, and a successful run renewed all of the holder's claims to the full lease. Its runs read the inbox and the board and stopped, about 1,900 of them across the team in 72 hours, so the follow-ups, the lapse and the supervisor's notice never happened. A blocked holder never said what it was waiting for, and nothing reached the team lead.
+- *Decision:* a successful run renews a claim to the full lease only if the run made progress on it. Progress means a successful `records.update` or `records.transition` of that record, or a successful call with an effect outside mail and records: code sessions, branches, pull requests, environments. Context calls, read-only calls, mail and writes to other records do not count. A renewal also resets the claim's follow-up count. A run without progress keeps the claim's current expiry. Attempt-start renewal and re-claim renewal are unchanged.
+- Follow-ups are spread over the lease's second half. Follow-up *k* of `max_followups` *m* is due when at most `lease × (m − k + 1) / (2m)` is left: the first at half the lease, the last at `lease / (2m)`. A holder that renews nothing therefore cannot use all its follow-ups on consecutive ticks.
+- Team kit: a lapsed work claim (`record.claim_expired` on `work/`) wakes the team lead through a named `lapsed` trigger. The team lead's instructions say how renewal works and that a lapse needs a decision.
+- *Bound:* a holder that keeps running without progress loses the claim at most one lease after its last progress, plus a minute tick. That is 4 hours with the team kit's lease.
+- *Verification:* `test_claims.py`: progress classification; idle runs do not renew; the spaced follow-ups; an idle holder is woken twice, keeps its original expiry, then lapses with the supervisor's notice. `test_team_kit.py`: the team lead's `lapsed` trigger.

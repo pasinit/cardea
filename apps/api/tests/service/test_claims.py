@@ -13,6 +13,7 @@ import test_records as records_test
 from fastapi.testclient import TestClient
 from test_records import Auth, FakeClient, collection, created, events, put, run
 
+from cardea.kernel.models import OperationReceipt, OperationRequest, OperationState, RetryClass
 from cardea.service import claims, operation_runtime
 from cardea.service import kernel as handlers
 from cardea.service.app import create_app
@@ -359,11 +360,57 @@ def test_renewal_by_reclaim_attempt_start_and_success(items: Kernel) -> None:
         assert claims.renew_for_attempt(conn, "a1", deadline) == 1
         assert claims.renew_for_attempt(conn, "a2", deadline) == 0
     assert lease(items, record["record_id"]) == deadline + timedelta(seconds=120)
+    held = lease(items, record["record_id"])
+    with items.database.engine.begin() as conn:
+        # A successful run that only read and sent mail renews nothing.
+        idle = [receipt("mailbox.inbox", op="ctx-01"), receipt("mailbox.send")]
+        assert claims.renew_for_success(conn, "a1", now(), idle) == 0
+    assert lease(items, record["record_id"]) == held
     with items.database.engine.begin() as conn:
         at = now()
-        claims.renew_for_success(conn, "a1", at)
+        update = receipt("records.update", collection="items", record_id=record["record_id"])
+        assert claims.renew_for_success(conn, "a1", at, [update]) == 1
     assert lease(items, record["record_id"]) == at + timedelta(seconds=3600)
     assert row(items, record["record_id"])["claim_epoch"] == 1
+
+
+def receipt(
+    name: str,
+    *,
+    op: str = "call-01",
+    state: OperationState = OperationState.SUCCEEDED,
+    retry: RetryClass = RetryClass.IDEMPOTENT,
+    **arguments: Any,
+) -> OperationReceipt:
+    """Only the fields `claims.progressed` reads."""
+    request = OperationRequest.model_construct(operation_id=op, name=name, arguments=arguments)
+    return OperationReceipt.model_construct(request=request, state=state, retry_class=retry)
+
+
+def test_only_work_on_the_claim_is_progress() -> None:
+    def moved(*calls: OperationReceipt) -> bool:
+        return claims.progressed(calls, "items", "rec-1")
+
+    assert not moved()
+    # Reading the board and mail, sending mail, or writing another record is coordination.
+    assert not moved(receipt("records.query", op="ctx-02", retry=RetryClass.READ_ONLY))
+    assert not moved(receipt("mailbox.send"), receipt("records.create", collection="items"))
+    assert not moved(receipt("records.update", collection="items", record_id="rec-2"))
+    # A read-only or failed call with an effect is not progress either.
+    assert not moved(receipt("vcs.read_branch", retry=RetryClass.READ_ONLY))
+    assert not moved(receipt("coding.code.session", state=OperationState.FAILED))
+    # Writing the claimed record, or a successful call with an effect, is.
+    assert moved(receipt("records.update", collection="items", record_id="rec-1"))
+    assert moved(receipt("records.transition", collection="items", record_id="rec-1"))
+    assert moved(receipt("coding.code.session"))
+    assert moved(receipt("env.try", retry=RetryClass.RECONCILIATION_REQUIRED))
+
+
+def test_follow_ups_are_spread_over_the_second_half_of_the_lease() -> None:
+    # Lease 3600 s, 4 follow-ups: due at 1800, 1350, 900 and 450 s left.
+    assert not claims.due(1801, 3600, 0, 4) and claims.due(1800, 3600, 0, 4)
+    assert not claims.due(1351, 3600, 1, 4) and claims.due(1350, 3600, 1, 4)
+    assert not claims.due(451, 3600, 3, 4) and claims.due(450, 3600, 3, 4)
 
 
 # Group members: follow-up wakes and the apply-time lease bound
@@ -470,16 +517,20 @@ def member_tasks(kernel: Kernel) -> list[str]:
 
 
 @pytest.mark.loopback
-def test_an_idle_holder_keeps_its_claim_until_follow_ups_run_out(
+def test_an_idle_holder_loses_its_claim_after_spaced_follow_ups(
     desk: tuple[Kernel, Any],
 ) -> None:
+    """A holder whose runs succeed without touching its claim (inbox checks) renews nothing:
+    it is woken twice, spread over the lease's second half, then the claim lapses and the
+    supervisor is told (amended 2026-12-05)."""
     from cardea.runtime.agent_session import SessionResult
     from cardea.service.agent_run_runtime import AgentRunRuntime
 
     kernel, session = desk
     apply_items(kernel)
     assert apply_desk(kernel)["change"] == "created"
-    record_id = held_record(kernel, now() + timedelta(seconds=3600))
+    ends = now() + timedelta(seconds=3600)
+    record_id = held_record(kernel, ends)
 
     async def idle(client: Any, request: Any) -> SessionResult:
         return SessionResult(text="Still working.", is_error=False, cost_usd=0.0, turns=1)
@@ -490,9 +541,9 @@ def test_an_idle_holder_keeps_its_claim_until_follow_ups_run_out(
 
     tick(600)  # more than half the lease left: no wake
     assert member_tasks(kernel) == []
-    for n in (1, 2):
-        tick(1900)  # under half left and the member is idle: one coalesced follow-up
-        tick(1900)
+    for n, at in ((1, 1900), (2, 2800)):
+        tick(at)  # under its share of the lease left and the member is idle: one follow-up
+        tick(at)
         requests = member_tasks(kernel)
         assert requests[-1] == f"{MEMBER}.claim.{record_id}.1.{n}" and len(requests) == n
         with kernel.database.read() as conn:
@@ -501,11 +552,14 @@ def test_an_idle_holder_keeps_its_claim_until_follow_ups_run_out(
             ).scalar_one()
         session.scripts = [idle]
         assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
-        # The successful run renewed the full lease; same holder, same epoch.
+        # The run succeeded without progress: same holder and epoch, the lease not renewed.
         stored = row(kernel, record_id)
         assert stored["holder"] == MEMBER and stored["claim_epoch"] == 1
-        assert lease(kernel, record_id) > now() + timedelta(seconds=3500)
-    tick(1900)  # max_followups (2) reached: no further wake
+        assert lease(kernel, record_id) == ends
+        if n == 1:
+            tick(1900)  # the second follow-up is not due yet
+            assert len(member_tasks(kernel)) == 1
+    tick(3300)  # max_followups (2) reached: no further wake
     assert len(member_tasks(kernel)) == 2
     tick(3700)  # the lease runs out: the claim lapses and is escalated
     stored = row(kernel, record_id)
@@ -646,7 +700,7 @@ def test_the_fencing_default_keeps_the_digest(kernel: Kernel) -> None:
 
 
 @pytest.mark.loopback
-def test_an_event_only_holder_keeps_its_claim_through_follow_ups(
+def test_an_event_only_holder_is_woken_by_follow_ups(
     desk: tuple[Kernel, Any],
 ) -> None:
     """Follow-ups use the member's first trigger of either kind (ADR-034 slice 7)."""
@@ -689,7 +743,6 @@ def test_an_event_only_holder_keeps_its_claim_through_follow_ups(
     assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
     stored = row(kernel, record_id)
     assert stored["holder"] == MEMBER and stored["claim_epoch"] == 1
-    assert lease(kernel, record_id) > now() + timedelta(seconds=3500)
 
 
 # Only progress renews a claim (ADR-034 2.4, amended 2026-11-17)
@@ -727,7 +780,7 @@ def test_an_attempt_after_a_failed_one_does_not_extend_the_claim(items: Kernel) 
         else:
             with items.database.engine.begin() as conn:
                 if progress == "success":
-                    claims.renew_for_success(conn, "a1", now())
+                    claims.renew_for_success(conn, "a1", now(), [])
                 else:
                     claims.mark_progress(conn, "a1", now())
         assert renewal_allowed(items, record_id), progress

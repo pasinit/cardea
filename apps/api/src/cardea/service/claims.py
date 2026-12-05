@@ -4,7 +4,12 @@ A claim belongs to a principal, so it is renewed only by evidence that the princ
 making progress (ADR-034 2.4, amended 2026-11-17):
 - an attempt start of one of its runs extends the lease to at least the attempt's deadline
   plus 120 s, but only if the holder's previous attempt on the claim did not fail;
-- a run that succeeds extends it to the collection's full lease from now;
+- a run that succeeds extends it to the collection's full lease from now, but only if the run
+  made progress on it (`progressed`): it wrote the claimed record, or made a successful call
+  with an effect other than mail or records. A run that only read its inbox and the board,
+  or only sent mail, renews nothing, so a holder that stops working loses the claim through
+  the follow-ups below instead of renewing it forever (amended 2026-12-05, after a holder
+  kept two claims for three days through about 1,900 such runs);
 - an idempotent re-claim renews it (`records.claim`).
 
 Failed or crashed attempts renew nothing, and an attempt that follows one does not either: it
@@ -17,7 +22,8 @@ attempt started just before the lease ended, plus one minute tick for the sweep,
 last progress. The per-minute trigger tick expires lapsed claims and,
 for group members whose claim is past half its lease and who have no unfinished run, admits
 one coalesced follow-up run from the member's first trigger template, at most
-`max_followups` per epoch until the holder acts on the record again. A holder whose latest
+`max_followups` per epoch until the holder acts on the record again, spread over the
+second half of the lease rather than admitted on consecutive ticks. A holder whose latest
 run the kill switch cancelled (disabling its supervisor) is woken as soon as admission
 works again, without waiting for half the lease: nothing else would resume the claimed
 work. A claim that lapses after its follow-ups is escalated to the collection's supervisor
@@ -25,12 +31,14 @@ by mail.
 """
 
 import logging
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 from pydantic import ValidationError
 
+from cardea.kernel.models import OperationReceipt, OperationState, RetryClass
 from cardea.service import mailbox
 from cardea.service.database import Fault, borrow
 from cardea.service.models import DISABLED_REQUEST_PREFIX, TriggerSpec, now
@@ -96,15 +104,53 @@ def mark_progress(conn: sa.Connection, holder: str, at: datetime) -> int:
     return len(rows)
 
 
-def renew_for_success(conn: sa.Connection, holder: str, at: datetime) -> int:
-    """The holder's run succeeded: each live claim gets its collection's full lease."""
+# Coordination is not progress on claimed work: mail and the shared records are how members
+# talk about work, so only a write to the claimed record itself counts among them.
+COORDINATION = ("mailbox.", "records.")
+RECORD_WRITES = frozenset({"records.update", "records.transition"})
+
+
+def progressed(calls: Iterable[OperationReceipt], collection: str, record_id: str) -> bool:
+    """A run's calls moved the claimed record: a successful write to that record, or a
+    successful call with an effect outside mail and records (code, branches, pull requests,
+    environments). Context calls and read-only calls are not progress."""
+    for call in calls:
+        if call.state is not OperationState.SUCCEEDED:
+            continue
+        name = call.request.name
+        if name in RECORD_WRITES:
+            args = call.request.arguments
+            if args.get("collection") == collection and args.get("record_id") == record_id:
+                return True
+            continue
+        if call.request.operation_id.startswith("ctx-") or name.startswith(COORDINATION):
+            continue
+        if call.retry_class is not RetryClass.READ_ONLY:
+            return True
+    return False
+
+
+def renew_for_success(
+    conn: sa.Connection, holder: str, at: datetime, calls: Iterable[OperationReceipt]
+) -> int:
+    """The holder's run succeeded: each live claim the run made progress on gets its
+    collection's full lease and its follow-up count reset. Returns how many were renewed.
+
+    A claim without progress keeps its current expiry, so the follow-ups and, after them,
+    the lapse and the supervisor's notice take their course."""
     rows = _live(conn, holder, at)
+    done = list(calls)
+    renewed = 0
     for row in rows:
         claims = CollectionSpec.model_validate_json(row["spec_json"]).claims
-        if claims is not None:
-            _extend(conn, row, at + timedelta(seconds=claims.lease_seconds))
+        if claims is None or not progressed(done, str(row["collection"]), str(row["record_id"])):
+            continue
+        _extend(conn, row, at + timedelta(seconds=claims.lease_seconds))
+        conn.exec_driver_sql("UPDATE records SET followups=0 WHERE seq=?", (row["seq"],))
+        renewed += 1
+    # The attempt succeeded, so the next attempt start may extend claims again either way.
     _set_progress(conn, rows, True)
-    return len(rows)
+    return renewed
 
 
 def _set_progress(conn: sa.Connection, rows: list[sa.RowMapping], allowed: bool) -> None:
@@ -212,16 +258,26 @@ def followups(kernel: "Kernel", at: datetime) -> list[str]:
     for row in rows:
         holder = str(row["holder"])
         claims = CollectionSpec.model_validate_json(row["spec_json"]).claims
-        if claims is None or holder in woken or int(row["followups"]) >= claims.max_followups:
+        sent = int(row["followups"])
+        if claims is None or holder in woken or sent >= claims.max_followups:
             continue
         left = datetime.fromisoformat(str(row["lease_expires_at"])) - at
-        if left.total_seconds() * 2 >= claims.lease_seconds and not interrupted(kernel, holder):
+        if not due(left.total_seconds(), claims.lease_seconds, sent, claims.max_followups) and (
+            not interrupted(kernel, holder)
+        ):
             continue
         task = _followup(kernel, row, holder)
         if task is not None:
             woken.add(holder)
             admitted.append(task)
     return admitted
+
+
+def due(left: float, lease: int, sent: int, most: int) -> bool:
+    """Follow-up `sent + 1` is due once the lease left is at most its share of the second
+    half: the first at half the lease, the last at `lease / (2 * most)` before expiry. A run
+    that renews nothing then cannot burn every follow-up on consecutive ticks."""
+    return left * 2 * most <= lease * (most - sent)
 
 
 def interrupted(kernel: "Kernel", holder: str) -> bool:

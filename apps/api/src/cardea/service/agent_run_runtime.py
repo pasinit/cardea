@@ -1780,8 +1780,8 @@ class AgentRunRuntime:
                 mailbox.settle(conn, tx, task_id, "failed", self.kernel.runtime_id, now())
                 return "failed"
             if not result.is_error and result.text.strip() and not unmet:
-                # A successful run renews the holder's claims to their full lease.
-                claims.renew_for_success(conn, task.agent_id, now())
+                # A successful run renews the claims it made progress on to their full lease.
+                claims.renew_for_success(conn, task.agent_id, now(), self._calls(tx, task_id))
                 return self._publish(
                     conn, tx, task, request, lease, attempt, result, self._calls(tx, task_id)
                 )

@@ -102,11 +102,18 @@ def test_the_triggers_are_the_planned_ones() -> None:
         "types": ["cardea.record.created"],
         "filters": [{"prefix": {"subject": "decisions/"}}],
     }
-    assert all(kinds(name)[-1] == decided for name in ("tl", "dev", "ux"))
+    assert all(kinds(name)[-1] == decided for name in ("dev", "ux"))
     assert kinds("dev")[-2] == mail
+    # A lapsed work claim wakes the team lead, after its decisions trigger.
+    lapsed = {
+        "types": ["cardea.record.claim_expired"],
+        "filters": [{"prefix": {"subject": "work/"}}],
+    }
+    assert kinds("tl")[-1] == lapsed and kinds("tl")[-2] == decided
+    assert pools["tl"]["triggers"][-1]["name"] == "lapsed"
     # The team lead reviews too: woken by a pull request opened, after its mail trigger.
-    assert kinds("tl")[-3] == mail
-    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-2]["filters"]
+    assert kinds("tl")[-4] == mail
+    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-3]["filters"]
     # Developers and the team lead merge, the PE and the UX designer do not.
     assert "vcs.merge" in pools["dev"]["grants"] and "vcs.merge" not in pools["pe"]["grants"]
     work = kit().work_collection(example())
