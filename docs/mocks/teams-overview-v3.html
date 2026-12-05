@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams overview: mock v3</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f8fa;--card:#fff;--bd:#d0d7de;--fg:#1b1f24;--mut:#57606a;--ok:#1a7f37;--bad:#b42318;--warn:#9a6700;--acc:#0969da;--accbg:#ddf4ff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--acc:#58a6ff;--accbg:#10243d}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);overflow-wrap:anywhere}
+main{max-width:1100px;margin:0 auto;padding:.8rem}
+h1{font-size:1.2rem;margin:.2rem 0 .6rem}
+.strip{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.4rem;margin-bottom:.8rem;scrollbar-width:thin}
+.chip{flex:none;display:flex;align-items:center;gap:.4rem;padding:.35rem .7rem;border:1px solid var(--bd);border-radius:99px;background:var(--card);font-size:.85rem}
+.chip[aria-selected=true]{border-color:var(--fg);font-weight:600}
+.dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--mut)}
+.dot.run{background:var(--ok)}.dot.stall{background:var(--bad)}.dot.pause{background:var(--warn)}
+.needs{border:1px solid var(--acc);background:var(--accbg);border-radius:8px;padding:.7rem .9rem;margin-bottom:1rem}
+.needs h2{margin:0 0 .4rem;font-size:1rem}
+.needs h2 span{background:var(--acc);color:#fff;border-radius:99px;padding:0 .5rem;font-size:.8rem;margin-left:.3rem}
+.need{display:flex;gap:.6rem;padding:.45rem 0;border-top:1px solid var(--bd)}
+.need:first-of-type{border-top:0}
+.need b{display:block}.need small{color:var(--mut)}
+.tag{flex:none;min-width:4.8rem;text-align:center;align-self:flex-start;font-size:.72rem;font-weight:600;padding:.05rem .4rem;border-radius:4px;border:1px solid currentColor;color:var(--acc)}
+.tag.bad{color:var(--bad)}.tag.warn{color:var(--warn)}
+.more{display:block;margin-top:.3rem;color:var(--acc);font-size:.85rem}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.5rem;margin-bottom:1rem}
+.sum div{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:.5rem .7rem;color:var(--mut);font-size:.8rem}
+.sum b{display:block;font-size:1.4rem;color:var(--fg)}
+.teams{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr))}
+.team{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--mut);border-radius:8px;padding:.7rem .8rem}
+.team.run{border-left-color:var(--ok)}.team.stall{border-left-color:var(--bad)}.team.pause{border-left-color:var(--warn)}
+.team h3{margin:0;font-size:1rem;display:flex;justify-content:space-between;gap:.5rem}
+.st{font-size:.75rem;font-weight:600}.run .st{color:var(--ok)}.stall .st{color:var(--bad)}.pause .st{color:var(--warn)}
+.team p{margin:.3rem 0;color:var(--mut);font-size:.85rem}
+.meter{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--bd);margin:.5rem 0}
+.meter i{display:block}.m1{background:var(--ok)}.m2{background:var(--acc)}.m3{background:var(--warn)}
+.row{display:flex;justify-content:space-between;font-size:.8rem;color:var(--mut)}
+.bad{color:var(--bad)}
+</style></head><body><main>
+<h1>Teams</h1>
+<nav class="strip" role="tablist">
+<span class="chip" role="tab" aria-selected="true"><i class="dot run"></i>gen-busy</span>
+<span class="chip" role="tab"><i class="dot stall"></i>gen-stalled</span>
+<span class="chip" role="tab"><i class="dot"></i>gen-quiet</span>
+<span class="chip" role="tab"><i class="dot pause"></i>gen-paused</span>
+<span class="chip" role="tab"><i class="dot"></i>gen-desk</span>
+</nav>
+<section class="needs"><h2>Needs you<span>4</span></h2>
+<div class="need"><span class="tag bad">Stalled</span><div><b>gen-stalled: Fix login redirect loop</b><small>No progress for 3 h · dev.1 timed out</small></div></div>
+<div class="need"><span class="tag">Approve</span><div><b>gen-busy: Merge “Add export button”</b><small>vcs.merge on cardea · waiting 12 min</small></div></div>
+<div class="need"><span class="tag warn">Paused</span><div><b>gen-paused: Resume after budget reset?</b><small>Daily budget $20 reached</small></div></div>
+<div class="need"><span class="tag">Question</span><div><b>gen-desk: Which locale for invoices?</b><small>Asked by ux.0 · 40 min ago</small></div></div>
+<a class="more">Show all in the inbox →</a></section>
+<div class="sum"><div><b>2</b>running</div><div><b class="bad">1</b>stalled</div><div><b>7</b>in review</div><div><b>$7.50</b>of $20 today</div></div>
+<div class="teams">
+<article class="team run"><h3>gen-busy<span class="st">Running</span></h3><p>3 of 4 members working · Add export button</p>
+<div class="meter"><i class="m1" style="width:40%"></i><i class="m2" style="width:25%"></i><i class="m3" style="width:15%"></i></div>
+<div class="row"><span>5 done · 3 active · 2 in review</span><span>$4.10</span></div></article>
+<article class="team stall"><h3>gen-stalled<span class="st">Stalled</span></h3><p class="bad">Fix login redirect loop: no progress for 3 h</p>
+<div class="meter"><i class="m1" style="width:20%"></i><i class="m3" style="width:30%"></i></div>
+<div class="row"><span>2 done · 1 stuck</span><span>$2.20</span></div></article>
+<article class="team"><h3>gen-quiet<span class="st">Idle</span></h3><p>Nothing ready. Last run 2 h ago.</p>
+<div class="meter"><i class="m1" style="width:100%"></i></div><div class="row"><span>9 done</span><span>$0.40</span></div></article>
+<article class="team pause"><h3>gen-paused<span class="st">Paused</span></h3><p>Paused by owner · budget reached</p>
+<div class="meter"><i class="m1" style="width:55%"></i><i class="m2" style="width:10%"></i></div><div class="row"><span>4 done · 1 in review</span><span>$20.00</span></div></article>
+<article class="team"><h3>gen-desk<span class="st">Idle</span></h3><p>1 question waiting on you</p>
+<div class="meter"><i class="m1" style="width:70%"></i></div><div class="row"><span>6 done</span><span>$0.90</span></div></article>
+</div></main></body></html>
