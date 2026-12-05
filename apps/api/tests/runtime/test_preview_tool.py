@@ -9,10 +9,13 @@ the macOS Chrome app) and are skipped with that reason otherwise.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -461,3 +464,92 @@ def test_the_repository_is_found_from_inside_it_or_from_the_workspace_home(
     (tmp_path / "other").mkdir()
     (tmp_path / "other" / preview_tool.DECLARATION).write_text('{"servers": {}}')
     assert preview_tool.repository(tmp_path) == tmp_path  # two candidates: no guess
+
+
+class _Opened:
+    def __enter__(self) -> "_Opened":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_readiness_probe_never_uses_a_proxy_and_reads_any_http_answer_as_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+    import urllib.request
+
+    seen: dict[str, Any] = {}
+
+    class Opener:
+        def __init__(self, outcome: Any) -> None:
+            self.outcome = outcome
+
+        def open(self, url: str, timeout: float) -> _Opened:
+            seen["url"] = url
+            if isinstance(self.outcome, BaseException):
+                raise self.outcome
+            return _Opened()
+
+    def build(*handlers: urllib.request.BaseHandler) -> Opener:
+        seen["handlers"] = handlers
+        return Opener(seen["outcome"])
+
+    monkeypatch.setattr(urllib.request, "build_opener", build)
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+    http403 = urllib.error.HTTPError("http://x/", 403, "no", Message(), None)
+    for outcome, expected in ((None, True), (http403, True), (OSError("refused"), False)):
+        seen["outcome"] = outcome
+        assert preview_tool.answers("http://127.0.0.1:1/") is expected
+    (handler,) = seen["handlers"]
+    assert isinstance(handler, urllib.request.ProxyHandler)
+    assert getattr(handler, "proxies", None) == {}
+
+
+class _Process:
+    pid = 4242
+
+    def __init__(self, exits: int | None) -> None:
+        self.exits = exits
+
+    def poll(self) -> int | None:
+        return self.exits
+
+
+def test_start_records_a_server_once_its_probe_answers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    probes: list[str] = []
+
+    def answers(url: str, timeout: float = 1.0) -> bool:
+        probes.append(url)
+        return len(probes) >= 3
+
+    monkeypatch.setattr(preview_tool, "answers", answers)
+    monkeypatch.setattr(preview_tool, "free_port", lambda: 5555)
+    monkeypatch.setattr(preview_tool, "state_dir", lambda root: tmp_path)
+    monkeypatch.setattr(preview_tool, "command", lambda root, server, port: ["server"])
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _Process(None))
+    recorded = preview_tool.start(tmp_path, "teams", {"ready": "/livez"})
+    assert recorded["url"] == "http://127.0.0.1:5555/" and recorded["pid"] == 4242
+    assert probes == ["http://127.0.0.1:5555/livez"] * 3
+    assert json.loads((tmp_path / "teams.json").read_text())["port"] == 5555
+
+
+def test_start_reports_a_server_that_exits_before_answering_with_its_log(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(preview_tool, "answers", lambda url, timeout=1.0: False)
+    monkeypatch.setattr(preview_tool, "free_port", lambda: 5555)
+    monkeypatch.setattr(preview_tool, "state_dir", lambda root: tmp_path)
+    monkeypatch.setattr(preview_tool, "command", lambda root, server, port: ["server"])
+
+    def popen(argv: list[str], **kw: Any) -> _Process:
+        kw["stdout"].write(b"boom: bad config\n")
+        return _Process(1)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: None)
+    with pytest.raises(preview_tool.PreviewError, match="(?s)did not start.*boom: bad config"):
+        preview_tool.start(tmp_path, "teams", {})
