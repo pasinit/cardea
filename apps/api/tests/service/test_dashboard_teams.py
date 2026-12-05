@@ -603,7 +603,9 @@ def test_member_refresh_keeps_open_panels_and_focus() -> None:
 const box = (key, open) => ({ tagName: "DETAILS", dataset: { key }, open, summary: null,
   querySelector() { return this.summary; } });
 const make = (keys, openKeys) => keys.map((k) => { const d = box(k, openKeys.includes(k));
-  d.summary = { tagName: "SUMMARY", dataset: {}, parentElement: d, focus() { global.focused = k; } }; return d; });
+  d.summary = { tagName: "SUMMARY", dataset: {}, parentElement: d,
+    focus() { global.focused = k; } };
+  return d; });
 let items = make(["a", "b", "c"], ["b"]);
 const root = { contains: (n) => n === document.activeElement || items.some((d) => d.summary === n),
   querySelectorAll(sel) { return sel === "details[open]" ? items.filter((d) => d.open) : items; } };
