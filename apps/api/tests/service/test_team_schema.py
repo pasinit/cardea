@@ -230,7 +230,7 @@ def test_board_storage_exists_off_or_on_and_posts_survive_toggling() -> None:
     path = versions / "m24_board.py"
     spec = importlib.util.spec_from_file_location("m24_board", path)
     assert spec is not None and spec.loader is not None
-    migration = importlib.util.module_from_spec(spec)
+    migration = cast(Any, importlib.util.module_from_spec(spec))
     spec.loader.exec_module(migration)
     assert migration.down_revision == "m23_mailbox_notice_seen_at"
 
