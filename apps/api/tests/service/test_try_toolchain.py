@@ -332,3 +332,75 @@ def test_the_kit_timer_refreshes_weekly() -> None:
     assert timer["Timer"]["OnCalendar"].startswith("Mon ")
     service = (KIT / "cardea-try-toolchain.service").read_text()
     assert "try_toolchain.py build" in service and "try_toolchain.py pin" in service
+
+
+def test_declared_packages_join_the_base_and_unknown_ones_are_refused(tmp_path: Path) -> None:
+    module = script()
+    registry = tmp_path / "repositories.json"
+    registry.write_text(
+        json.dumps(
+            {
+                "repositories": {
+                    "a": {"environment": {"packages": ["zzz-tool", "git"]}},
+                    "b": {"environment": {"packages": ["aaa-tool"]}},
+                    "c": {},
+                }
+            }
+        )
+    )
+    assert module.declared_packages(registry) == ["aaa-tool", "git", "zzz-tool"]
+    wanted = module.wanted_packages(registry)
+    assert wanted == sorted(set(module.PACKAGES) | {"aaa-tool", "zzz-tool"})
+    argv = module.mmdebstrap_argv(Path("/tmp/x.tar"), Path("/tmp/b/uv"), wanted)
+    assert f"--include={','.join(wanted)}" in argv
+    with pytest.raises(SystemExit, match="package_unknown: .*zzz-tool"):
+        module.check_packages(wanted, lambda p: p != "zzz-tool")
+    module.check_packages(wanted, lambda p: True)
+
+
+def test_ensure_builds_only_when_the_declared_list_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = script()
+    root = tmp_path / "toolchain"
+    root.mkdir()
+    registry = tmp_path / "repositories.json"
+
+    def write(packages: list[str]) -> None:
+        registry.write_text(
+            json.dumps({"repositories": {"a": {"environment": {"packages": packages}}}})
+        )
+
+    built: list[str] = []
+
+    def build(root: Path, keep: int, reg: Path | None) -> str:
+        digest = f"{len(built) + 1:064x}"
+        built.append(digest)
+        (root / digest).mkdir()
+        return digest
+
+    monkeypatch.setattr(module, "build", build)
+    write(["x-tool"])
+    assert module.ensure(registry, root, 2) == built[0]
+    assert module.ensure(registry, root, 2) is None
+    pinned = json.loads(registry.read_text())["repositories"]["a"]["environment"]["toolchain"]
+    assert pinned["sha256"] == built[0]
+    document = json.loads(registry.read_text())
+    document["repositories"]["a"]["environment"]["packages"] = ["x-tool", "y-tool"]
+    registry.write_text(json.dumps(document))
+    assert module.ensure(registry, root, 2) == built[1]
+    assert module.ensure(registry, root, 2) is None
+
+
+def test_the_registry_accepts_environment_packages() -> None:
+    document = json.loads((KIT / "repositories.json").read_text())
+    for entry in document["repositories"].values():
+        if entry.get("environment"):
+            entry["environment"]["packages"] = ["chromium", "fonts-liberation"]
+    registry = Registry.model_validate(document)
+    assert any(e.environment and e.environment.packages for e in registry.repositories.values())
+    entry = next(iter(document["repositories"].values()))
+    if entry.get("environment"):
+        entry["environment"]["packages"] = ["Bad Name"]
+        with pytest.raises(ValueError):
+            Registry.model_validate(document)
