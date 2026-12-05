@@ -109,11 +109,13 @@ def test_the_triggers_are_the_planned_ones() -> None:
         "types": ["cardea.record.claim_expired"],
         "filters": [{"prefix": {"subject": "work/"}}],
     }
-    assert kinds("tl")[-1] == lapsed and kinds("tl")[-2] == decided
-    assert pools["tl"]["triggers"][-1]["name"] == "lapsed"
+    assert kinds("tl")[-2] == lapsed and kinds("tl")[-3] == decided
+    # A developer waiting for an answer wakes the team lead.
+    assert [t.get("name") for t in pools["tl"]["triggers"][-2:]] == ["lapsed", "waited"]
+    assert {"exact": {"transition": "wait"}} in kinds("tl")[-1]["filters"]
     # The team lead reviews too: woken by a pull request opened, after its mail trigger.
-    assert kinds("tl")[-4] == mail
-    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-3]["filters"]
+    assert kinds("tl")[-5] == mail
+    assert {"exact": {"recordstate": "in_review"}} in kinds("tl")[-4]["filters"]
     # Developers and the team lead merge, the PE and the UX designer do not.
     assert "vcs.merge" in pools["dev"]["grants"] and "vcs.merge" not in pools["pe"]["grants"]
     work = kit().work_collection(example())
@@ -1630,6 +1632,44 @@ def test_a_lapse_in_progress_returns_the_item_to_ready(
 
 
 @pytest.mark.loopback
+def test_a_developer_waits_for_an_answer_keeping_its_claim(
+    team: tuple[Kernel, FakeSession],
+) -> None:
+    kernel, session = team
+    record_id = ready_item(kernel, session)
+    refusals: list[str] = []
+
+    async def blocked(client: ClientSession, request: SessionRequest) -> SessionResult:
+        started, output = await start(client, record_id)
+        assert started == "", started
+        epoch = output["claim"]["claim_epoch"]
+        # Whose answer it waits for is required, and one of the roles.
+        refusals.append(await transition(client, record_id, "wait", claim_epoch=epoch))
+        refusals.append(
+            await transition(
+                client, record_id, "wait", claim_epoch=epoch, args={"waiting_on": "dev"}
+            )
+        )
+        moved = await transition(
+            client, record_id, "wait", claim_epoch=epoch, args={"waiting_on": "tl"}
+        )
+        assert moved == "", moved
+        return SessionResult(text="Asked the team lead.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.0", blocked)
+    assert all(refusals), refusals
+    state, holder, epoch, _ = item(kernel, record_id)
+    assert (state, holder, epoch) == ("in_progress", "dev-team.dev.0", 1)
+    with kernel.database.read() as conn:
+        data = json.loads(
+            conn.exec_driver_sql(
+                "SELECT data_json FROM records WHERE record_id=?", (record_id,)
+            ).scalar_one()
+        )
+    assert data["waiting_on"] == "tl" and data["waiting_since"]
+
+
+@pytest.mark.loopback
 def test_a_lapse_in_review_keeps_the_review_and_another_developer_takes_over(
     team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1706,7 +1746,7 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         assert granted <= named, (name, granted - named)
         named_by[name] = named
     assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes"}
-    assert named_by["dev"] == {"start", "submit", "resubmit", "merge"}
+    assert named_by["dev"] == {"start", "submit", "resubmit", "merge", "wait"}
     assert named_by["pe"] == {"approve", "request_changes"}
     assert named_by["ux"] == set()
     tl = pools["tl"]["run"]["instructions"]
@@ -1856,6 +1896,7 @@ EXPECTED_GRANTS = {
         "record:work/submit",
         "record:work/resubmit",
         "record:work/merge",
+        "record:work/wait",
         "vcs.read_change",
         "vcs.merge",
         "env.try",

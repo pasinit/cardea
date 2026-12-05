@@ -963,3 +963,10 @@ Decided by the lead on 2026-11-09 in the review of slice 2 (claims); the owner m
 - Team kit: a lapsed work claim (`record.claim_expired` on `work/`) wakes the team lead through a named `lapsed` trigger. The team lead's instructions say how renewal works and that a lapse needs a decision.
 - *Bound:* a holder that keeps running without progress loses the claim at most one lease after its last progress, plus a minute tick. That is 4 hours with the team kit's lease.
 - *Verification:* `test_claims.py`: progress classification; idle runs do not renew; the spaced follow-ups; an idle holder is woken twice, keeps its original expiry, then lapses with the supervisor's notice. `test_team_kit.py`: the team lead's `lapsed` trigger.
+
+## Amendment 2026-12-05: a holder says whose answer it waits for
+
+- *Observed:* a developer that could not go on kept holding its item and waited for a reply. The reply never came, because the team lead never relayed the answer it had been given. The item showed `waiting_on` as not recorded, so neither the board nor the owner could see the wait.
+- *Decision (team kit):* a work transition `wait` (`in_progress` → `in_progress`, `claim: holder`, developers only). Its guard requires `args.waiting_on` to be one of `tl`, `owner`, `pe` or `ux`, and the existing `waiting` fields record it. The holder keeps its claim, and the transition counts as progress once. A claim with no progress after the wait still lapses, so a wait that is never answered reaches the team lead (`lapsed`) and the supervisor.
+- A named `waited` trigger wakes the team lead on that transition. The team lead's instructions put items waiting on it first, and say that an answer it receives goes to every member waiting for it in the same run.
+- *Verification:* `test_team_kit.py`: the transition refuses a missing or invalid `waiting_on`, keeps the claim and records the wait; the team lead's `waited` trigger.
