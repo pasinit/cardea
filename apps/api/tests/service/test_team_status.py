@@ -849,3 +849,35 @@ def test_calls_list_a_runs_receipts_newest_first_and_page(team: tuple[Kernel, st
     assert [i["operation_id"] for i in rest["items"]] == ["call-0001"] and rest["next"] is None
     assert status(kernel, "calls", task_id="task-" + "0" * 32).status_code == 404
     assert status(kernel, "calls", task_id=task, who="sup-desk").status_code == 404
+
+
+def test_calls_are_in_strict_time_order_with_a_stable_tie_break(
+    team: tuple[Kernel, str, str],
+) -> None:
+    kernel, _, _ = team
+    task = a_task(kernel)
+    times = {
+        "call-0001": "10:02:06",
+        "call-0002": "10:02:19",
+        "call-0003": "10:02:06",
+        "call-0004": "10:02:12",
+        "ctx-01": "10:02:01",
+    }
+    for operation_id, clock in times.items():
+        plant_call(
+            kernel,
+            task,
+            operation_id,
+            {
+                "state": "succeeded",
+                "created_at": f"2026-11-24T{clock}+00:00",
+                "updated_at": f"2026-11-24T{clock}+00:00",
+                "request": {"name": "records.query"},
+            },
+        )
+    first = status(kernel, "calls", task_id=task, limit=2).json()
+    second = status(kernel, "calls", task_id=task, limit=2, after=first["next"]).json()
+    last = status(kernel, "calls", task_id=task, limit=2, after=second["next"]).json()
+    order = [i["operation_id"] for page in (first, second, last) for i in page["items"]]
+    assert order == ["call-0002", "call-0004", "call-0003", "call-0001", "ctx-01"]
+    assert last["next"] is None
