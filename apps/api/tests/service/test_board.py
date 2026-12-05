@@ -206,7 +206,7 @@ def test_search_finds_posts_by_full_text(kernel: Kernel) -> None:
     posted(kernel, "k2", title="Lunch", body="friday pizza")
     found = call(kernel, "board.search", {"query": "rollback"})[1]
     assert found is not None and [p["title"] for p in found["posts"]] == ["Deploys"]
-    by_title = call(kernel, "board.search", {"query": "lunch\" (*"})[1]
+    by_title = call(kernel, "board.search", {"query": 'lunch" (*'})[1]
     assert by_title is not None and [p["title"] for p in by_title["posts"]] == ["Lunch"]
     other = call(kernel, "board.search", {"query": "pizza", "channel": "howto"})[1]
     assert other is not None and other["posts"] == []

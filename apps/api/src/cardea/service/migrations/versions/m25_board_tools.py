@@ -30,7 +30,9 @@ def upgrade() -> None:
         "CREATE UNIQUE INDEX board_posts_effect ON board_posts(namespace, effect_key) "
         "WHERE effect_key IS NOT NULL"
     )
-    op.execute("CREATE INDEX board_posts_parent ON board_posts(parent_id) WHERE parent_id IS NOT NULL")
+    op.execute(
+        "CREATE INDEX board_posts_parent ON board_posts(parent_id) WHERE parent_id IS NOT NULL"
+    )
     op.execute("CREATE VIRTUAL TABLE board_fts USING fts5(title, body)")
     op.execute("""CREATE TRIGGER board_posts_indexed AFTER INSERT ON board_posts
       BEGIN INSERT INTO board_fts(rowid, title, body)

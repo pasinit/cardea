@@ -524,7 +524,11 @@ class AgentRunRequest(TaskRequest):
             raise ValueError("Agent runs need model invocation and every exposed operation")
         if any(c.operation in APPROVAL_OPERATIONS for c in self.context):
             raise ValueError("approvals.decide cannot be a context operation")
-        context = {c.operation for c in self.context if c.operation not in RECORD_OPERATIONS | BOARD_OPERATIONS}
+        context = {
+            c.operation
+            for c in self.context
+            if c.operation not in RECORD_OPERATIONS | BOARD_OPERATIONS
+        }
         if not context <= set(self.grants):
             raise ValueError("Context operations must be granted")
         if self.workspace is not None and not {
