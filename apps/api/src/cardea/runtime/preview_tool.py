@@ -58,7 +58,8 @@ The repository declares its servers in `cardea-preview.json` at its root:
 and 1280) and `dark` (also shoot with prefers-color-scheme: dark, default false) from the
 file, starts every server on the loopback, and writes one PNG per mock page and width (these
 first), then per route and width, to --out (default `screenshots`) plus `index.txt`, within
-env.try's artifact limits (16 files, 512 KiB each, 2 MiB in all; what does not fit is listed as skipped).
+env.try's artifact limits (16 files, 512 KiB each, 2 MiB in all; what does not fit is
+listed as skipped).
 
 `{python}` is this Python, `{port}` the free port, `{root}` the checkout, `{fixtures}` one
 argument per file matching the glob (sorted; NAME is the file name without the glob's
