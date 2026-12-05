@@ -54,6 +54,8 @@ RESERVED_PREFIXES = (
     "records.",
     # Built-in mailbox operations (ADR-034); they run inside their settle transaction.
     "mailbox.",
+    # Built-in message board operations (board 3).
+    "board.",
     # Built-in context sources (ADR-034 decision 5).
     "runs.",
     # Built-in approval operations (ADR-036 slice 4).
@@ -450,12 +452,13 @@ class Registry:
     ) -> None:
         from cardea.service import mailbox
         from cardea.service.approval_requests import DECIDE_DESCRIPTOR
+        from cardea.service.board import DESCRIPTORS as BOARD
         from cardea.service.records import DESCRIPTORS
 
         # Built-in record (ADR-034) and approval (ADR-036) operations are always installed;
         # the kernel binds their handlers, so they are not entry points.
         self.descriptors: dict[str, OperationDescriptor] = {
-            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR)
+            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD)
         }
         for descriptor in descriptors:
             if descriptor.name in self.descriptors:
@@ -595,13 +598,13 @@ class Registry:
             # Harness grants (ADR-033) are checked against the installed harnesses. Record
             # grants (ADR-034) name collections, which are documents checked at each call;
             # mail grants name addresses, resolved when mail is sent. An approve grant
-            # (ADR-036) names an installed operation.
+            # (ADR-036) names an installed operation; a board grant names an action of the board.
             if grant.startswith(APPROVE_GRANT_PREFIX):
                 resource = grant.removeprefix(APPROVE_GRANT_PREFIX)
                 if not resource.startswith(RECORD_GRANT_PREFIX):
                     self.get(resource)
             elif grant not in KERNEL_RIGHTS and not grant.startswith(
-                ("harness:", "mail:", "repo:", RECORD_GRANT_PREFIX)
+                ("harness:", "mail:", "repo:", "board:", RECORD_GRANT_PREFIX)
             ):
                 self.get(grant)
 

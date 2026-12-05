@@ -38,7 +38,7 @@ from cardea.service.approvals import ApprovalRequirement
 from cardea.service.confined import WorkerFailed, log_failure
 from cardea.service.database import Fault, borrow
 from cardea.service.kernel import TERMINAL, Kernel
-from cardea.service.models import RECORD_OPERATIONS, OperationTaskRequest, now
+from cardea.service.models import BUILTIN_OPERATIONS, OperationTaskRequest, now
 from cardea.service.operations import (
     OperationContext,
     OperationDescriptor,
@@ -110,7 +110,7 @@ class OperationRuntime:
         descriptor = self.kernel.operations.get(request.operation)
         for right in (
             # Record operations are authorized per call by their record grant (ADR-034).
-            *(() if request.operation in RECORD_OPERATIONS else (request.operation,)),
+            *(() if request.operation in BUILTIN_OPERATIONS else (request.operation,)),
             "objects.read",
             "objects.write",
             *descriptor.cardea.requires,
