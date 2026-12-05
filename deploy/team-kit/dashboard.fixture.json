@@ -87,6 +87,7 @@
           "claimed_at": "2026-11-21T09:10:00+00:00",
           "age_seconds": 1200,
           "lease_expires_at": "2026-11-21T10:10:00+00:00",
+          "updated_at": "2026-11-21T09:10:00+00:00",
           "waiting_on": "dev",
           "waiting_since": "2026-11-21T06:20:00+00:00"
         },
@@ -180,6 +181,18 @@
       }
     ],
     "truncated": 0
+  },
+  "supervisor_mail": {
+    "unanswered": 1,
+    "oldest_at": "2026-11-21T08:40:00+00:00",
+    "items": [
+      {
+        "message_id": "m-0001",
+        "from": "dev-team.tl.0",
+        "sent_at": "2026-11-21T08:40:00+00:00",
+        "preview": "Is push notifications phase 2 deployed? dev.0 is holding phase 3 until you confirm."
+      }
+    ]
   },
   "approvals": {
     "items": [

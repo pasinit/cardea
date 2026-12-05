@@ -246,3 +246,61 @@ def test_spend_and_open_approvals_appear_for_the_desk(setup: tuple[Kernel, Any, 
     assert held["state"] == "pending" and held["resource"] == "record:orders/approve"
     risk = next(p for p in view["pools"] if p["name"] == "risk")["members"][0]
     assert risk["active_task_id"] == held["task_id"]
+
+
+def test_unanswered_mail_to_the_supervisor_is_listed_until_answered(
+    team: tuple[Kernel, str, str],
+) -> None:
+    from cardea.service import mailbox
+    from cardea.service.database import borrow
+    from cardea.service.models import now
+
+    kernel, _, _ = team
+    lead = "eng-team.lead.0"
+
+    def ask(text: str) -> None:
+        # A member's answer to its supervisor, as its mailbox.send call writes it.
+        with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+            mailbox.send(
+                conn,
+                tx,
+                namespace="eng",
+                sender_id=lead,
+                supervisor_id="sup-eng",
+                to=mailbox.Address(instance="sup-eng"),
+                parts=[{"text": text}],
+                runtime_id=kernel.runtime_id,
+                at=now(),
+            )
+
+    ask("Is it deployed?")
+    ask("May they start?")
+    mail = overview(kernel).json()["supervisor_mail"]
+    assert mail["unanswered"] == 2 and mail["oldest_at"] == mail["items"][0]["sent_at"]
+    assert [(m["from"], m["preview"]) for m in mail["items"]] == [
+        (lead, "Is it deployed?"),
+        (lead, "May they start?"),
+    ]
+    # The supervisor answers the lead's pool (the dashboard's message box): both answered.
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        mailbox.send(
+            conn,
+            tx,
+            namespace="eng",
+            sender_id="sup-eng",
+            supervisor_id="sup-eng",
+            to=mailbox.Address(pool="eng-team.lead"),
+            parts=[{"text": "Yes, deployed."}],
+            runtime_id=kernel.runtime_id,
+            at=now(),
+            client_key="a1",
+        )
+    assert overview(kernel).json()["supervisor_mail"] == {
+        "unanswered": 0,
+        "oldest_at": None,
+        "items": [],
+    }
+    # A later question is unanswered again until the next answer.
+    ask("Next?")
+    mail = overview(kernel).json()["supervisor_mail"]
+    assert mail["unanswered"] == 1 and mail["items"][0]["preview"] == "Next?"

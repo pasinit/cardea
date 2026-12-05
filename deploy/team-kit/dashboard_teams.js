@@ -317,9 +317,24 @@ function ago(iso) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-// What needs the owner: approvals waiting, dead-lettered mail, failed last runs.
+// A held item with no change for this long is flagged: its holder may be stuck.
+const STUCK_SECONDS = 2 * 3600;
+
+// What needs the owner: unanswered mail to you, approvals waiting, items held without
+// progress, dead-lettered mail, failed last runs.
 function needsYou(view) {
   const items = [];
+  const asked = view.supervisor_mail;
+  if (asked && asked.unanswered > 0) {
+    asked.items.forEach((m) => items.push(`${shortName(m.from)} asked you ${ago(m.sent_at)}: "${m.preview}"`));
+    const more = asked.unanswered - asked.items.length;
+    if (more > 0) items.push(`${more} more unanswered message${more === 1 ? "" : "s"} for you (see Mail).`);
+  }
+  view.collections
+    .filter((c) => c.status === "ok")
+    .forEach((c) => c.claimed
+      .filter((r) => r.updated_at && (Date.now() - Date.parse(r.updated_at)) / 1000 > STUCK_SECONDS)
+      .forEach((r) => items.push(`${shortName(r.holder)} has held "${r.title || r.record_id}" with no change for ${ago(r.updated_at).replace(" ago", "")}.`)));
   view.approvals.items
     .filter((a) => a.state === "pending")
     .forEach((a) => items.push(`${a.operation} on ${a.resource} waits for your approval.`));
