@@ -308,6 +308,7 @@ def test_m1_restore_migrates_charges_without_rewriting_receipt(
         ).scalar_one()
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
         for table in (
+            "board_posts",
             "env_reruns",
             "env_runs",
             "expect_window_reports",
@@ -374,6 +375,7 @@ def test_failed_m2_migration_is_atomic(kernel: Kernel) -> None:
     with kernel.database.engine.begin() as conn:
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
         for table in (
+            "board_posts",
             "env_reruns",
             "env_runs",
             "expect_window_reports",
