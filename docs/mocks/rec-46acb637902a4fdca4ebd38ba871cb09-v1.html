@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team settings (mock v1)</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --bg:#fafafa; --card:#fff; --line:#d0d7de; --text:#1b1f24; --muted:#57606a; --link:#0969da; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#9da7b3; --link:#58a6ff; --ok:#3fb950; --bad:#ff7b72; --warn:#d29922; } }
+  html, body { overflow-x: hidden; max-width: 100%; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: var(--text); background: var(--bg); overflow-wrap: anywhere; }
+  @media (max-width: 600px) { body { font-size: 15px; } }
+  .top { background: var(--card); border-bottom: 1px solid var(--line); }
+  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .brand { font-weight: 700; padding: .7rem 0; }
+  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current] { color: var(--text); border-color: var(--link); font-weight: 600; }
+  main { max-width: 64rem; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: .5rem 0; }
+  h2 { font-size: 1rem; margin: 0 0 .2rem; }
+  .muted { color: var(--muted); }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+  label { display: block; margin: .6rem 0 .15rem; font-weight: 600; }
+  .hint { color: var(--muted); font-size: .85rem; margin: .1rem 0 0; }
+  input, textarea, select, button { font: inherit; min-height: 44px; padding: .4rem .6rem; max-width: 100%; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  input, textarea, select { width: 100%; }
+  textarea { min-height: 5rem; font-family: ui-monospace, monospace; }
+  input[type=checkbox] { width: 24px; min-height: 24px; }
+  .check { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
+  .check label { margin: 0; }
+  .jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 1rem; }
+  .jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--link); text-decoration: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem 1rem; margin-bottom: 1rem; }
+  .grid { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns: repeat(3, 1fr); } .grid.two { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 420px) { .grid.sched { grid-template-columns: 1fr; } }
+  .wide { grid-column: 1 / -1; }
+  .banner { border: 1px solid var(--warn); border-left-width: 5px; border-radius: 6px; padding: .5rem .8rem; background: var(--card); }
+  .banner b { color: var(--warn); }
+  .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 0; background: var(--bg); border-top: 1px solid var(--line); }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; padding: 0 1.2rem; }
+  button.apply { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; padding: 0 1.2rem; }
+  @media (max-width: 600px) { .actions button { flex: 1 1 100%; } }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; }
+  .del { color: var(--bad); } .add { color: var(--ok); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .alert { border: 1px solid var(--bad); border-radius: 6px; padding: .5rem .9rem; background: var(--card); }
+  .alert b { color: var(--bad); }
+  h3.states { margin: 1.5rem 0 .3rem; border-bottom: 1px solid var(--line); font-size: .95rem; }
+</style>
+</head>
+<body>
+<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="#">Teams</a><a href="#" aria-current="page">Settings</a></nav></div></header>
+<main>
+<a class="back" href="#">← Back to teams</a>
+<h1>Team settings</h1>
+<p class="muted">Only the team's supervisor may change these; the kernel checks that on every step. Nothing changes until you confirm a preview. Credentials are never shown.</p>
+
+<label for="team" style="margin-top:0">Team</label>
+<select id="team"><option>dev-team</option></select>
+<p class="hint" role="status">Loaded just now. Fields show the current values; only fields you change are sent.</p>
+
+<nav class="jump" aria-label="On this page">
+  <a href="#limits">Limits</a><a href="#pause">Pause</a><a href="#schedules">Schedules</a><a href="#team">Team</a><a href="#product">Product</a>
+</nav>
+
+<form autocomplete="off" onsubmit="return false">
+<section class="card" id="limits">
+  <h2>Run limits</h2>
+  <p class="hint">How many runs may start per day. Leave a field as is for no change.</p>
+  <div class="grid">
+    <div class="wide"><label for="r-team">Whole team</label><input id="r-team" type="number" value="40" inputmode="decimal"></div>
+    <div><label for="r-pm">Product manager</label><input id="r-pm" type="number" value="8"></div>
+    <div><label for="r-tl">Team lead</label><input id="r-tl" type="number" value="10"></div>
+    <div><label for="r-dev">Developer</label><input id="r-dev" type="number" value="12"></div>
+    <div><label for="r-pe">Principal engineer</label><input id="r-pe" type="number" value="10"></div>
+  </div>
+  <h2 style="margin-top:1.2rem">Spend limits (USD)</h2>
+  <div class="grid">
+    <div><label for="s-team">Whole team</label><input id="s-team" type="number" value="100"></div>
+    <div><label for="s-run">Per run</label><input id="s-run" type="number" value="20"></div>
+    <div class="wide"></div>
+    <div><label for="s-pm">Product manager</label><input id="s-pm" type="number" value="20"></div>
+    <div><label for="s-tl">Team lead</label><input id="s-tl" type="number" value="20"></div>
+    <div><label for="s-dev">Developer</label><input id="s-dev" type="number" value="30"></div>
+    <div><label for="s-pe">Principal engineer</label><input id="s-pe" type="number" value="20"></div>
+  </div>
+</section>
+
+<section class="card" id="pause">
+  <h2>Pause</h2>
+  <p class="hint">Pausing stops new runs for the whole team. Runs in progress finish.</p>
+  <div class="check"><input id="paused" type="checkbox"><label for="paused">Team is paused</label></div>
+  <label for="reason">Reason (shown on the dashboard)</label>
+  <input id="reason" type="text" placeholder="e.g. waiting for budget review">
+</section>
+
+<section class="card" id="schedules">
+  <h2>Schedules</h2>
+  <p class="hint">When each role wakes by itself. One cron expression per line, for example <code>0 9 * * 1-5</code>.</p>
+  <div class="grid two">
+    <div><label for="c-pm">Product manager</label><textarea id="c-pm">*/30 * * * *</textarea></div>
+    <div><label for="c-tl">Team lead</label><textarea id="c-tl">*/15 * * * *</textarea></div>
+    <div><label for="c-dev">Developer</label><textarea id="c-dev"></textarea></div>
+    <div><label for="c-pe">Principal engineer</label><textarea id="c-pe">0 * * * *</textarea></div>
+  </div>
+</section>
+
+<section class="card" id="team">
+  <h2>Team</h2>
+  <div class="grid two">
+    <div><label for="devs">Developers</label><input id="devs" type="number" value="3"></div>
+    <div><label for="model">Model</label><input id="model" type="text" value="claude-sonnet-5-5"></div>
+  </div>
+</section>
+
+<section class="card" id="product">
+  <h2>Product</h2>
+  <label for="goals">Goals</label><textarea id="goals" style="font-family:inherit">Keep the dashboard usable on a phone.</textarea>
+  <label for="nongoals">Non-goals</label><textarea id="nongoals" style="font-family:inherit"></textarea>
+</section>
+
+<div class="actions">
+  <button type="button" class="primary">Preview changes</button>
+  <button type="button">Reset fields</button>
+</div>
+</form>
+
+<section aria-labelledby="pv">
+  <h2 id="pv">Preview</h2>
+  <p class="muted">Nothing is changed yet. Review the list, then confirm.</p>
+  <pre><span class="del">- spend_limits.per_run_usd: 20</span>
+<span class="add">+ spend_limits.per_run_usd: 25</span>
+<span class="del">- paused: false</span>
+<span class="add">+ paused: true ("waiting for budget review")</span></pre>
+  <div class="actions"><button type="button" class="apply">Confirm and apply 2 changes</button><button type="button">Discard preview</button></div>
+</section>
+
+<h3 class="states">Other states (shown here for the design)</h3>
+<p class="banner"><b>Empty preview:</b> "No changes to apply. Edit a field first." The Preview button stays enabled; Confirm is absent.</p>
+<p class="ok" role="status"><b>✓ Applied.</b> 2 settings changed. Receipt: rcp-1234. The fields now show the new values.</p>
+<div class="alert" role="alert"><b>Not allowed.</b> Only the supervisor may change settings.<br><span class="muted">code: forbidden</span><br><button type="button" style="margin-top:.5rem">Retry</button></div>
+<p class="muted">Loading: fields are disabled and the status line reads "Loading settings…". Editing a field after a preview drops the preview (text: "Preview dropped, preview again").</p>
+</main>
+</body>
+</html>
