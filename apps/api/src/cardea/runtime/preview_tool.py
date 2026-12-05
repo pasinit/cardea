@@ -125,7 +125,8 @@ FLAGS = (
     "--disable-features=site-per-process,IsolateOrigins,Translate,MediaRouter,"
     "OptimizationHints,AutofillServerCommunication,CalculateNativeWinOcclusion",
     "--renderer-process-limit=1",
-    "--in-process-gpu",
+    # Not --in-process-gpu: it saves a process, but Chromium 158 on Linux then never produces
+    # a frame, so input, layout metrics and screenshots hang (seen on the CI runner).
     "--disk-cache-size=1048576",
     "--media-cache-size=1048576",
     "--mute-audio",

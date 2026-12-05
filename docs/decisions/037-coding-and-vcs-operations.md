@@ -663,12 +663,14 @@ A dry run of the dev team showed the principal engineer could not review: `vcs.r
   - Its own sandbox cannot nest inside bwrap (`--no-sandbox`, as in `env.try`).
   - The browser is started for one command and ended with its whole process group afterwards. Its profile is a temporary directory that is then removed. There is no browser daemon.
   - The host supplies Debian's `chromium` and `fonts-dejavu-core`. The tool starts `/usr/lib/chromium/chromium` directly, because the `/usr/bin` wrapper sources `/etc/chromium.d`, which the sandbox lacks. `CARDEA_CHROMIUM` overrides the path for local runs. The package Recommends both, without a version pin, so security updates flow.
-- **Memory budget.** The worker's `session` unit has `MemoryMax` 768 MiB, which also holds the scratch tmpfs. A live workspace session has peaked at about 205 MB so far. The browser keeps to one tab and one renderer (`--renderer-process-limit=1`, no site isolation, in-process GPU, no extensions, caches of 1 MiB, V8 old space at 192 MB). Measured on Debian 13 arm64 with Chromium 156, in a transient unit with `MemoryMax=768M`, no swap, 1 CPU and the session's bwrap flags, `memory.peak` was:
+- **Memory budget.** The worker's `session` unit has `MemoryMax` 768 MiB, which also holds the scratch tmpfs. A live workspace session has peaked at about 205 MB so far. The browser keeps to one tab and one renderer (`--renderer-process-limit=1`, no site isolation, no extensions, caches of 1 MiB, V8 old space at 192 MB). Measured on Debian 13 arm64 with Chromium 156, in a transient unit with `MemoryMax=768M`, no swap, 1 CPU and the session's bwrap flags, `memory.peak` was:
   - the teams dashboard server alone: 27 MiB;
-  - a full-page shot of the dashboard at 1280 px, with its server: 247 MiB (the browser's own anonymous memory peaked at 178 MiB);
-  - a click-through shot at 390 px, then a 1280 px mock-versus-page comparison: 312 MiB.
+  - a full-page shot of the dashboard at 1280 px, with its server: 264–268 MiB (the browser's own anonymous memory peaked at about 197 MiB);
+  - a click-through shot at 390 px, then a 1280 px mock-versus-page comparison: 299 MiB.
 
-  With the session itself, that is about 520 MiB, inside 768 MiB. A heavier page, or a session that has grown, can still reach the limit. Then the unit's OOM handling ends the browser or the session, like any other memory overrun.
+  `--in-process-gpu` would save the GPU process (about 20 MiB). It is not used: with it, Chromium 158 on Linux (the CI runner) never produced a frame, so input, layout metrics and screenshots hung.
+
+  With the session itself, that is about 500 MiB, inside 768 MiB. A heavier page, or a session that has grown, can still reach the limit. Then the unit's OOM handling ends the browser or the session, like any other memory overrun.
 - **Unchanged.** `env.try` with `screenshots` remains the check that counts before a push for review and in UX review. A preview is the agent's own look, not a receipt. Code review, the content gate and merge rules are as before.
 - **Limits.**
   - One page per command. State such as an opened dialog does not carry from one command to the next: repeat the steps.
