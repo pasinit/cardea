@@ -310,3 +310,33 @@ def test_a_failed_deploy_that_migrates_the_store_is_not_rolled_back(tmp_path: Pa
     assert seen["deploy"] == ["new"]
     assert ("systemctl", "restart", "cardea-kernel") in seen["run"]
     assert seen["log"][-1]["result"] == "failed_kept_target" and seen["alert"]
+
+
+def test_an_editable_package_gets_its_new_entry_points(tmp_path: Path) -> None:
+    update = module()
+    package = tmp_path / "cardea-vcs-ops"
+    package.mkdir()
+    (package / "pyproject.toml").write_text(
+        '[project]\nname = "cardea-vcs-ops"\n\n'
+        '[project.entry-points."cardea.operations"]\n'
+        '"vcs.merge" = "cardea_vcs_ops:merge"\n'
+        '"vcs.close_change" = "cardea_vcs_ops:close_change"\n'
+    )
+    info = tmp_path / "site" / "cardea_vcs_ops-0.1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "entry_points.txt").write_text(
+        "[cardea.operations]\nvcs.merge = cardea_vcs_ops:merge\n"
+    )
+    assert update._sync_entry_points(package / "pyproject.toml", tmp_path / "site")
+    assert (
+        "vcs.close_change = cardea_vcs_ops:close_change" in (info / "entry_points.txt").read_text()
+    )
+    # Already in line: nothing to do.
+    assert not update._sync_entry_points(package / "pyproject.toml", tmp_path / "site")
+
+
+def test_every_ops_package_entry_point_is_written() -> None:
+    update = module()
+    root = Path(__file__).parents[4]
+    text = update._entry_points(root / "packages/cardea-vcs-ops/pyproject.toml")
+    assert "vcs.hand_over = cardea_vcs_ops:hand_over" in text
