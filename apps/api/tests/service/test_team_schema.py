@@ -150,3 +150,107 @@ def test_schema_code_contains_no_role_names() -> None:
     source = (KIT / "teamschema.py").read_text().lower()
     for name in names:
         assert not re.search(rf"\b{re.escape(name)}\b", source), name
+
+
+def board(**changes: Any) -> dict[str, Any]:
+    return {**host(), "board": {"enabled": True, **changes}}
+
+
+def test_the_board_is_off_by_default_and_registers_nothing() -> None:
+    schema = load("teamschema")
+    for document in (host(), {**host(), "board": {}}, {**host(), "board": {"enabled": False}}):
+        schema.validate(document)
+        assert schema.board_config(document)["enabled"] is False
+        assert schema.board_registration(document) == {}
+    assert schema.board_registration(example()) == {}
+
+
+def test_an_enabled_board_registers_tools_grants_digest_and_page() -> None:
+    schema = load("teamschema")
+    document = board(pin_roles=["owner", "worker"], max_post_bytes=500)
+    schema.validate(document)
+    registered = schema.board_registration(document)
+    assert registered["tools"] == ["board.read", "board.post", "board.pin"]
+    assert registered["grants"] == {"worker": ["board:read", "board:post", "board:pin"]}
+    assert registered["owner_grants"] == ["board:read", "board:post", "board:pin"]
+    assert registered["digest"] == {"max_posts": 5, "max_bytes": 1500}
+    assert registered["dashboard"] is True
+    assert registered["limits"]["max_post_bytes"] == 500
+    assert registered["limits"]["channels"] == ["general", "decisions", "howto"]
+    default = schema.board_registration(board())
+    assert default["grants"] == {"worker": ["board:read", "board:post"]}
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"colour": 1}, "board.colour"),
+        ({"enabled": "yes"}, "board.enabled"),
+        ({"max_post_bytes": 0}, "board.max_post_bytes"),
+        ({"max_post_bytes": 10**6}, "board.max_post_bytes"),
+        ({"max_posts_per_member_per_day": True}, "board.max_posts_per_member_per_day"),
+        ({"retention_days": -1}, "board.retention_days"),
+        ({"digest_max_posts": 0}, "board.digest_max_posts"),
+        ({"digest_max_bytes": "9"}, "board.digest_max_bytes"),
+        ({"channels": []}, "board.channels"),
+        ({"channels": ["Bad"]}, "board.channels[0]"),
+        ({"channels": ["a", "a"]}, "board.channels"),
+        ({"pin_roles": []}, "board.pin_roles"),
+        ({"pin_roles": ["nobody"]}, "board.pin_roles[0]"),
+    ],
+)
+def test_a_bad_board_field_is_refused_naming_it(changes: dict[str, Any], field: str) -> None:
+    schema = load("teamschema")
+    with pytest.raises(schema.SchemaError, match=re.escape(field)):
+        schema.validate(board(**changes))
+
+
+def test_a_board_section_must_be_an_object() -> None:
+    schema = load("teamschema")
+    with pytest.raises(schema.SchemaError, match="board"):
+        schema.validate({**host(), "board": True})
+
+
+def test_the_second_example_host_file_enables_the_board_with_no_code_change() -> None:
+    schema = load("teamschema")
+    kit = load("teamkit")
+    second = json.loads((KIT / "team.host.board.example.json").read_text())
+    schema.validate(second)
+    assert schema.board_config(second)["enabled"] is True
+    assert kit.load_host(KIT / "team.host.board.example.json")["board"]["enabled"] is True
+
+
+def test_board_storage_exists_off_or_on_and_posts_survive_toggling() -> None:
+    import sqlite3
+
+    from cardea.service import database
+
+    assert database.SCHEMA_HEAD == "m25_board_tools"
+    versions = Path(__file__).resolve().parents[2] / "src/cardea/service/migrations/versions"
+    path = versions / "m24_board.py"
+    spec = importlib.util.spec_from_file_location("m24_board", path)
+    assert spec is not None and spec.loader is not None
+    migration = cast(Any, importlib.util.module_from_spec(spec))
+    spec.loader.exec_module(migration)
+    assert migration.down_revision == "m23_mailbox_notice_seen_at"
+
+    statements: list[str] = []
+    migration.op = type("Op", (), {"execute": staticmethod(statements.append)})
+    migration.upgrade()
+    db = sqlite3.connect(":memory:")
+    for statement in statements:
+        db.execute(statement)
+    db.execute(
+        "INSERT INTO board_posts(namespace,channel,author_id,body,created_at) "
+        "VALUES ('dev','general','m1','hello','2026-01-01T00:00:00Z')"
+    )
+    schema = load("teamschema")
+    # Switching the board off and on again is a host file change only: the posts stay.
+    assert schema.board_registration(host()) == {}
+    assert schema.board_registration(board()) != {}
+    assert db.execute("SELECT body FROM board_posts").fetchall() == [("hello",)]
+    db.execute("UPDATE board_posts SET pinned_by='o', pinned_at='t'")
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        db.execute("UPDATE board_posts SET body='x'")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE board_posts SET pinned_by=NULL")

@@ -9,10 +9,13 @@ the macOS Chrome app) and are skipped with that reason otherwise.
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from email.message import Message
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -461,3 +464,164 @@ def test_the_repository_is_found_from_inside_it_or_from_the_workspace_home(
     (tmp_path / "other").mkdir()
     (tmp_path / "other" / preview_tool.DECLARATION).write_text('{"servers": {}}')
     assert preview_tool.repository(tmp_path) == tmp_path  # two candidates: no guess
+
+
+class _Opened:
+    def __enter__(self) -> "_Opened":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_readiness_probe_never_uses_a_proxy_and_reads_any_http_answer_as_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import urllib.error
+    import urllib.request
+
+    seen: dict[str, Any] = {}
+
+    class Opener:
+        def __init__(self, outcome: Any) -> None:
+            self.outcome = outcome
+
+        def open(self, url: str, timeout: float) -> _Opened:
+            seen["url"] = url
+            if isinstance(self.outcome, BaseException):
+                raise self.outcome
+            return _Opened()
+
+    def build(*handlers: urllib.request.BaseHandler) -> Opener:
+        seen["handlers"] = handlers
+        return Opener(seen["outcome"])
+
+    monkeypatch.setattr(urllib.request, "build_opener", build)
+    monkeypatch.setenv("HTTP_PROXY", "http://proxy.invalid:3128")
+    http403 = urllib.error.HTTPError("http://x/", 403, "no", Message(), None)
+    for outcome, expected in ((None, True), (http403, True), (OSError("refused"), False)):
+        seen["outcome"] = outcome
+        assert preview_tool.answers("http://127.0.0.1:1/") is expected
+    (handler,) = seen["handlers"]
+    assert isinstance(handler, urllib.request.ProxyHandler)
+    assert getattr(handler, "proxies", None) == {}
+
+
+class _Process:
+    pid = 4242
+
+    def __init__(self, exits: int | None) -> None:
+        self.exits = exits
+
+    def poll(self) -> int | None:
+        return self.exits
+
+
+def test_start_records_a_server_once_its_probe_answers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    probes: list[str] = []
+
+    def answers(url: str, timeout: float = 1.0) -> bool:
+        probes.append(url)
+        return len(probes) >= 3
+
+    monkeypatch.setattr(preview_tool, "answers", answers)
+    monkeypatch.setattr(preview_tool, "free_port", lambda: 5555)
+    monkeypatch.setattr(preview_tool, "state_dir", lambda root: tmp_path)
+    monkeypatch.setattr(preview_tool, "command", lambda root, server, port: ["server"])
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _Process(None))
+    recorded = preview_tool.start(tmp_path, "teams", {"ready": "/livez"})
+    assert recorded["url"] == "http://127.0.0.1:5555/" and recorded["pid"] == 4242
+    assert probes == ["http://127.0.0.1:5555/livez"] * 3
+    assert json.loads((tmp_path / "teams.json").read_text())["port"] == 5555
+
+
+def test_start_reports_a_server_that_exits_before_answering_with_its_log(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(preview_tool, "answers", lambda url, timeout=1.0: False)
+    monkeypatch.setattr(preview_tool, "free_port", lambda: 5555)
+    monkeypatch.setattr(preview_tool, "state_dir", lambda root: tmp_path)
+    monkeypatch.setattr(preview_tool, "command", lambda root, server, port: ["server"])
+
+    def popen(argv: list[str], **kw: Any) -> _Process:
+        kw["stdout"].write(b"boom: bad config\n")
+        return _Process(1)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: None)
+    with pytest.raises(preview_tool.PreviewError, match="(?s)did not start.*boom: bad config"):
+        preview_tool.start(tmp_path, "teams", {})
+
+
+@pytest.mark.loopback
+def test_shots_takes_every_route_and_mock_at_every_declared_width(
+    fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "docs" / "mocks").mkdir(parents=True)
+    (tmp_path / "docs" / "mocks" / "x.html").write_text("<p>mock</p>")
+    (tmp_path / "index.html").write_text("<p>home</p>")
+    (tmp_path / preview_tool.DECLARATION).write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "web": {
+                        "command": ["{python}", "-m", "http.server", "{port}", "-b", "127.0.0.1"],
+                        "routes": ["/", "/index.html"],
+                    }
+                },
+                "mocks": "docs/mocks",
+                "dark": True,
+            }
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    try:
+        status = preview_tool.main(["shots"])
+    finally:
+        preview_tool.main(["stop"])
+    printed = capsys.readouterr().out
+    assert status == 0, printed
+    files = sorted(p.name for p in (tmp_path / "screenshots").glob("*.png"))
+    # 3 targets x 2 default widths x light and dark = 12 shots, all within the file budget.
+    assert len(files) == 12 and "screenshots: PASS" in printed
+    assert any("-390-dark.png" in f for f in files) and any("-1280.png" in f for f in files)
+    assert "0 failed, 0 skipped" in (tmp_path / "screenshots" / "index.txt").read_text()
+
+
+@pytest.mark.loopback
+def test_shots_stays_inside_the_artifact_budget_and_says_what_it_skipped(
+    fake: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    routes = [f"/page{n}" for n in range(12)]
+    (tmp_path / preview_tool.DECLARATION).write_text(
+        json.dumps(
+            {
+                "servers": {
+                    "web": {
+                        "command": ["{python}", "-m", "http.server", "{port}", "-b", "127.0.0.1"],
+                        "routes": routes,
+                    }
+                },
+                "widths": [390, 1280],
+            }
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    try:
+        status = preview_tool.main(["shots", "--out", "shots"])
+    finally:
+        preview_tool.main(["stop"])
+    printed = capsys.readouterr().out
+    assert status == 0, printed  # the server answers 404 for these; the page is still shot
+    assert len(list((tmp_path / "shots").glob("*.png"))) == preview_tool.SHOT_FILES
+    assert printed.count("skipped (artifact budget)") == 24 - preview_tool.SHOT_FILES
+
+
+def test_shots_without_anything_to_shoot_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / preview_tool.DECLARATION).write_text('{"widths": [390, 1280]}')
+    monkeypatch.chdir(tmp_path)
+    assert preview_tool.main(["shots"]) == 1

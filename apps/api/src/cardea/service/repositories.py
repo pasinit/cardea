@@ -70,7 +70,7 @@ def _relative(path: str) -> str:
 
 RelativePath = Annotated[
     str,
-    Field(strict=True, pattern=r"^[A-Za-z0-9._/-]{1,200}$"),
+    Field(strict=True, pattern=r"^[A-Za-z0-9._/*-]{1,200}$"),
     AfterValidator(_relative),
 ]
 
@@ -82,14 +82,22 @@ class Fetch(Record):
     timeout_seconds: Annotated[int, Field(strict=True, ge=1, le=7200)] = 900
 
 
-class Scenario(Record):
-    """One `env.try` scenario: a fixed command run in the checkout (ADR-038)."""
+SCREENSHOTS_ARTIFACTS = ("screenshots/*",)
 
-    argv: Annotated[tuple[Annotated[str, Field(min_length=1)], ...], Field(min_length=1)]
+
+class Scenario(Record):
+    """One `env.try` scenario: a fixed command run in the checkout (ADR-038), or the built-in
+    `screenshots` kind, which has no command: Cardea's own runner reads the repository's
+    `cardea-preview.json`, starts its servers on the loopback and shoots every route."""
+
+    kind: Literal["command", "screenshots"] = "command"
+    argv: tuple[Annotated[str, Field(min_length=1)], ...] = ()
     timeout_seconds: Annotated[int, Field(strict=True, ge=1, le=7200)] = 900
     # `init` scenarios need their own init or cgroups; no host offers that tier yet.
     tier: Literal["process", "init"] = "process"
-    # Paths in the checkout kept as artifacts after the scenario, each at most 256 KiB.
+    # Paths in the checkout kept as artifacts after the scenario, each at most 512 KiB. A
+    # path may hold `*` (one directory's files, sorted); the screenshots kind defaults to
+    # `screenshots/*`.
     artifacts: Annotated[tuple[RelativePath, ...], Field(max_length=16)] = ()
     # `proxy` (default): the profile's egress proxy and nothing else. `loopback`: TCP on the
     # unit's own loopback and no other route, run as a separate phase in a private network
@@ -99,11 +107,30 @@ class Scenario(Record):
     # its phase starts (the phase itself has no network). Only with `network: loopback`.
     fetch: Fetch | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def screenshots_defaults(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("kind") == "screenshots":
+            data = {"network": "loopback", "artifacts": SCREENSHOTS_ARTIFACTS, **data}
+        return data
+
+    @model_validator(mode="after")
+    def argv_belongs_to_a_command(self) -> Self:
+        if self.kind == "command" and not self.argv:
+            raise ValueError("a command scenario needs an argv")
+        if self.kind == "screenshots" and (self.argv or self.network != "loopback"):
+            raise ValueError("the screenshots kind has no argv and runs with network: loopback")
+        return self
+
     @model_validator(mode="after")
     def fetch_belongs_to_a_loopback_scenario(self) -> Self:
         if self.fetch is not None and self.network != "loopback":
             raise ValueError("fetch is only for a scenario that runs with network: loopback")
         return self
+
+
+# A Debian binary package name (policy 5.6.1).
+PACKAGE_NAME = r"^[a-z0-9][a-z0-9+.-]{1,99}$"
 
 
 class Toolchain(Record):
@@ -124,6 +151,12 @@ class Environment(Record):
 
     tiers: Annotated[tuple[Literal["process", "init"], ...], Field(min_length=1)] = ("process",)
     toolchain: Toolchain | None = None
+    # Debian packages this repository's scenarios need on top of the toolchain's base
+    # (for example `chromium`). The host's `try_toolchain.py` builds the image from the union
+    # over all repositories, so the list is part of the run key through the toolchain digest.
+    packages: tuple[Annotated[str, Field(strict=True, pattern=PACKAGE_NAME)], ...] = Field(
+        default=(), max_length=64
+    )
     scenarios: Annotated[dict[ScenarioName, Scenario], Field(min_length=1, max_length=32)]
     # Fixed variables for every scenario, such as an offline package cache; never a
     # credential-shaped name (the worker refuses them).

@@ -53,6 +53,8 @@ WORKERS_SOURCE = "deploy/small-host/cardea/cardea-host-workers.json"
 OPERATIONS = Path("/etc/cardea/operations")
 DROPINS = Path("/etc/systemd/system/cardea-kernel.service.d")
 DROPINS_SOURCE = "deploy/small-host/cardea/cardea-kernel.service.d"
+REGISTRY = Path("/opt/cardea-code/repositories.json")
+TOOLCHAIN_SCRIPT = "packaging/try_toolchain.py"
 LOG = Path("/var/log/cardea-update.log")
 LOCK = Path("/run/cardea-update.lock")
 ALERT = Path("/var/log/cardea-update.alert")
@@ -187,8 +189,10 @@ def install(target: str, old: str) -> list[str]:
             str(source),
             str(installed),
         )
+    did += _sync_python_deps(old, target)
     did += _sync_workers()
     did += _sync_dropins(old)
+    did += _sync_packages()
     if git("rev-parse", f"{old}:{LAUNCHER}") != git("rev-parse", f"{target}:{LAUNCHER}"):
         run(
             "install",
@@ -233,6 +237,46 @@ def _sync_entry_points(pyproject: Path, site: Path) -> bool:
         return False
     path.write_text(want)
     return True
+
+
+def _sync_python_deps(old: str, target: str) -> list[str]:
+    """Install new Python dependencies when the lock or pyproject changed, then check that
+    the kernel still imports before `init` runs."""
+    changed = git(
+        "diff", "--name-only", old, target, "--", "apps/api/pyproject.toml", "apps/api/uv.lock"
+    )
+    if not changed.strip():
+        return []
+    run("/usr/local/bin/uv", "sync", "--frozen", "--project", str(CHECKOUT / "apps/api"))
+    run(str(VENV_PYTHON), "-c", "import cardea.service, cardea.hosts.launcher")
+    return ["python dependencies synced"]
+
+
+def _sync_packages() -> list[str]:
+    """Bring the host in line with the registry's `environment.packages`: install the ones
+    workspaces need (the preview's browser), then build and pin a new try toolchain when the
+    declared list changed. A package missing from the suite fails the update (package_unknown)."""
+    if not REGISTRY.exists():
+        return []
+    script = CHECKOUT / TOOLCHAIN_SCRIPT
+    spec = importlib.util.spec_from_file_location("try_toolchain", script)
+    assert spec is not None and spec.loader is not None
+    toolchain = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(toolchain)
+    declared = toolchain.declared_packages(REGISTRY)
+    toolchain.check_packages(declared)
+    did = []
+    host = [p for p in toolchain.WORKSPACE_PACKAGES if p in declared]
+    if host:
+        run("apt-get", "install", "-y", "--no-install-recommends", *host)
+        did.append(f"host packages {', '.join(host)}")
+    digest = run(
+        "/usr/bin/python3", "-I", str(script), "ensure", str(REGISTRY), "--root",
+        str(toolchain.DEFAULT_ROOT),
+    ).strip()
+    if digest != "unchanged":
+        did.append(f"toolchain {digest[:12]} built and pinned")
+    return did
 
 
 def _history(path: str, old: str) -> list[bytes]:

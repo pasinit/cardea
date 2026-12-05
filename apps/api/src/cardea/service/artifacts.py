@@ -29,7 +29,7 @@ from cardea.service.models import now
 from cardea.service.operations import OperationContext, Reconciler, Reconciliation
 
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}(\.[a-z0-9]{1,8})?$")
-MAX_ARTIFACTS = 8
+MAX_ARTIFACTS = 16  # env.try keeps up to 16 files (ADR-038 amendment 2026-12-05)
 OUTPUT = "output"
 
 

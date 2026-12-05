@@ -236,6 +236,7 @@ used by the examples.
 | `attachments_too_many` | At most {…} attachments are allowed | `cardea_email_ops.attachments` |
 | `attempt_abandoned` | The attempt ended with an exception. | `cardea.service.agent_run_runtime` |
 | `bad_cursor` | cursor is not one this operation returned | `cardea.service.records` |
+| `board_disabled` | This namespace has no message board | `cardea.service.board` |
 | `branch_moved` | The branch moved since the caller read it | `cardea_vcs_ops.ops` |
 | `branch_not_allowed` | Only agent-group members push branches or open changes; Branches must be named {…}<name> | `cardea_vcs_ops.ops` |
 | `branch_unknown` | No branch {…} | `cardea_vcs_ops.ops` |
@@ -244,13 +245,14 @@ used by the examples.
 | `change_head_missing` | the record already has pull request #{…} ({…}), but its branch {…} is not in the repository source; no session was started from {…} so as not to begin a second change | `cardea_coding_ops.session` |
 | `change_head_stale` | the repository source is behind pull request #{…}: branch {…} does not contain {…}, the head last pushed for the record; no session was started from an older head | `cardea_coding_ops.session` |
 | `change_invalid` | The change bundle was not staged | `cardea_vcs_ops.ops` |
+| `channel_not_found` | No such channel on this board | `cardea.service.board` |
 | `checkpoint_missing` | Completed work has no resumable checkpoint. | `cardea.kernel.store` |
 | `claim_limit` | The holder already has {…} claim(s); the collection allows {…} | `cardea.service.records` |
 | `claim_lost` | This claim is no longer held at epoch {…}; the record is at epoch {…}; Writes to a held record need claim_epoch {…} | `cardea.service.records` |
 | `claims_disabled` | This collection has no claims | `cardea.service.records` |
 | `claims_not_standalone` | Claims on this collection are taken by state transitions, not records.claim | `cardea.service.records` |
 | `collection_not_found` | No such collection in this namespace | `cardea.service.records` |
-| `content_gate_unavailable` | The content gate is unreachable; The content gate is not available to this call | `cardea.service.content_gate`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
+| `content_gate_unavailable` | The content gate is not available to this call; The content gate is unreachable | `cardea.service.board`, `cardea.service.content_gate`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
 | `content_refusal_ignored` | the worker continued after the content gate refused | `cardea.service.confined` |
 | `content_refused` | The content gate refused a call (ADR-037 decision 4). | `cardea.service.operations` |
 | `credential_in_change` | the change or a command's output contains the model credential; nothing is returned | `cardea_coding_ops.session` |
@@ -279,7 +281,8 @@ used by the examples.
 | `input_digest_mismatch` | Staged input {…} does not match its digest | `cardea.hosts.operation_worker` |
 | `input_too_large` | The call's inputs exceed what a worker may take | `cardea.service.confined` |
 | `input_unavailable` | The job's inputs were not staged; A staged input is missing | `cardea.hosts.operation_worker` |
-| `invalid_arguments` | Invalid decision; commit must be a full 40-hex object ID; Not a branch name | `cardea.service.approval_requests`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
+| `invalid_arguments` | Invalid decision; A post needs text; Name a channel or a post_id, not both (and 2 more) | `cardea.service.approval_requests`, `cardea.service.board`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
+| `invalid_query` | The search has no words | `cardea.service.board` |
 | `isolation_failed` | untrusted steps not contained: {…} | `cardea_coding_ops.session` |
 | `member_draining` | A draining group member takes no new claims | `cardea.service.records` |
 | `merge_already_merged` | The pull request is already merged | `cardea_vcs_ops.ops` |
@@ -300,9 +303,11 @@ used by the examples.
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |
+| `post_not_found` | No such post | `cardea.service.board` |
+| `post_too_large` | A post may be at most {…} bytes | `cardea.service.board` |
 | `push_rejected` | — | `cardea_vcs_ops.ops` |
 | `rate_limit_unavailable` | The rate limit is not available | `cardea_email_ops.ops` |
-| `rate_limited` | This role may send {…} emails per {…} days | `cardea_email_ops.ops` |
+| `rate_limited` | This member has reached the board's daily post limit; This role may send {…} emails per {…} days | `cardea.service.board`, `cardea_email_ops.ops` |
 | `receipt_invalid` | Cite a receipt of {…}; The cited call did not succeed; The cited call was not made for this record (and 3 more) | `cardea.service.records` |
 | `receipt_required` | This transition needs receipt_id of a {…} call | `cardea.service.records` |
 | `receipt_result_refused` | The cited call has no result to check; The receipt result guard failed to evaluate: {…}; The cited call's result does not satisfy this transition (and 1 more) | `cardea.service.records` |
@@ -315,7 +320,7 @@ used by the examples.
 | `repository_unknown` | No such repository alias on this host | `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `risk_limit` | The order would breach the desk limit | `cardea_reference_ops.__init__` |
 | `snapshot_restored` | Historical execution sealed by snapshot recovery. | `cardea.service.admin` |
-| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.records` |
+| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.board`, `cardea.service.records` |
 | `transition_not_allowed` | Transition {…} needs state {…}; the record is in {…} | `cardea.service.records` |
 | `transition_unknown` | Collection {…} has no transition "{…}"; {…}; "{…}" is a state, not a transition; {…}; {…} | `cardea.service.records` |
 | `verification_failed` | Stored index or input versions failed checks.; result does not match the operation's output schema or size limit (at most 64 KiB is recorded) | `cardea.kernel.demo`, `cardea.service.invocation` |

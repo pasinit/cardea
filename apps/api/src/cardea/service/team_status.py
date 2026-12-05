@@ -840,17 +840,21 @@ def calls(
         total = conn.exec_driver_sql(
             f"SELECT COUNT(*) FROM operations WHERE {where}", tuple(values)
         ).scalar()
-        if after:
-            where += " AND operation_id < ?"
-            values.append(after)
-        rows = conn.exec_driver_sql(
-            f"SELECT operation_id,snapshot FROM operations WHERE {where} "
-            "ORDER BY operation_id DESC LIMIT ?",
-            (*values, limit + 1),
-        ).all()
-        items = []
-        for operation_id, snapshot in rows[:limit]:
+        # Strictly by the call's own time, newest first; the id breaks ties. The id alone is not
+        # the time order (ctx- sorts after call-, and an id is taken before its call finishes).
+        found = []
+        for operation_id, snapshot in conn.exec_driver_sql(
+            f"SELECT operation_id,snapshot FROM operations WHERE {where}", tuple(values)
+        ).all():
             receipt = json.loads(snapshot)
+            found.append((str(receipt.get("created_at") or ""), str(operation_id), receipt))
+        found.sort(key=lambda row: (row[0], row[1]), reverse=True)
+        if after:
+            seen = next((i for i, row in enumerate(found) if row[1] == after), None)
+            found = found[seen + 1 :] if seen is not None else []
+        rows = found
+        items = []
+        for _, operation_id, receipt in rows[:limit]:
             request = receipt.get("request", {})
             failure = receipt.get("failure") or {}
             result = receipt.get("result")

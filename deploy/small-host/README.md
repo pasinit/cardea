@@ -296,3 +296,7 @@ changes) for up to two minutes and rolls back if a check that passed before the 
 still fails. A check that was already failing (a lapsed token, a stale mirror) is reported
 by `cardea-ready.py` but does not roll a deploy back. `cardea-ready.py` lives under
 `deploy/small-host`, so its own changes wait for `--approve`.
+
+### Packages in config
+
+A repository entry in `repositories.json` may declare `environment.packages`, a list of Debian packages its scenarios need on top of the toolchain's base (for example `["chromium", "fonts-liberation"]`). `cardea-update` builds the `env.try` toolchain from the union over all entries and pins it whenever the list changed (`try_toolchain.py ensure`), so no code edit or manual build is needed. A name missing from the suite fails the update with `package_unknown`. `chromium` and `fonts-liberation` are also installed on the host for `cardea-preview` in workspaces. The update also runs `uv sync` when `apps/api/pyproject.toml` or `uv.lock` changed, and checks that the kernel imports before `init`.

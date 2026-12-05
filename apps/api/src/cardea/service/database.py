@@ -60,7 +60,7 @@ def shared(snapshot: Snapshot | None, fresh: sa.Connection) -> sa.Connection:
 
 
 # Latest Alembic revision this release runs against; older stores need migration.
-SCHEMA_HEAD = "m23_mailbox_notice_seen_at"
+SCHEMA_HEAD = "m25_board_tools"
 
 
 def private_file(path: Path) -> bytes:

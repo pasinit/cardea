@@ -1084,3 +1084,17 @@ def test_a_running_call_finishes_and_settles_after_its_client_leaves(
     task_id = kernel.submit(kernel.auth.validate("supervisor"), run_request()).task.task_id
     assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
     assert len(host.starts) == 1 and timed.active == 0
+
+
+def test_artifact_count_limit_matches_env_try() -> None:
+    import base64
+
+    import pytest
+
+    from cardea.service.artifacts import MAX_ARTIFACTS, ArtifactRefused, decode
+
+    assert MAX_ARTIFACTS == 16  # seven pages at two widths, the report and the DOM
+    blob = base64.b64encode(b"x").decode()
+    assert len(decode({f"a{n}.png": blob for n in range(16)}, 1024)) == 16
+    with pytest.raises(ArtifactRefused, match="at most 16 artifacts"):
+        decode({f"a{n}.png": blob for n in range(17)}, 1024)
