@@ -74,9 +74,14 @@ def configure(
         "max_post_bytes=excluded.max_post_bytes,"
         "max_posts_per_member_per_day=excluded.max_posts_per_member_per_day,"
         "updated_at=excluded.updated_at",
-        (namespace, json.dumps(channels), max_post_bytes, max_posts_per_member_per_day,
-         now().isoformat()),
-    )  # fmt: skip
+        (
+            namespace,
+            json.dumps(channels),
+            max_post_bytes,
+            max_posts_per_member_per_day,
+            now().isoformat(),
+        ),
+    )
 
 
 def disable(conn: sa.Connection, namespace: str) -> None:
@@ -230,9 +235,7 @@ class Board:
                 raise OperationRejected("No such channel on this board", "channel_not_found")
             limit = int(settings["max_post_bytes"])
         if len(body.encode()) > limit:
-            raise OperationRejected(
-                f"A post may be at most {limit} bytes", "post_too_large"
-            )
+            raise OperationRejected(f"A post may be at most {limit} bytes", "post_too_large")
         if not body.strip():
             raise OperationRejected("A post needs text", "invalid_arguments")
         texts = {"body": body}
