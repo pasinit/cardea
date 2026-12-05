@@ -76,7 +76,7 @@ Checked 2026-10-15.
 3. **Never as text.** Only bytes with the PNG signature are decoded, and an image over 40 megapixels is not decoded at all. An artifact that cannot be read is named as skipped. Image bytes never enter a text block, and an image failure never fails the call.
 4. **Stream bound.** The Claude Code CLI echoes each tool result, images included, to the SDK as one stream message. The SDK reads at most 1 MiB per message by default and would end the session on a larger one, so the harness sets `max_buffer_size` to 32 MiB.
 
-Workspace runs keep `cardea-artifact`, for the files themselves. Captures that `env.try` took at a reduced device scale to fit its 1 MiB artifact budget stay small; this revision does not change capture size.
+Workspace runs keep `cardea-artifact`, for the files themselves. Capture size is the [ADR-038 amendment of 2026-12-05](038-throwaway-test-environments.md#amendment-2026-12-05-screenshots-at-full-css-pixel-width): screenshots now stay at full CSS-pixel width.
 
 ## Limits and open items
 

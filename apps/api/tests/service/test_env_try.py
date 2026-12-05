@@ -134,7 +134,7 @@ print("scenario", sys.argv[1], "mode", mode)
 print("token ghp_" + "a" * 30)
 pathlib.Path("out").mkdir(exist_ok=True)
 pathlib.Path("out/report.json").write_text(json.dumps({"mode": mode, "env": sorted(os.environ)}))
-pathlib.Path("out/big.bin").write_bytes(b"x" * 300000)
+pathlib.Path("out/big.bin").write_bytes(b"x" * 600000)
 sys.exit(0 if mode == "good" else 3)
 """
 

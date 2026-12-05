@@ -12,7 +12,7 @@ One call, nothing kept afterwards:
    scratch `HOME`, the profile's egress proxy, and the catalog's fixed variables.
 3. **Collect.** Per scenario: `pass`, `fail`, `timeout`, `error` (it could not start) or
    `not_run` (the deadline passed first); the exit status and duration; a scrubbed log tail
-   of at most 4 KiB; and the catalog's artifact paths, each at most 256 KiB and 1 MiB in
+   of at most 4 KiB; and the catalog's artifact paths, each at most 512 KiB, 2 MiB and 16 files in
    all, returned as artifacts the kernel stores as objects. Anything over a limit is
    dropped and counted.
 4. **Isolation.** The worker is non-dumpable and a child subreaper, each scenario runs in
@@ -69,9 +69,11 @@ TIER = "process"
 # The refusal when a scenario's processes cannot be contained.
 CODE = "env_isolation_failed"
 MAX_TAIL = 4096
-MAX_ARTIFACT = 256 * 1024
-MAX_ARTIFACTS_TOTAL = 1024 * 1024
-MAX_ARTIFACT_FILES = 8
+# Sized for the `screenshots` scenario at full CSS-pixel width (ADR-038 amendment
+# 2026-12-05): seven pages at two widths, a report and the DOM.
+MAX_ARTIFACT = 512 * 1024
+MAX_ARTIFACTS_TOTAL = 2 * 1024 * 1024
+MAX_ARTIFACT_FILES = 16
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 BASE_PATH = "/usr/local/bin:/usr/bin:/bin"
 PROXY = PROXY_VARIABLES
