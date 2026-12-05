@@ -19,7 +19,7 @@ and receipted by the shared invocation core. What the kernel enforces, never the
 
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import sqlalchemy as sa
@@ -65,21 +65,23 @@ def configure(
     channels: list[str],
     max_post_bytes: int,
     max_posts_per_member_per_day: int,
+    retention_days: int = 90,
 ) -> None:
     """Switch the namespace's board on, or change its channels and limits (host owner)."""
     conn.exec_driver_sql(
         "INSERT INTO board_settings(namespace,channels_json,max_post_bytes,"
-        "max_posts_per_member_per_day,updated_at) VALUES (?,?,?,?,?) "
+        "max_posts_per_member_per_day,updated_at,retention_days) VALUES (?,?,?,?,?,?) "
         "ON CONFLICT(namespace) DO UPDATE SET channels_json=excluded.channels_json,"
         "max_post_bytes=excluded.max_post_bytes,"
         "max_posts_per_member_per_day=excluded.max_posts_per_member_per_day,"
-        "updated_at=excluded.updated_at",
+        "updated_at=excluded.updated_at,retention_days=excluded.retention_days",
         (
             namespace,
             json.dumps(channels),
             max_post_bytes,
             max_posts_per_member_per_day,
             now().isoformat(),
+            retention_days,
         ),
     )
 
@@ -87,6 +89,121 @@ def configure(
 def disable(conn: sa.Connection, namespace: str) -> None:
     """Switch the board off; its posts stay and return when it is switched on again."""
     conn.exec_driver_sql("DELETE FROM board_settings WHERE namespace=?", (namespace,))
+
+
+ARCHIVE_EVERY = timedelta(hours=24)
+
+
+def archive(conn: sa.Connection, namespace: str, at: datetime) -> int:
+    """Archive the namespace's unpinned posts older than its retention window; return how many.
+
+    Archived posts stay stored and searchable (flagged), but leave default reads. Pinned posts
+    never expire. A post exactly `retention_days` old is kept."""
+    settings = conn.exec_driver_sql(
+        "SELECT retention_days FROM board_settings WHERE namespace=?", (namespace,)
+    ).first()
+    if settings is None:
+        return 0
+    cutoff = (at - timedelta(days=int(settings[0]))).isoformat()
+    done = conn.exec_driver_sql(
+        "UPDATE board_posts SET archived_at=? WHERE namespace=? AND archived_at IS NULL "
+        "AND pinned_by IS NULL AND created_at<?",
+        (at.isoformat(), namespace, cutoff),
+    ).rowcount
+    conn.exec_driver_sql(
+        "UPDATE board_settings SET last_archive_at=? WHERE namespace=?", (at.isoformat(), namespace)
+    )
+    return int(done)
+
+
+def archive_due(database: Database, at: datetime) -> int:
+    """The daily job: archive every board whose last run is a day old. Safe to call often and
+    after a crash, because the run time is stored and the archive is idempotent."""
+    total = 0
+    with database.engine.begin() as conn:
+        rows = conn.exec_driver_sql(
+            "SELECT namespace, last_archive_at FROM board_settings"
+        ).all()
+        for namespace, last in rows:
+            if last is None or datetime.fromisoformat(last) <= at - ARCHIVE_EVERY:
+                total += archive(conn, namespace, at)
+    return total
+
+
+def status(conn: sa.Connection, namespace: str) -> dict[str, JsonValue]:
+    """Post counts and the stored size of a namespace's board, for the status page."""
+    row = conn.exec_driver_sql(
+        "SELECT count(*), coalesce(sum(archived_at IS NOT NULL), 0), "
+        "coalesce(sum(length(CAST(body AS BLOB)) + length(CAST(coalesce(title,'') AS BLOB))), 0) "
+        "FROM board_posts WHERE namespace=?",
+        (namespace,),
+    ).one()
+    settings = conn.exec_driver_sql(
+        "SELECT retention_days, last_archive_at FROM board_settings WHERE namespace=?",
+        (namespace,),
+    ).first()
+    return {
+        "enabled": settings is not None,
+        "posts": int(row[0]),
+        "archived": int(row[1]),
+        "bytes": int(row[2]),
+        "retention_days": settings[0] if settings else None,
+        "last_archive_at": settings[1] if settings else None,
+    }
+
+
+def export(conn: sa.Connection, namespace: str) -> str:
+    """Every post of the namespace, archived ones too and whole text, as JSON (owner)."""
+    posts = [
+        {
+            "post_id": r["post_id"],
+            "channel": r["channel"],
+            "author": r["author_id"],
+            "title": r["title"],
+            "body": r["body"],
+            "parent_id": r["parent_id"],
+            "mentions": json.loads(r["mentions_json"]) if r["mentions_json"] else [],
+            "created_at": r["created_at"],
+            "pinned_by": r["pinned_by"],
+            "pinned_at": r["pinned_at"],
+            "archived_at": r["archived_at"],
+        }
+        for r in conn.exec_driver_sql(
+            "SELECT * FROM board_posts WHERE namespace=? ORDER BY post_id", (namespace,)
+        )
+        .mappings()
+        .all()
+    ]
+    return json.dumps({"namespace": namespace, "posts": posts}, indent=2)
+
+
+def purge(
+    conn: sa.Connection, namespace: str, *, actor: str, confirm: str, at: datetime
+) -> int:
+    """Delete all of a switched-off board's data (owner). `confirm` must repeat the namespace.
+    Leaves a `board_purges` row; returns the number of posts deleted."""
+    if conn.exec_driver_sql(
+        "SELECT 1 FROM board_settings WHERE namespace=?", (namespace,)
+    ).first():
+        raise Fault("board_enabled", "Switch the board off before purging it", 409)
+    if confirm != namespace:
+        raise Fault("confirmation_required", "Repeat the namespace to confirm the purge", 400)
+    ids = [
+        r[0]
+        for r in conn.exec_driver_sql(
+            "SELECT post_id FROM board_posts WHERE namespace=?", (namespace,)
+        )
+    ]
+    for post_id in ids:
+        conn.exec_driver_sql("DELETE FROM board_fts WHERE rowid=?", (post_id,))
+    # Replies point at their post, so delete newest first.
+    conn.exec_driver_sql("DELETE FROM board_posts WHERE namespace=? AND parent_id IS NOT NULL", (namespace,))
+    conn.exec_driver_sql("DELETE FROM board_posts WHERE namespace=?", (namespace,))
+    conn.exec_driver_sql(
+        "INSERT INTO board_purges(namespace,actor,posts_deleted,purged_at) VALUES (?,?,?,?)",
+        (namespace, actor, len(ids), at.isoformat()),
+    )
+    return len(ids)
 
 
 def _view(row: sa.RowMapping) -> dict[str, JsonValue]:
@@ -106,6 +223,7 @@ def _view(row: sa.RowMapping) -> dict[str, JsonValue]:
         "created_at": row["created_at"],
         "pinned_by": row["pinned_by"],
         "pinned_at": row["pinned_at"],
+        "archived": row["archived_at"] is not None,
     }
 
 
@@ -328,6 +446,7 @@ class Board:
             rows = list(
                 conn.exec_driver_sql(
                     f"SELECT * FROM board_posts WHERE namespace=? AND {clause} AND post_id>? "
+                    "AND archived_at IS NULL "
                     "ORDER BY post_id LIMIT ?",
                     tuple(params),
                 )
