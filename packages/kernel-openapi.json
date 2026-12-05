@@ -2960,6 +2960,9 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "supervisor_mail": {
+            "$ref": "#/components/schemas/OverviewSupervisorMail"
           }
         },
         "required": [
@@ -2973,6 +2976,7 @@
           "pools",
           "collections",
           "mailbox",
+          "supervisor_mail",
           "approvals",
           "spend",
           "journal"
@@ -5267,6 +5271,18 @@
             ],
             "title": "Title"
           },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the record last changed: its last progress (UTC).",
+            "title": "Updated At"
+          },
           "waiting_on": {
             "anyOf": [
               {
@@ -5669,6 +5685,72 @@
           "expectations_truncated"
         ],
         "title": "OverviewSpend",
+        "type": "object"
+      },
+      "OverviewSupervisorMail": {
+        "additionalProperties": false,
+        "description": "Member mail to the supervisor not answered since: the supervisor has not written to\nthe sender, its pool or the group after it.",
+        "properties": {
+          "items": {
+            "description": "Oldest first, at most 10.",
+            "items": {
+              "$ref": "#/components/schemas/OverviewSupervisorMessage"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "oldest_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest At"
+          },
+          "unanswered": {
+            "title": "Unanswered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unanswered",
+          "oldest_at",
+          "items"
+        ],
+        "title": "OverviewSupervisorMail",
+        "type": "object"
+      },
+      "OverviewSupervisorMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "preview": {
+            "description": "The message's text, cut to 240 characters.",
+            "title": "Preview",
+            "type": "string"
+          },
+          "sent_at": {
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "from",
+          "sent_at",
+          "preview"
+        ],
+        "title": "OverviewSupervisorMessage",
         "type": "object"
       },
       "Readiness": {

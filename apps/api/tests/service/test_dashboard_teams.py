@@ -579,3 +579,13 @@ def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
     bare = module.TeamsBackend({"dev": lambda: fixture()})
     assert call(bare, "POST", "/api/release", body)[0] == 404
     assert len(seen) == 1
+
+
+def test_needs_you_lists_unanswered_mail_and_items_held_without_progress() -> None:
+    script = (KIT / "dashboard_teams.js").read_text()
+    for text in ("view.supervisor_mail", "asked you", "with no change for", "STUCK_SECONDS"):
+        assert text in script
+    # The fixture the screenshots render carries both, so the strip is visible there.
+    fixture = json.loads((KIT / "dashboard.fixture.json").read_text())
+    assert fixture["supervisor_mail"]["unanswered"] == 1
+    assert fixture["collections"][0]["claimed"][0]["updated_at"]

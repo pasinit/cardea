@@ -265,6 +265,9 @@ class OverviewClaim(Record):
     claimed_at: str | None
     age_seconds: int | None
     lease_expires_at: str | None
+    updated_at: str | None = Field(
+        default=None, description="When the record last changed: its last progress (UTC)."
+    )
     waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
         default=None,
         description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
@@ -294,6 +297,22 @@ class OverviewAddress(Record):
 class OverviewMailbox(Record):
     addresses: list[OverviewAddress]
     truncated: int
+
+
+class OverviewSupervisorMessage(Record):
+    message_id: str
+    sender: str = Field(alias="from")
+    sent_at: str
+    preview: str = Field(description="The message's text, cut to 240 characters.")
+
+
+class OverviewSupervisorMail(Record):
+    """Member mail to the supervisor not answered since: the supervisor has not written to
+    the sender, its pool or the group after it."""
+
+    unanswered: int
+    oldest_at: str | None
+    items: list[OverviewSupervisorMessage] = Field(description="Oldest first, at most 10.")
 
 
 class OverviewApproval(Record):
@@ -362,6 +381,7 @@ class GroupOverview(Wire):
     pools: list[OverviewPool]
     collections: list[OverviewCollection]
     mailbox: OverviewMailbox
+    supervisor_mail: OverviewSupervisorMail
     approvals: OverviewApprovals
     spend: OverviewSpend
     journal: OverviewJournal

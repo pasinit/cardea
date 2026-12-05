@@ -26,6 +26,10 @@ MAX_CLAIMS_PER_MEMBER = 8
 MAX_CLAIMED_PER_COLLECTION = 20
 MAX_ADDRESSES = 50
 MAX_APPROVALS = 20
+# Unanswered member mail to the supervisor, shown oldest first (ADR-034 amendment 2026-12-05).
+MAX_SUPERVISOR_MAIL = 10
+SUPERVISOR_MAIL_SCAN = 200
+PREVIEW_CHARS = 240
 MAX_EXPECTATIONS = 20
 DEFAULT_EVENTS = 20
 MAX_EVENTS = 100
@@ -144,10 +148,11 @@ def _collections(
                 "claimed_at": row["claimed_at"],
                 "age_seconds": _age(at, row["claimed_at"]),
                 "lease_expires_at": row["lease_expires_at"],
+                "updated_at": row["updated_at"],
                 **waiting.shown(row["state"], row["waiting_on"], row["waiting_since"]),
             }
             for row in conn.exec_driver_sql(
-                "SELECT r.record_id,r.state,r.holder,r.claim_epoch,r.lease_expires_at,"
+                "SELECT r.record_id,r.state,r.holder,r.claim_epoch,r.lease_expires_at,r.updated_at,"
                 "json_extract(r.data_json,'$.title') AS title,"
                 "json_extract(r.data_json,'$.waiting_on') AS waiting_on,"
                 "json_extract(r.data_json,'$.waiting_since') AS waiting_since,"
@@ -199,6 +204,79 @@ def _mailbox(
             for address, pending, leased, dead, consumed in rows[:MAX_ADDRESSES]
         ],
         "truncated": max(0, len(rows) - MAX_ADDRESSES),
+    }
+
+
+def _preview(parts_json: str) -> str:
+    try:
+        parts = json.loads(parts_json)
+    except ValueError:
+        return ""
+    text = " ".join(
+        str(p["text"]) for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)
+    )
+    return text[:PREVIEW_CHARS]
+
+
+def _supervisor_mail(
+    conn: sa.Connection,
+    namespace: str,
+    group: str,
+    supervisor: str,
+    members: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Member mail to the supervisor that the supervisor has not answered yet.
+
+    Nothing consumes a supervisor's mail, so delivery state cannot tell read from unread.
+    A message counts as answered once the supervisor wrote to its sender afterwards, to the
+    sender itself, its pool or the whole group. A question to the owner otherwise waits
+    unseen (2026-12-05: a team lead's two questions stayed pending for two days)."""
+    pool_of = {str(m["principal_id"]): str(m["pool"]) for m in members}
+    if not pool_of:
+        return {"unanswered": 0, "oldest_at": None, "items": []}
+    names = list(pool_of)
+    asked = conn.exec_driver_sql(
+        "SELECT m.message_id,m.sender_id,m.created_at,m.parts_json FROM mailbox_messages m "
+        "WHERE m.namespace=? AND m.kind='message' AND m.to_kind='instance' AND m.to_address=? "
+        f"AND m.sender_id IN {_in(names)} ORDER BY m.created_at DESC LIMIT ?",
+        (namespace, supervisor, *names, SUPERVISOR_MAIL_SCAN),
+    ).mappings()
+    rows = list(asked)
+    if not rows:
+        return {"unanswered": 0, "oldest_at": None, "items": []}
+    since = min(str(r["created_at"]) for r in rows)
+    answers = conn.exec_driver_sql(
+        "SELECT to_kind,to_address,created_at FROM mailbox_messages "
+        "WHERE namespace=? AND sender_id=? AND kind='message' AND created_at>?",
+        (namespace, supervisor, since),
+    ).all()
+
+    def answered(sender: str, at: str) -> bool:
+        pool = f"{group}.{pool_of[sender]}"
+        return any(
+            str(when) > at
+            and (
+                (kind == "instance" and address == sender)
+                or (kind == "pool" and address == pool)
+                or (kind == "group" and address == group)
+            )
+            for kind, address, when in answers
+        )
+
+    open_ = [r for r in rows if not answered(str(r["sender_id"]), str(r["created_at"]))]
+    open_.sort(key=lambda r: str(r["created_at"]))
+    return {
+        "unanswered": len(open_),
+        "oldest_at": open_[0]["created_at"] if open_ else None,
+        "items": [
+            {
+                "message_id": r["message_id"],
+                "from": r["sender_id"],
+                "sent_at": r["created_at"],
+                "preview": _preview(str(r["parts_json"])),
+            }
+            for r in open_[:MAX_SUPERVISOR_MAIL]
+        ],
     }
 
 
@@ -368,6 +446,9 @@ def overview(
             "collections": _collections(conn, namespace, tuple(spec.collections), at),
             "mailbox": _mailbox(
                 conn, namespace, principals, [f"{name}.{p['name']}" for p in pools]
+            ),
+            "supervisor_mail": _supervisor_mail(
+                conn, namespace, name, str(group["supervisor_id"]), members
             ),
             "approvals": _approvals(conn, namespace, name),
             "spend": _spend(conn, namespace, name, spec, at),
