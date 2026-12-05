@@ -337,4 +337,7 @@ def test_only_the_tries_evidence_is_optional() -> None:
     assert queries.pop(("vcs.open_change", "existing")) is True
     # merge's `tries` evidence is optional only for changes without a try.
     assert queries.pop(("vcs.merge", "tries")) is True
+    # merge's `starts` is optional because record_id is: without it only the opener and
+    # hand-overs decide who may merge (merge_owner ignores unnarrowed starts).
+    assert queries.pop(("vcs.merge", "starts")) is True
     assert queries and not any(queries.values())
