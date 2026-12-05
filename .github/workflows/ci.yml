@@ -24,6 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: cd apps/api && uv sync --locked
+      - run: python3 packaging/preview_diag.py; exit 1
       - run: make lint-api 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
       - run: make typecheck-api 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
       - name: Fetch the pinned OpenCode binary (ADR-033)
