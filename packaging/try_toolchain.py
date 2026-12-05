@@ -171,7 +171,9 @@ def check_packages(
         raise PackageError(f"package_unknown: not in Debian {SUITE}: {', '.join(missing)}")
 
 
-def mmdebstrap_argv(target: Path, uv: Path, packages: tuple[str, ...] | list[str] = PACKAGES) -> list[str]:
+def mmdebstrap_argv(
+    target: Path, uv: Path, packages: tuple[str, ...] | list[str] = PACKAGES
+) -> list[str]:
     # mmdebstrap's root mode makes every mount of the namespace it runs in private. Run in
     # the host's namespace, it left `/` private, and systemd then silently stopped giving
     # units their LoadCredential files: every credentialed confined worker (session,
