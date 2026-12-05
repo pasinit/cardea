@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import httpx2
 import pytest
+from claude_agent_sdk import ClaudeAgentOptions
 from fastapi.testclient import TestClient
 from mcp import types
 from mcp.client.session import ClientSession
@@ -951,6 +952,8 @@ def test_claude_session_has_no_builtin_tools_or_host_settings(
     assert options["env"]["SMTP_PASSWORD"] == ""
     assert "PATH" not in options["env"]
     assert options["mcp_servers"]["cardea"]["headers"] == {"Authorization": "Bearer t"}
+    # A tool result with screenshots is one large stream message; the SDK must read it.
+    assert ClaudeAgentOptions(**options).max_buffer_size == 32 * 1048576
     with pytest.raises(ValueError):
         ClaudeAgentSession(model=None)
 

@@ -28,7 +28,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from cardea.service import loopback
+from cardea.service import loopback, tool_images
 
 # A call: tool name, arguments, and whether its client has given up on it.
 CallTool = Callable[[str, dict[str, Any], Callable[[], bool]], Awaitable[types.CallToolResult]]
@@ -254,6 +254,7 @@ class ToolEndpoint:
         upload: Upload | None = None,
         memory: Upload | None = None,
         read_artifact: ReadArtifact | None = None,
+        images: ReadArtifact | None = None,
     ) -> None:
         # The one loopback address a confined session may reach (ADR-028).
         self.host = host
@@ -266,6 +267,9 @@ class ToolEndpoint:
         # Set only for a run with a workspace: each call's artifacts by call id (`c1`, ...).
         self.read_artifact = read_artifact
         self.fetchable: dict[str, dict[str, dict[str, Any]]] = {}
+        # Set for any run: a successful result's PNG artifacts reach the model as MCP image
+        # content, so a session without file tools can still see its screenshots.
+        self.images = images
         self.port = 0
         # Authenticated tools/list requests served; a harness that never lists tools never
         # connected to its tools (ADR-033).
@@ -302,7 +306,7 @@ class ToolEndpoint:
             result = await call(
                 params.name, dict(params.arguments or {}), gone.is_set if gone else _never
             )
-            return self._offer(result)
+            return self._offer(await self._show_images(result))
 
         server: Server[Any] = Server(
             "cardea", version="1", on_list_tools=list_tools, on_call_tool=call_tool
@@ -319,6 +323,24 @@ class ToolEndpoint:
         )
         fetch = self._fetch if self.read_artifact is not None else None
         return _Bearer(_Uploads(_Abandonment(app), self.upload, self.memory, fetch), self.token)
+
+    async def _show_images(self, result: types.CallToolResult) -> types.CallToolResult:
+        """Add a successful result's PNG artifacts as MCP image content (tiles within the
+        model's limits), after a text block that names each one. Never fails the call."""
+        if self.images is None or result.is_error:
+            return result
+        found = listed_artifacts(result.structured_content)
+        if not any(tool_images.is_png(path, artifact) for path, artifact in found.items()):
+            return result
+        try:
+            shown = await asyncio.to_thread(tool_images.show, found, self.images)
+        except Exception:  # images are a view of the result, never a reason to lose it
+            return result
+        note = shown.note()
+        if not note:
+            return result
+        content = [*result.content, types.TextContent(type="text", text=note), *shown.blocks]
+        return result.model_copy(update={"content": content})
 
     def _offer(self, result: types.CallToolResult) -> types.CallToolResult:
         """Keep a successful result's artifacts fetchable by a new call id, and say so in the
