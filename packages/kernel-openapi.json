@@ -7405,32 +7405,6 @@
         "title": "StatusCalls",
         "type": "object"
       },
-      "StatusCapability": {
-        "additionalProperties": false,
-        "properties": {
-          "expires_at": {
-            "description": "Unix seconds.",
-            "title": "Expires At",
-            "type": "number"
-          },
-          "mode": {
-            "title": "Mode",
-            "type": "string"
-          },
-          "operation": {
-            "description": "The grant, as the policy names it: `mail:<address>`, ...",
-            "title": "Operation",
-            "type": "string"
-          }
-        },
-        "required": [
-          "operation",
-          "mode",
-          "expires_at"
-        ],
-        "title": "StatusCapability",
-        "type": "object"
-      },
       "StatusCeiling": {
         "additionalProperties": false,
         "properties": {
@@ -7820,22 +7794,11 @@
       },
       "StatusMember": {
         "additionalProperties": false,
-        "description": "`GET /v0.2/groups/{name}/status/members/{member}`: grants and memory, supervisor only.",
+        "description": "`GET /v0.2/groups/{name}/status/members/{member}`: permissions, memory; supervisor only.",
         "properties": {
           "as_of": {
             "title": "As Of",
             "type": "string"
-          },
-          "capabilities": {
-            "items": {
-              "$ref": "#/components/schemas/StatusCapability"
-            },
-            "title": "Capabilities",
-            "type": "array"
-          },
-          "capabilities_truncated": {
-            "title": "Capabilities Truncated",
-            "type": "integer"
           },
           "disabled": {
             "title": "Disabled",
@@ -7855,6 +7818,17 @@
           "namespace": {
             "title": "Namespace",
             "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/StatusPermission"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "permissions_truncated": {
+            "title": "Permissions Truncated",
+            "type": "integer"
           },
           "pool": {
             "title": "Pool",
@@ -7879,8 +7853,8 @@
           "pool",
           "state",
           "disabled",
-          "capabilities",
-          "capabilities_truncated",
+          "permissions",
+          "permissions_truncated",
           "memory"
         ],
         "title": "StatusMember",
@@ -8112,6 +8086,45 @@
           "role"
         ],
         "title": "StatusParty",
+        "type": "object"
+      },
+      "StatusPermission": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Whether a run of the member admitted now could call it.",
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "operation": {
+            "description": "The operation, as tools name it: `mail:<address>`, ...",
+            "title": "Operation",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paused",
+                  "not_granted",
+                  "expired"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, when not allowed: the team is paused, the authority to grant it is missing, or it has lapsed.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "operation",
+          "allowed",
+          "reason"
+        ],
+        "title": "StatusPermission",
         "type": "object"
       },
       "StatusRecipient": {

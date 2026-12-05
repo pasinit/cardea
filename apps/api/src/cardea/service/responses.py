@@ -461,10 +461,13 @@ class StatusRuns(StatusSection):
     next: str | None = Field(description="Pass as `after` for the next page.")
 
 
-class StatusCapability(Record):
-    operation: str = Field(description="The grant, as the policy names it: `mail:<address>`, ...")
-    mode: str
-    expires_at: float = Field(description="Unix seconds.")
+class StatusPermission(Record):
+    operation: str = Field(description="The operation, as tools name it: `mail:<address>`, ...")
+    allowed: bool = Field(description="Whether a run of the member admitted now could call it.")
+    reason: Literal["paused", "not_granted", "expired"] | None = Field(
+        description="Why not, when not allowed: the team is paused, the authority to grant it "
+        "is missing, or it has lapsed."
+    )
 
 
 class StatusMemoryFile(Record):
@@ -483,14 +486,14 @@ class StatusMemory(Record):
 
 
 class StatusMember(StatusSection):
-    """`GET /v0.2/groups/{name}/status/members/{member}`: grants and memory, supervisor only."""
+    """`GET /v0.2/groups/{name}/status/members/{member}`: permissions, memory; supervisor only."""
 
     member: str
     pool: str
     state: str
     disabled: bool
-    capabilities: list[StatusCapability]
-    capabilities_truncated: int
+    permissions: list[StatusPermission]
+    permissions_truncated: int
     memory: StatusMemory
 
 

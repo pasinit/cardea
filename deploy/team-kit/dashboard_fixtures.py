@@ -401,11 +401,15 @@ class Team:
             principal = self.member(f"{spec['pool']}.{spec['ordinal']}")
             granted = grants.get(spec["pool"], [])
             members[principal] = {
-                "capabilities": [
-                    {"operation": op, "mode": mode, "expires_at": NOW.timestamp() + 7 * 86400}
+                "permissions": [
+                    {
+                        "operation": op,
+                        "allowed": mode == "allow",
+                        "reason": None if mode == "allow" else "not_granted",
+                    }
                     for op, mode in granted
                 ],
-                "capabilities_truncated": 0,
+                "permissions_truncated": 0,
                 "memory": self.memory(spec),
                 "runs": self.runs.get(principal, []),
             }

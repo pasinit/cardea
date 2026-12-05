@@ -169,18 +169,25 @@ function describe(operation) {
   return [w[0], scope ? (w[1] ? `${w[1]} ${scope}` : scope) : "Everything"];
 }
 
+// The kernel's reasons, in plain words; the page shows what the kernel says and computes nothing.
+const WHY_NOT = {
+  paused: "Not allowed: the team is paused",
+  not_granted: "Not allowed: not granted",
+  expired: "Not allowed: expired",
+};
+
 function capabilities() {
   const target = document.getElementById("cap-body");
-  const list = detail.capabilities;
-  if (!list.length) return target.replaceChildren(note("This member holds no grants."));
-  const rows = list.map((c) => {
-    const [action, scope] = describe(c.operation);
-    const allowed = c.mode === "allow";
-    return [action, scope, el("span", allowed ? "Allowed" : "Not allowed", allowed ? "ok" : "no")];
+  const list = detail.permissions;
+  if (!list.length) return target.replaceChildren(note("This member has no permissions."));
+  const rows = list.map((p) => {
+    const [action, scope] = describe(p.operation);
+    const status = p.allowed ? "Allowed" : WHY_NOT[p.reason] || "Not allowed";
+    return [action, scope, el("span", status, p.allowed ? "ok" : "no")];
   });
   target.replaceChildren(table(["Action", "Scope", "Status"], rows));
-  if (detail.capabilities_truncated) target.append(note(`${detail.capabilities_truncated} more not shown.`));
-  target.append(note("Read-only here. The kernel checks every call against these grants as it happens."));
+  if (detail.permissions_truncated) target.append(note(`${detail.permissions_truncated} more not shown.`));
+  target.append(note("What a run of this member could do now, as the kernel decides it. The kernel checks every call again as it happens."));
 }
 
 function memory() {

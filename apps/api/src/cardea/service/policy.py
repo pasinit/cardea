@@ -2,6 +2,7 @@
 
 import json
 import time
+from collections.abc import Iterable
 
 import casbin  # type: ignore[import-untyped]
 import rfc8785
@@ -46,6 +47,10 @@ def recovery_prefix(conn: sa.Connection) -> str | None:
 
 # What a supervisor may do to the tasks it supervises without the task holding the right.
 SUPERVISOR_OVERSIGHT = frozenset({"tasks.inspect", "tasks.cancel", "events.read"})
+
+
+# The only reasons `Policy.effective` gives: a public contract, not how authority is made up.
+EFFECTIVE_REASONS = ("paused", "not_granted", "expired")
 
 
 def _missing(grant: str, holder: str) -> dict[str, str]:
@@ -202,21 +207,65 @@ class Policy:
                 raise Fault("parent_binding", "Child must retain its supervisor and namespace")
             self.ceiling(request.parent_task_id, "tasks.submit")
         for operation in request.grants:
+            self.delegable(supervisor, request.namespace, operation)
             if operation.startswith(APPROVE_GRANT_PREFIX):
-                # `approve:<op>` (ADR-036): the supervisor holds `approve` on the operation
-                # and may delegate it, as the platform allows; rechecked at each decision.
-                approved = operation.removeprefix(APPROVE_GRANT_PREFIX)
-                self.require("platform", request.namespace, approved, "approve")
-                self.require(supervisor, request.namespace, approved, "approve")
-                self.require(supervisor, request.namespace, approved, "delegate")
                 continue
-            self.require("platform", request.namespace, operation)
-            self.require(supervisor, request.namespace, operation)
-            self.require(supervisor, request.namespace, operation, "delegate")
             if request.parent_task_id:
                 self.ceiling(request.parent_task_id, operation)
         if isinstance(request, HostObjectTaskRequest):
             self.object_read(supervisor, request.input_object)
+
+    def delegable(self, supervisor: str, namespace: str, operation: str) -> None:
+        """The live ceiling a run's grant needs at admission: the platform allows it and the
+        supervisor holds it and may delegate it. Raises `authority_denied` otherwise."""
+        if operation.startswith(APPROVE_GRANT_PREFIX):
+            # `approve:<op>` (ADR-036): the supervisor holds `approve` on the operation
+            # and may delegate it, as the platform allows; rechecked at each decision.
+            approved = operation.removeprefix(APPROVE_GRANT_PREFIX)
+            self.require("platform", namespace, approved, "approve")
+            self.require(supervisor, namespace, approved, "approve")
+            self.require(supervisor, namespace, approved, "delegate")
+            return
+        self.require("platform", namespace, operation)
+        self.require(supervisor, namespace, operation)
+        self.require(supervisor, namespace, operation, "delegate")
+
+    def effective(
+        self, supervisor: str, namespace: str, agent: str, grants: Iterable[str]
+    ) -> list[tuple[str, str | None]]:
+        """What a run of `agent` admitted now could do: each of `grants` with None when the
+        kernel would allow it, else one public reason (`EFFECTIVE_REASONS`). It runs the
+        admission checks themselves, so it cannot drift from enforcement; how the ceiling is
+        made up stays internal."""
+        paused = False
+        try:
+            self.principal(supervisor)
+            row = self.principal(agent)
+            self.principal(str(row["runtime_id"]))
+        except Fault:
+            paused = True
+        result: list[tuple[str, str | None]] = []
+        for operation in grants:
+            if paused:
+                result.append((operation, "paused"))
+                continue
+            try:
+                self.delegable(supervisor, namespace, operation)
+            except Fault:
+                result.append((operation, self._why(supervisor, namespace, operation)))
+                continue
+            result.append((operation, None))
+        return result
+
+    def _why(self, supervisor: str, namespace: str, operation: str) -> str:
+        """`expired` when the missing authority exists but has lapsed, else `not_granted`."""
+        name = operation.removeprefix(APPROVE_GRANT_PREFIX)
+        lapsed = self.conn.exec_driver_sql(
+            "SELECT 1 FROM policies WHERE principal_id IN ('platform',?) AND namespace=? "
+            "AND operation=? AND expires_at <= ? LIMIT 1",
+            (supervisor, namespace, name, time.time()),
+        ).first()
+        return "expired" if lapsed is not None else "not_granted"
 
     def object_read(self, supervisor: str, reference: ObjectVersion) -> float:
         """Require both namespace and exact-version ceilings; return their earliest expiry."""

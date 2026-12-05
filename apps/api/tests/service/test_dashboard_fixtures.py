@@ -17,9 +17,9 @@ from cardea.service.responses import (
     GroupOverview,
     MailMessage,
     StatusCall,
-    StatusCapability,
     StatusMailText,
     StatusMemory,
+    StatusPermission,
     StatusRun,
 )
 
@@ -80,8 +80,8 @@ def test_every_fixture_has_the_api_response_shapes(scenario: str) -> None:
     for reply in extras["replies"]:
         MailMessage.model_validate(reply)
     for detail in extras["members"].values():
-        for grant in detail["capabilities"]:
-            StatusCapability.model_validate(grant)
+        for permission in detail["permissions"]:
+            StatusPermission.model_validate(permission)
         StatusMemory.model_validate(detail["memory"])
         for run in detail["runs"]:
             StatusRun.model_validate(run)

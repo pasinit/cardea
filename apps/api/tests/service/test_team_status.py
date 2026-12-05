@@ -747,26 +747,43 @@ def test_member_shows_grants_and_memory(team: tuple[Kernel, str, str]) -> None:
     assert empty["memory"]["version"] is None and empty["memory"]["files"] == []
     assert empty["memory"]["limit_bytes"] == 1048576
     plant_memory(kernel, member, {"INDEX.md": "# Notes <b>x</b>", "notes/a.md": "hello"})
-    with kernel.database.engine.begin() as conn:
-        conn.exec_driver_sql(
-            "INSERT INTO policies(principal_id,namespace,operation,mode,expires_at) "
-            "VALUES (?,?,?,?,?)",
-            (member, "eng", "mail:eng-team.lead", "allow", 4_102_444_800),
-        )
-        conn.exec_driver_sql(
-            "INSERT INTO policies(principal_id,namespace,operation,mode,expires_at) "
-            "VALUES (?,?,?,?,?)",
-            (member, "eng", "mail:old", "allow", 1),
-        )
     view = status(kernel, f"members/{member}").json()
     assert view["memory"]["version"] == 1 and view["memory"]["archive_bytes"] > 0
     assert [f["name"] for f in view["memory"]["files"]] == ["INDEX.md", "notes/a.md"]
     assert view["memory"]["files"][0]["text"] == "# Notes <b>x</b>"  # text, never markup
-    operations = [c["operation"] for c in view["capabilities"]]
-    assert "mail:eng-team.lead" in operations and "mail:old" not in operations
+    # The pool's grants, each as the kernel would decide it now: all allowed.
+    permissions = view["permissions"]
+    operations = [p["operation"] for p in permissions]
+    assert operations == sorted(operations) and set(ENG_POOLS["dev"][1]) <= set(operations)
+    assert all(p["allowed"] and p["reason"] is None for p in permissions)
     # Another member's memory is not this member's.
     other = status(kernel, "members/eng-team.lead.0").json()
     assert other["memory"]["files"] == []
+
+
+def test_member_permissions_say_why_not_without_internals(
+    team: tuple[Kernel, str, str],
+) -> None:
+    """A lapsed authority shows as `expired`, a paused team as `paused`; the view says only
+    the operation, whether it is allowed and the public reason."""
+    kernel, _, _ = team
+    member = "eng-team.dev.0"
+    lapsed = sorted(ENG_POOLS["dev"][1])[0]
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "UPDATE policies SET expires_at=1 WHERE principal_id='sup-eng' AND namespace='eng' "
+            "AND operation=? AND mode='delegate'",
+            (lapsed,),
+        )
+    permissions = status(kernel, f"members/{member}").json()["permissions"]
+    assert {k for p in permissions for k in p} == {"operation", "allowed", "reason"}
+    shown = {p["operation"]: p["reason"] for p in permissions}
+    assert shown[lapsed] == "expired"
+    assert all(reason is None for operation, reason in shown.items() if operation != lapsed)
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE principals SET disabled=1 WHERE principal_id=?", (member,))
+    permissions = status(kernel, f"members/{member}").json()["permissions"]
+    assert {p["reason"] for p in permissions} == {"paused"}
 
 
 def test_member_refuses_a_stranger_and_a_non_supervisor(team: tuple[Kernel, str, str]) -> None:
