@@ -259,7 +259,7 @@ The `cardea-env-ops` package installs `env.try` ([ADR-038](decisions/038-throwaw
 - **Evidence.** The result carries:
   - `passed`;
   - each scenario's `outcome`, exit code, duration and scrubbed log tail of at most 4 KiB;
-  - artifacts, up to 1 MiB, stored as objects.
+  - artifacts, at most 512 KiB each, 2 MiB and 16 files in all, stored as objects.
 - **Gating records.** Require a passing run on a transition with `requires_receipt: {operation: env.try, in: same_task, result: "result.passed == true"}`. Pass the record's ID as `record_id` so the receipt names the record.
 - **Reuse.** The same commit and scenarios within 24 hours return the first result (`cached: true`, `cached_receipt_id`), and nothing runs. The comparison also covers the worker profile, the catalog and the toolchain image.
   - `rerun: true` runs again, at most 3 times per commit per day (`429 env_rerun_limit`).

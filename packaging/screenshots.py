@@ -10,13 +10,15 @@ loopback interface. The pages are the HTML files HEAD adds under `docs/mocks/`, 
 `--page` (a path under the root) when it is given. Each page gets two screenshots as tall as
 the page, `p<N>-mobile-390.png` and `p<N>-desktop-1280.png` (N from 1, in path order, at most
 `MAX_PAGES`), written to `--out` (default `screenshots`), the scenario's artifact paths; the
-log names the page behind each N. `env.try` keeps at most 256 KiB per artifact and 1 MiB in
-all, so a screenshot over its share is retaken at a lower device pixel ratio, and a page that
-still does not fit fails. It needs only a loopback, so the catalog declares `network:
-loopback` and the scenario runs in the second phase, whose unit has no proxy and no route
-out. Chromium is also told to resolve nothing but `127.0.0.1`, so a page that names another
-host fails to load rather than reaching for it. The last line is `screenshots: PASS` or
-`screenshots: FAIL`; the exit status agrees.
+log names the page behind each N. `env.try` keeps at most 512 KiB per artifact and 2 MiB in
+all. A screenshot over its share (the budget left, split over the shots left) is first
+re-encoded as a 256-colour palette PNG, same pixels and size, when Pillow is installed (the
+toolchain image's `python3-pil`); only if it is still over is it retaken at a lower device
+pixel ratio, and a page that still does not fit fails. It needs only a loopback, so the
+catalog declares `network: loopback` and the scenario runs in the second phase, whose unit has
+no proxy and no route out. Chromium is also told to resolve nothing but `127.0.0.1`, so a
+page that names another host fails to load rather than reaching for it. The last line is
+`screenshots: PASS` or `screenshots: FAIL`; the exit status agrees.
 """
 
 import argparse
@@ -39,13 +41,19 @@ import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 
+try:  # Debian's python3-pil in the toolchain image; without it, shots are only retaken smaller
+    from PIL import Image
+except ImportError:  # pragma: no cover - depends on the image
+    Image = None  # type: ignore[assignment]
+
 WIDTHS: tuple[tuple[str, int, int], ...] = (("mobile-390", 390, 844), ("desktop-1280", 1280, 800))
 BROWSERS = ("chromium", "chromium-browser", "google-chrome")
 MOCKS = "docs/mocks"
-# env.try keeps artifacts of at most 256 KiB each and 1 MiB in all, and a scenario's artifact
-# paths are fixed in the catalog: two per page, so at most 16 files, 8 pages.
-MAX_BYTES = 256 * 1024
-MAX_TOTAL = 1024 * 1024
+# env.try keeps artifacts of at most 512 KiB each, 2 MiB and 16 files in all (ADR-038
+# amendment 2026-12-05), and a scenario's artifact paths are fixed in the catalog: two per
+# page plus the report and the DOM, so at most 7 pages.
+MAX_BYTES = 512 * 1024
+MAX_TOTAL = 2 * 1024 * 1024
 MAX_PAGES = 7
 # A text report of what each page shows, for a reader who cannot open images: one artifact.
 REPORT = "report.txt"
@@ -452,7 +460,28 @@ def shoot(
             return problem
         if target.stat().st_size <= limit:
             return ""
+        if compact(target) and target.stat().st_size <= limit:
+            return ""
     return f"{target.stat().st_size} bytes at scale {SCALES[-1]}, over its {limit} byte share"
+
+
+def compact(target: Path) -> bool:
+    """Re-encode `target` in place as a 256-colour palette PNG of the same pixel size, if
+    Pillow is present and the result is smaller. Screenshots of interfaces have few colours,
+    so this keeps every CSS pixel at about a third of the bytes."""
+    if Image is None:
+        return False
+    try:
+        with Image.open(target, formats=["PNG"]) as opened:
+            image = opened.convert("RGB")
+        out = io.BytesIO()
+        image.quantize(colors=256).save(out, format="PNG", optimize=True)
+    except Exception:  # not a PNG Pillow can read: leave it to the smaller retake
+        return False
+    if len(out.getvalue()) >= target.stat().st_size:
+        return False
+    target.write_bytes(out.getvalue())
+    return True
 
 
 def log_report() -> str:
@@ -474,7 +503,8 @@ def state_label(url: str) -> str:
 
 def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, str]]:
     results: list[tuple[str, bool, str]] = []
-    limit = min(MAX_BYTES, (MAX_TOTAL - REPORT_BYTES - DOM_BYTES) // (2 * max(len(urls), 1)))
+    budget = MAX_TOTAL - REPORT_BYTES - DOM_BYTES
+    shots = len(urls) * len(WIDTHS)
     with tempfile.TemporaryDirectory(prefix="shots-") as scratch:
         for number, url in enumerate(urls, 1):
             name = url.split("/", 3)[-1]
@@ -485,8 +515,13 @@ def capture(binary: str, urls: list[str], out: Path) -> list[tuple[str, bool, st
             for kind, width, tall in WIDTHS:
                 label = f"p{number}-{kind}"
                 target = out / f"{label}.png"
+                # What is left, split over the shots left: a small page leaves room for a
+                # long one.
+                limit = min(MAX_BYTES, budget // max(shots, 1))
                 problem = shoot(binary, Path(scratch), url, (label, width, tall), target, limit)
                 results.append((label, not problem, problem))
+                shots -= 1
+                budget -= target.stat().st_size if target.is_file() else 0
                 if named and target.is_file():  # the catalog fixes p<N>; this name is for readers
                     shutil.copyfile(target, out / f"{named}-{width}.png")
     return results

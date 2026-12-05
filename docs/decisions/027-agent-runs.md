@@ -63,6 +63,21 @@ Checked 2026-10-15.
 
 **Gap and custom scope.** The MCP Python SDK (`mcp` 2.2.0) in stateless JSON-response mode serves each POST on a fresh transport and never reads the connection after the request body. A cancellation, sent on its own POST, never reaches the request it names, and a disconnect is not observed. The endpoint therefore wraps the MCP app in a small ASGI layer: it reads the body itself, replays it to the app, watches the connection for `http.disconnect`, and maps `tools/call` request ids to their requests for cancellation notices. No standard or library option provides this for stateless JSON mode. A harness that neither disconnects nor sends a cancellation when it gives up leaves its call to finish normally. That is safe, but the work is wasted.
 
+## Revision 2026-12-05: screenshots as image content
+
+**Problem.** `env.try` returns screenshots as stored artifacts (ADR-038). Only a run with a workspace could see them, by saving them with `cardea-artifact get` and opening them with its file tool. A reviewer run without a workspace (UX, PM) has no file tools, so it could not see a screenshot at all, and reviews of UI changes stalled.
+
+**Standard reused.** MCP tool results carry images natively: an `ImageContent` block (`type: image`, base64 `data`, `mimeType`). Claude Code passes such blocks to the model as images. No bespoke channel is added. Decoding, scaling and tiling use Pillow (13.0.0, HPND licence, maintained), the standard Python imaging library.
+
+**Decision.**
+
+1. **Images in the result.** For every run, the tool endpoint adds each PNG artifact a successful call lists as image content, after a text block that names each image (`<path> <width>x<height>` or `<path> rows a-b of h`). The structured content is unchanged. An error result is not touched.
+2. **Model limits.** An image wider than 1568 px is scaled to 1568 px wide. A narrower one (the 390 px phone and 1280 px desktop captures) keeps its pixels. A page taller than 1568 px is cut into tiles of at most 1568 px, top to bottom, at most 8 tiles per image. Each tile is at most 3 MiB as PNG. One result carries at most 16 images and 6 MiB of image bytes. Anything left out is named in the text block with the reason.
+3. **Never as text.** Only bytes with the PNG signature are decoded, and an image over 40 megapixels is not decoded at all. An artifact that cannot be read is named as skipped. Image bytes never enter a text block, and an image failure never fails the call.
+4. **Stream bound.** The Claude Code CLI echoes each tool result, images included, to the SDK as one stream message. The SDK reads at most 1 MiB per message by default and would end the session on a larger one, so the harness sets `max_buffer_size` to 32 MiB.
+
+Workspace runs keep `cardea-artifact`, for the files themselves. Capture size is the [ADR-038 amendment of 2026-12-05](038-throwaway-test-environments.md#amendment-2026-12-05-screenshots-at-full-css-pixel-width): screenshots now stay at full CSS-pixel width.
+
 ## Limits and open items
 
 - **Not confined yet.** The session process is not confined beyond its tool configuration, environment and private directory. Network egress limits (model API only) and process confinement need the configurable worker profiles of ADR-022 gap #6. [ADR-028](028-configurable-worker-profiles.md) adds an optional confined session (`confined_profile`/`confined_worker`), not yet verified on Debian. Unconfined, the Agent SDK merges the service's environment into the CLI's. The adapter therefore blanks every inherited variable except `PATH`, locale, timezone and certificate paths, so item 6 also holds unconfined. This is tested in `test_claude_session_has_no_builtin_tools_or_host_settings`.

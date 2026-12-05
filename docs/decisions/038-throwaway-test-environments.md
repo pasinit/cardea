@@ -296,3 +296,23 @@ The owner answered every question as recommended.
 - **Only the links change.** Holder, lease, claim epoch, state and data stay as they were. The version moves and a history and journal `updated` event is written, so a writer with an older copy gets `version_conflict` instead of erasing the link.
 - **Idempotency.** The link's `external_id` is the call's idempotency context, or the producing receipt's ID without one. A second call with the same key adds nothing. A result answered from the run window links the receipt that produced it.
 - **Limit.** A record with 32 links refuses the attach (`record_invalid`).
+
+## Amendment 2026-12-05: screenshots at full CSS-pixel width
+
+**Problem.** The `screenshots` scenario shares the call's artifact budget between up to seven pages at two widths. At 256 KiB per artifact, 1 MiB and 8 files per call, each shot got about 64–90 KiB. A dashboard page at 1x is 85–340 KiB as Chromium writes it, so the runner retook it at device scale 0.5. Reviewers then judged layout from 195 px and 640 px images. The 8-file cap also dropped every shot past the fourth page, plus the report and the DOM. A 2026-12-05 local render of the five dashboard routes at 1x measured 2.4 MB in all.
+
+**Options considered.**
+
+- A `pages` argument would pass caller input into a scenario's fixed argv, which this ADR rules out. A commit already picks its pages with `deploy/team-kit/screenshots.routes`.
+- Lossy formats (JPEG, WebP) blur interface text.
+- A 256-colour palette PNG keeps every pixel position and the image size, and interface screenshots have few colours. It measured 2.7 times smaller on the same five pages, with text still crisp. It needs Pillow, which Debian ships as `python3-pil`.
+
+**Decision.**
+
+1. **Limits.** `env.try` keeps artifacts of at most 512 KiB each, 2 MiB and 16 files per call (was 256 KiB, 1 MiB and 8). The descriptor's `max_artifact_bytes` is 2 MiB. The `try` and `try-loopback` worker profiles' `output_kb` goes from 2048 to 4096, to fit 2 MiB as base64 plus the report. 16 files are the catalog's seven pages at two widths, the report and the DOM. Confinement, egress, the run window and the kernel's 11 MiB artifact ceiling are unchanged.
+2. **Encoding before scale.** A shot over its share is first re-encoded in place as a 256-colour palette PNG, at the same pixel size, when Pillow is importable. Only if it is still over is it retaken at a lower device scale (0.75, 0.5, and so on). The toolchain image adds `python3-pil`. An image without it falls back to retaking smaller, as before.
+3. **Shares follow the budget.** Each shot's share is the budget left divided by the shots left, so a short page leaves room for a long one.
+
+**Measured (local, five dashboard routes, Chromium headless shell).** Every shot stays at full CSS-pixel width: 390 px wide (1809 to 4864 px tall) and 1280 px wide (1351 to 3138 px tall). The ten shots total 1.83 MB, plus 128 KiB of report and DOM. Without Pillow, the same pages come out with six of ten shots at full width and four at scale 0.75 (293 px and 960 px). Not run on the Debian host.
+
+**Host-side.** Apply the new worker profiles (`output_kb`), install the updated `env.try` descriptor, and rebuild and pin the toolchain image so that it includes `python3-pil`.

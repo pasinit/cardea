@@ -21,6 +21,10 @@ override_dh_installsystemd:
 override_dh_strip:
 	# Preserve the vendored binary wheels; do not create a separate debug package.
 
+override_dh_dwz:
+	# Same reason: dwz rewrites DWARF in place and fails on prebuilt wheel libraries
+	# (Pillow's pillow.libs), so the vendored binaries are shipped as built.
+
 override_dh_strip_nondeterminism:
 	dh_strip_nondeterminism -X/opt/venvs/
 

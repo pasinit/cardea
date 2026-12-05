@@ -36,6 +36,11 @@ WORKSPACE_TOOLS = ("Bash", "Read", "Edit", "Write", "Glob", "Grep")
 WORKSPACE_ALLOWED = ("Bash", "Read(./**)", "Edit(./**)", "Write(./**)", "Glob", "Grep")
 # Name of the MCP server entry; Claude Code exposes its tools as mcp__cardea__<tool>.
 SERVER_NAME = "cardea"
+# Largest single message the SDK reads from the CLI. The CLI echoes each tool result,
+# images included (base64), as one stream message; the SDK's 1 MiB default would end the
+# session on a result carrying screenshots (the tool endpoint sends at most 6 MiB of image
+# bytes per result, about 8 MiB as base64), or on a PNG the session reads with its file tool.
+MAX_MESSAGE_BYTES = 32 * 1048576
 
 
 def direct_endpoint(mcp_url: str) -> dict[str, str]:
@@ -132,6 +137,7 @@ class ClaudeAgentSession:
             "max_budget_usd": request.max_cost_usd,
             "model": request.model or self.model,
             "cwd": str(workdir),
+            "max_buffer_size": MAX_MESSAGE_BYTES,
             # The SDK starts the CLI with the service's whole environment and layers this
             # mapping on top, so every inherited variable outside a small allow-list is
             # blanked: the CLI gets its credential, a private home and nothing else.

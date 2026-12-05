@@ -6,6 +6,7 @@ arguments and writes a PNG). The real capture runs only where Chromium is instal
 """
 
 import importlib.util
+import io
 import json
 import shutil
 import stat
@@ -14,6 +15,7 @@ import sys
 import urllib.request
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -174,16 +176,17 @@ def test_screenshots_are_retaken_smaller_to_fit_the_artifact_limit(
     tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     module = runner()
-    # Over the limit at full size; fits at half the device pixel ratio.
-    commit(repo, "big", {"docs/mocks/big.html": mock(size=600_000)})
+    # Over the limit at full size and at 0.75, and not a PNG that can be re-encoded:
+    # fits at half the device pixel ratio.
+    commit(repo, "big", {"docs/mocks/big.html": mock(size=1_200_000)})
     out = tmp_path / "one"
     assert module.main(["--root", str(repo), "--out", str(out)]) == 0
     for name in ("p1-mobile-390.png", "p1-desktop-1280.png"):
         data = (out / name).read_bytes()
         assert len(data) <= module.MAX_BYTES
         assert b" 0.5 " in data or b" 0.35 " in data
-    # Seven such pages share the 1 MiB an env.try call keeps.
-    pages = {f"docs/mocks/p{n}.html": mock(size=600_000) for n in range(7)}
+    # Seven such pages share the 2 MiB an env.try call keeps.
+    pages = {f"docs/mocks/p{n}.html": mock(size=1_200_000) for n in range(7)}
     commit(repo, "many", pages)
     many = tmp_path / "many"
     assert module.main(["--root", str(repo), "--out", str(many)]) == 0
@@ -471,3 +474,64 @@ def test_the_fixtures_show_a_paused_a_running_and_a_stalled_team() -> None:
     assert "banner banner-paused" in script and "state state-${team.state" in script
     routes = module.dashboard_routes(ROOT)
     assert {f"/?team={name}" for name in ("paused", "running", "stalled")} <= set(routes)
+
+
+def page_png(width: int, height: int) -> bytes:
+    """An interface-like screenshot, stored without compression so it is over its share."""
+    from PIL import Image
+
+    image = Image.new("RGB", (width, height), (246, 247, 249))
+    for top in range(0, height, 48):
+        image.paste((30 + top % 200, 90, 170), (16, top, width - 16, top + 20))
+    out = io.BytesIO()
+    image.save(out, format="PNG", compress_level=0)
+    return out.getvalue()
+
+
+def test_a_shot_over_its_share_is_re_encoded_at_full_width_before_any_smaller_retake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = runner()
+    monkeypatch.setattr(module, "height", lambda *args: 3000)
+    scales: list[float] = []
+
+    def run(argv: list[str]) -> tuple[str, str]:
+        flag = {a.split("=", 1)[0]: a.split("=", 1)[1] for a in argv if "=" in a}
+        scales.append(float(flag["--force-device-scale-factor"]))
+        Path(flag["--screenshot"]).write_bytes(page_png(1280, 3000))
+        return "", ""
+
+    monkeypatch.setattr(module, "run", run)
+    target = tmp_path / "p1-desktop-1280.png"
+    raw = len(page_png(1280, 3000))
+    limit = raw // 4
+    assert module.shoot("chromium", tmp_path, "http://x/", ("p1", 1280, 800), target, limit) == ""
+    assert scales == [1.0]
+    from PIL import Image
+
+    with Image.open(target) as kept:
+        assert kept.size == (1280, 3000) and kept.mode == "P"
+    assert target.stat().st_size <= limit
+
+
+def test_compaction_leaves_what_it_cannot_read_alone(tmp_path: Path) -> None:
+    module = runner()
+    fake = tmp_path / "fake.png"
+    fake.write_bytes(PNG + b"not really")
+    assert module.compact(fake) is False and fake.read_bytes() == PNG + b"not really"
+
+
+def test_shares_follow_the_budget_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module = runner()
+    limits: list[int] = []
+
+    def shoot(binary: str, scratch: Path, url: str, spec: Any, target: Path, limit: int) -> str:
+        limits.append(limit)
+        target.write_bytes(b"x" * 1000)  # small pages leave room for the next ones
+        return ""
+
+    monkeypatch.setattr(module, "shoot", shoot)
+    module.capture("chromium", ["http://127.0.0.1:1/a", "http://127.0.0.1:1/b"], tmp_path)
+    budget = module.MAX_TOTAL - module.REPORT_BYTES - module.DOM_BYTES
+    assert limits[0] == min(module.MAX_BYTES, budget // 4)
+    assert limits[-1] == min(module.MAX_BYTES, budget - 3000)

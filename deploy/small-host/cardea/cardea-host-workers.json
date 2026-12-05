@@ -121,7 +121,7 @@
       "scratch_mb": 2048,
       "cache": "try",
       "input_kb": 12288,
-      "output_kb": 2048,
+      "output_kb": 4096,
       "network": {
         "policy": "allow_list",
         "proxy": "127.0.10.7:3128",
@@ -140,7 +140,7 @@
       "tasks": 512,
       "wall_seconds": 3600,
       "scratch_mb": 512,
-      "output_kb": 2048,
+      "output_kb": 4096,
       "network": {
         "policy": "loopback"
       },
