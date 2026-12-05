@@ -3,11 +3,14 @@
 The mirrors under `/opt/cardea-code/repos` are read-only to every worker and root-owned, so a
 push or a pull request only reaches them when the host fetches. The kernel asks the root
 helper to do that (`refresh_mirror`): after a successful `vcs.push_branch` or
-`vcs.open_change`, and once when `env.try` finds a commit the mirror lacks.
+`vcs.open_change`, and once when `env.try` finds a commit the mirror lacks. A commit still
+missing after that is a retryable refusal that says when to retry (`retry_hint`).
 No agent and no worker fetches into a mirror, and no credential leaves the helper.
 
-Refreshes are serialized per repository and rate limited; a failed one is logged and
-never raised, because the mirror is only a cache of the repository host.
+Refreshes are serialized per repository: a caller is answered by a fetch that started after
+it asked (never an older one, which could predate the push it needs) and a failed fetch
+holds the next one off for `MIN_INTERVAL`. A failed one is logged and never raised, because
+the mirror is only a cache of the repository host.
 """
 
 import asyncio
@@ -40,30 +43,48 @@ class MirrorRefresher:
         self.host = host
         self.min_interval, self.timeout, self.clock = min_interval, timeout, clock
         self._locks: dict[str, asyncio.Lock] = {}
-        self._last: dict[str, float] = {}
+        # Per repository: when its last fetch started, and its result.
         self._results: dict[str, tuple[float, dict[str, Any]]] = {}
 
     def available(self) -> bool:
         return callable(getattr(self.host, "refresh_mirror", None))
 
-    async def refresh(self, alias: str) -> bool:
-        """Whether the mirror is fresh after this call: fetched by it or by a concurrent one."""
+    async def refresh(self, alias: str, since: float | None = None) -> bool:
+        """Whether the mirror holds what the repository host had at `since` (default: now):
+        a fetch that started then or later succeeded, this one or a concurrent one.
+
+        A fetch that started earlier does not count, so a push is always followed by a fetch
+        that can see it. Fetches are serialized per repository; after a failed one the next
+        waits `min_interval`, so an unreachable host is not hammered."""
         if not self.available():
             return False
+        since = self.clock() if since is None else since
         lock = self._locks.setdefault(alias, asyncio.Lock())
-        waited = lock.locked()
         async with lock:
-            if waited:
-                # Another caller's fetch finished while this one waited: it covers us.
-                return True
-            last = self._last.get(alias)
-            if last is not None and self.clock() - last < self.min_interval:
+            last = self._results.get(alias)
+            if last is not None and last[0] >= since:
+                # A fetch that started after `since` finished while this call waited.
+                return bool(last[1].get("refreshed"))
+            if (
+                last is not None
+                and not last[1].get("refreshed")
+                and self.clock() - last[0] < self.min_interval
+            ):
                 return False
             return bool((await self._fetch(alias)).get("refreshed"))
 
+    def last_code(self, alias: str) -> str | None:
+        """The failure code of the last fetch, None when it succeeded or none ran."""
+        last = self._results.get(alias)
+        if last is None or last[1].get("refreshed"):
+            return None
+        code = last[1].get("code")
+        return code if code in CODES else "host_unreachable"
+
     async def _fetch(self, alias: str) -> dict[str, Any]:
-        """One fetch, under the alias's lock; never raises. Remembers the result."""
-        self._last[alias] = self.clock()
+        """One fetch, under the alias's lock; never raises. Remembers the result and when the
+        fetch started."""
+        started = self.clock()
         info = getattr(self.host, "refresh_mirror_info", None)
         result: dict[str, Any]
         try:
@@ -80,8 +101,10 @@ class MirrorRefresher:
             logger.warning("mirror refresh of %s failed: %s", alias, type(error).__name__)
             result = {"refreshed": False, "code": "host_unreachable"}
         if not result.get("refreshed"):
-            logger.warning("mirror refresh of %s did not complete", alias)
-        self._results[alias] = (self.clock(), result)
+            logger.warning(
+                "mirror refresh of %s did not complete: %s", alias, result.get("code", "unknown")
+            )
+        self._results[alias] = (started, result)
         return result
 
     async def refresh_now(self, alias: str) -> dict[str, Any]:
@@ -90,7 +113,7 @@ class MirrorRefresher:
         lock = self._locks.setdefault(alias, asyncio.Lock())
         async with lock:
             last = self._results.get(alias)
-            if last is not None and self.clock() - self._last[alias] < self.min_interval:
+            if last is not None and self.clock() - last[0] < self.min_interval:
                 taken, result = last
                 return shape(alias, result, cached=True, age=self.clock() - taken)
             if not self.available():
@@ -125,7 +148,7 @@ def shape(
     return output
 
 
-CODES = frozenset({"host_unreachable", "auth_failed", "timeout"})
+CODES = frozenset({"host_unreachable", "auth_failed", "timeout", "mirror_read_only"})
 
 
 def after[Handler: Callable[..., Any]](
@@ -157,6 +180,39 @@ def lazy(refresher: MirrorRefresher, name: str) -> Any:
         return await refresher.refresh(str(arguments.get(argument)))
 
     return again
+
+
+# When to retry a call whose commit the mirror still lacks: past `MIN_INTERVAL`, so the retry's
+# own refresh runs even after a failed one, with time for the host to serve a fresh push.
+RETRY_AFTER_SECONDS = 60
+
+
+def retry_hint[Handler: Callable[..., Any]](
+    refresher: MirrorRefresher, name: str, handler: Handler
+) -> Handler:
+    """For the operations in `UNKNOWN_COMMIT`: a commit still unknown after the refresh and
+    the rerun is a retryable refusal that says why and when to retry, not a terminal one."""
+    if name not in UNKNOWN_COMMIT:
+        return handler
+    argument, code = UNKNOWN_COMMIT[name]
+
+    async def hinted(arguments: dict[str, Any], context: Any) -> Any:
+        from cardea.service.operations import OperationRejected
+
+        try:
+            return await handler(arguments, context)
+        except OperationRejected as rejected:
+            if rejected.code != code:
+                raise
+            failed = refresher.last_code(str(arguments.get(argument)))
+            cause = f"the mirror refresh failed: {failed}" if failed else "after a refresh"
+            raise OperationRejected(
+                f"{rejected} ({cause}); retry in {RETRY_AFTER_SECONDS} s, or push the commit first",
+                code,
+                retryable=True,
+            ) from None
+
+    return cast(Handler, hinted)
 
 
 # `vcs.refresh`: the mediated fetch, run by the kernel with its own helper (no worker, no

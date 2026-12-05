@@ -76,11 +76,15 @@ class OperationRejected(Exception):
 
     ``code`` becomes the receipt's failure code; built-in operations use specific codes
     such as ``version_conflict`` (ADR-034), installed ones normally keep the default.
+    ``retryable`` marks a refusal the same call may pass later (its message says when).
     """
 
-    def __init__(self, message: str = "", code: str = "operation_rejected") -> None:
+    def __init__(
+        self, message: str = "", code: str = "operation_rejected", *, retryable: bool = False
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.retryable = retryable
 
 
 class ContentRefused(OperationRejected):

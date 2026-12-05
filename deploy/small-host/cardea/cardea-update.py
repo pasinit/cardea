@@ -14,7 +14,8 @@ It deploys a commit only when it can do so without stranding the team's runs:
   (no new runs are admitted, the running ones finish), then the same steps plus a kernel
   restart, then `apply` (which admits again).
 * **Owner approval**: a change to what runs as root on the host (the host helper and the
-  deploy files) is not deployed until it is run with `--approve`.
+  deploy files) is not deployed until it is run with `--approve`. The kernel unit's
+  drop-ins are then updated too, when the installed copy was never edited on the host.
 
 After either update it checks the kernel, the host helper and the team's status, and runs
 `cardea-ready.py` (beside this script) until every check that passed before the deploy
@@ -49,6 +50,8 @@ LAUNCHER = "apps/api/src/cardea/hosts/launcher.py"
 WORKERS = Path("/etc/cardea-host-workers.json")
 WORKERS_SOURCE = "deploy/small-host/cardea/cardea-host-workers.json"
 OPERATIONS = Path("/etc/cardea/operations")
+DROPINS = Path("/etc/systemd/system/cardea-kernel.service.d")
+DROPINS_SOURCE = "deploy/small-host/cardea/cardea-kernel.service.d"
 LOG = Path("/var/log/cardea-update.log")
 LOCK = Path("/run/cardea-update.lock")
 ALERT = Path("/var/log/cardea-update.alert")
@@ -65,6 +68,7 @@ RESTART_PATHS = (
     "apps/api/pyproject.toml",
     "apps/api/uv.lock",
     "packages/*/descriptors/*.json",
+    f"{DROPINS_SOURCE}/*",
 )
 # Run in a fresh process per call, so a new checkout is picked up without a restart.
 HOT_EXCEPTIONS = ("apps/api/src/cardea/hosts/operation_worker.py",)
@@ -179,6 +183,7 @@ def install(target: str, old: str) -> list[str]:
             str(installed),
         )
     did += _sync_workers()
+    did += _sync_dropins(old)
     if git("rev-parse", f"{old}:{LAUNCHER}") != git("rev-parse", f"{target}:{LAUNCHER}"):
         run(
             "install",
@@ -216,6 +221,25 @@ def _history(path: str, old: str) -> list[bytes]:
         if shown.returncode == 0:
             versions.append(shown.stdout)
     return versions
+
+
+def _sync_dropins(old: str) -> list[str]:
+    """Updates the kernel unit's installed drop-ins that were never edited on the host (equal
+    to an earlier version); a missing or locally changed one is left as is. The kernel picks
+    them up at its restart (they are restart paths)."""
+    did = []
+    for source in sorted((CHECKOUT / DROPINS_SOURCE).glob("*.conf")):
+        installed = DROPINS / source.name
+        if not installed.exists() or installed.read_bytes() == source.read_bytes():
+            continue
+        if installed.read_bytes() not in _history(str(source.relative_to(CHECKOUT)), old):
+            did.append(f"drop-in {source.name} LOCALLY CHANGED, left as is")
+            continue
+        run("install", "-m", "0644", "-o", "root", "-g", "root", str(source), str(installed))
+        did.append(f"drop-in {source.name} updated")
+    if any(entry.endswith(" updated") for entry in did):
+        run("systemctl", "daemon-reload")
+    return did
 
 
 def _sync_workers() -> list[str]:

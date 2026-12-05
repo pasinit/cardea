@@ -104,7 +104,7 @@ def classify(error: BaseException, timeout: float) -> Failure:
     if isinstance(error, ContentRefused):
         return Failure(error.code, "rejected", str(error), redact=error.refused)
     if isinstance(error, OperationRejected):
-        return Failure(error.code, "rejected", str(error))
+        return Failure(error.code, "rejected", str(error), retryable=error.retryable)
     if isinstance(error, WorkerFailed):
         return Failure(error.code, error.reason, error.summary)
     if isinstance(error, TimeoutError):
