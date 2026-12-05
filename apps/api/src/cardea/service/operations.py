@@ -54,6 +54,8 @@ RESERVED_PREFIXES = (
     "records.",
     # Built-in mailbox operations (ADR-034); they run inside their settle transaction.
     "mailbox.",
+    # Built-in message board operations (board 3).
+    "board.",
     # Built-in context sources (ADR-034 decision 5).
     "runs.",
     # Built-in approval operations (ADR-036 slice 4).
@@ -450,12 +452,13 @@ class Registry:
     ) -> None:
         from cardea.service import mailbox
         from cardea.service.approval_requests import DECIDE_DESCRIPTOR
+        from cardea.service.board import DESCRIPTORS as BOARD
         from cardea.service.records import DESCRIPTORS
 
         # Built-in record (ADR-034) and approval (ADR-036) operations are always installed;
         # the kernel binds their handlers, so they are not entry points.
         self.descriptors: dict[str, OperationDescriptor] = {
-            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR)
+            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD)
         }
         for descriptor in descriptors:
             if descriptor.name in self.descriptors:

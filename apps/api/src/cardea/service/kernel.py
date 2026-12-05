@@ -30,6 +30,7 @@ from cardea.service import (
 )
 from cardea.service.approval_requests import waiting_for, withdraw
 from cardea.service.auth import IdentityProvider, Proof
+from cardea.service.board import Board
 from cardea.service.confined import (
     ConfinedAgentSession,
     StoreArtifacts,
@@ -45,6 +46,7 @@ from cardea.service.mailbox import BUILTIN
 from cardea.service.mailbox import is_group_address as mailbox_address
 from cardea.service.models import (
     APPROVAL_OPERATIONS,
+    BOARD_OPERATIONS,
     DEFAULT_MAX_TASK_REQUEST_BYTES,
     DISABLED_REQUEST_PREFIX,
     RECORD_GRANT_PREFIX,
@@ -158,6 +160,9 @@ def provision(
             continue
         elif rule.operation.startswith("repo:"):
             # Repository aliases are host configuration of the vcs operations (ADR-037).
+            continue
+        elif rule.operation.startswith("board:"):
+            # Board grants name an action of the message board (board 3).
             continue
         elif rule.operation.startswith(RECORD_GRANT_PREFIX):
             # Collections are supervisor documents; a grant may precede its collection.
@@ -465,6 +470,7 @@ class Kernel:
         self.operations = operations or Registry(handlers={})
         # Built-in record operations (ADR-034), bound to this store.
         self.records = Records(database)
+        self.board = Board(database)
         self.recent_runs = context_sources.RecentRuns(database)
         # Installed agent harnesses (ADR-033). A lone `session` is the ADR-027 configuration,
         # served as the implicit `claude-sdk` entry so there is one code path.
@@ -673,6 +679,8 @@ class Kernel:
     def reconciler(self, name: str) -> Reconciler | None:
         if name in RECORD_OPERATIONS:
             return self.records.reconciler(name)
+        if name in BOARD_OPERATIONS:
+            return self.board.reconciler(name)
         if name in APPROVAL_OPERATIONS:
             return approval_requests.decide_reconciler(self)
         binding = self.operations.get(name).cardea
@@ -692,6 +700,8 @@ class Kernel:
     def handler(self, name: str) -> Handler:
         if name in RECORD_OPERATIONS:
             return self.records.handler(name)
+        if name in BOARD_OPERATIONS:
+            return self._gated(self.board.handler(name), name)
         if name == context_sources.RECENT:
             return self.recent_runs.handler
         if name in APPROVAL_OPERATIONS:
