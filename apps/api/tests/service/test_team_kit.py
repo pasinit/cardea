@@ -1848,6 +1848,7 @@ def test_the_team_lead_repoints_an_item_at_another_pull_request(
     assert item(kernel, record_id) == ("in_review", "dev-team.dev.0", 1, 43)
 
 
+@pytest.mark.loopback
 def test_the_team_lead_repoints_an_item_in_progress(
     team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1906,6 +1907,7 @@ def test_the_team_lead_repoints_an_item_in_progress(
     assert data.get("reviewed_by") == []
 
 
+@pytest.mark.loopback
 def test_an_item_waiting_on_the_team_lead_reminds_it_hourly(
     team: tuple[Kernel, FakeSession],
 ) -> None:
