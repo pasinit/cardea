@@ -19,7 +19,13 @@
         "/?team=aerarium",
         "/?view=paused&wait=states",
         "/settings",
-        "/member?team=running&member=dev-team.dev.0"
+        "/member?team=running&member=dev-team.dev.0",
+        "/?team=gen-busy",
+        "/?team=gen-stalled",
+        "/?team=gen-quiet",
+        "/?team=gen-paused",
+        "/?team=gen-desk",
+        "/member?team=gen-busy&member=web-team.dev.0"
       ]
     }
   },
