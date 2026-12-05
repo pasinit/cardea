@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock v1: Work columns, done and waiting wording</title>
+<style>
+*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;margin:1rem;color:#1b1f24;background:#fafafa;overflow-wrap:anywhere}
+h1{font-size:1.3rem;margin:0 0 .75rem}h2{font-size:1.1rem;margin:0 0 .25rem}h3{font-size:.95rem;margin:1rem 0 .3rem;border-bottom:1px solid #d0d7de}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem}
+.muted{color:#57606a}.bad{color:#b42318}.ok{color:#1a7f37}
+.card{background:#fff;border:1px solid #d0d7de;border-radius:6px;padding:.5rem .7rem;margin-bottom:.5rem}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.3rem .6rem .3rem 0;vertical-align:top}th{color:#57606a}
+.scroll{overflow-x:auto}
+</style></head><body>
+<h1>Team: work</h1>
+<div class="cols">
+<section><h3>In progress</h3>
+<div class="card">Fix login<br><span class="muted">Holder dev.0 · Waiting on: nobody (working)</span></div>
+<div class="card">Add export<br><span class="muted">Holder dev.1 · Waiting on: principal engineer · For: review</span></div>
+<div class="card">Tidy docs<br><span class="muted">Holder dev.2 · Waiting on: not set, ask the holder to record it</span></div>
+</section>
+<section><h3>Done</h3>
+<div class="card">Settings copy<br><span class="ok">Done, 2 days ago</span></div>
+<div class="card">Top bar<br><span class="ok">Done, 5 hours ago</span></div>
+<p class="muted">5 more done</p>
+</section>
+<section><h3>Open</h3>
+<div class="card">Mock page<br><span class="muted">Not claimed yet</span></div>
+<p class="muted">2 more not claimed</p>
+</section>
+</div>
+<h3>Waiting on</h3>
+<div class="scroll"><table><tr><th>Item</th><th>State</th><th>Holder</th><th>Waiting on</th><th>For</th></tr>
+<tr><td>Fix login</td><td>in progress</td><td>dev.0</td><td>nobody (working)</td><td class="muted">none</td></tr>
+<tr><td>Add export</td><td>in progress</td><td>dev.1</td><td>principal engineer</td><td>review</td></tr>
+<tr><td>Tidy docs</td><td>in progress</td><td>dev.2</td><td class="bad">not set</td><td class="muted">none</td></tr></table></div>
+</body></html>
