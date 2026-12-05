@@ -1974,7 +1974,13 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         named_by[name] = named
     assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes", "repoint"}
     assert named_by["dev"] == {
-        "start", "submit", "resubmit", "merge", "wait", "approve", "request_changes"
+        "start",
+        "submit",
+        "resubmit",
+        "merge",
+        "wait",
+        "approve",
+        "request_changes",
     }
     assert named_by["pe"] == {"approve", "request_changes"}
     assert named_by["ux"] == set()
