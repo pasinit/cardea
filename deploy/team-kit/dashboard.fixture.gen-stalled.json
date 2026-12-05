@@ -1,0 +1,3078 @@
+{
+  "schema_version": "0.2",
+  "group": "api-team",
+  "namespace": "api",
+  "state": "active",
+  "generation": 6,
+  "observed_generation": 6,
+  "as_of": "2026-12-01T14:30:00+00:00",
+  "cursor": 9120,
+  "pools": [
+    {
+      "name": "pm",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "api-team.pm.0",
+          "pool": "pm",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "12f13ce5-65a1-4e18-a73a-c5e80a222e26",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T07:30:00+00:00"
+          },
+          "claims": [
+            "work/rec-80b5ed0e98fdd8698aa8689595e93703"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "tl",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "api-team.tl.0",
+          "pool": "tl",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "finished_at": "2026-12-01T09:30:00+00:00"
+          },
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "dev",
+      "replicas": 2,
+      "members": [
+        {
+          "principal_id": "api-team.dev.0",
+          "pool": "dev",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "finished_at": "2026-12-01T05:30:00+00:00"
+          },
+          "claims": [
+            "work/rec-9ff3b1244077196aed33b4dbf866aace",
+            "work/rec-c077e5378ed763a6de5ba1b0de66e5ab"
+          ],
+          "claims_truncated": 0
+        },
+        {
+          "principal_id": "api-team.dev.1",
+          "pool": "dev",
+          "ordinal": 1,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-11-30T12:30:00+00:00"
+          },
+          "claims": [
+            "work/rec-702b767648f2d77d4f8fdf19c8879c50",
+            "work/rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "pe",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "api-team.pe.0",
+          "pool": "pe",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+            "outcome": "cancelled",
+            "failure_code": "cancelled",
+            "finished_at": "2026-11-29T14:30:00+00:00"
+          },
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "name": "work",
+      "status": "ok",
+      "by_state": {
+        "in_progress": 3,
+        "in_review": 2,
+        "open": 4,
+        "done": 3
+      },
+      "total": 12,
+      "claimed": [
+        {
+          "record_id": "rec-9ff3b1244077196aed33b4dbf866aace",
+          "title": "Pagination cursor leaks the internal row id",
+          "state": "in_progress",
+          "holder": "api-team.dev.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-28T14:30:00+00:00",
+          "age_seconds": 259200,
+          "lease_expires_at": "2026-12-01T15:39:00+00:00",
+          "updated_at": "2026-11-29T10:30:00+00:00",
+          "waiting_on": "owner",
+          "waiting_since": "2026-11-29T10:30:00+00:00"
+        },
+        {
+          "record_id": "rec-c077e5378ed763a6de5ba1b0de66e5ab",
+          "title": "Version the public API under /v2 without breaking /v1 clients",
+          "state": "in_review",
+          "holder": "api-team.dev.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-29T14:30:00+00:00",
+          "age_seconds": 172800,
+          "lease_expires_at": "2026-12-01T16:22:00+00:00",
+          "updated_at": "2026-11-30T08:30:00+00:00",
+          "waiting_on": "pe",
+          "waiting_since": "2026-11-30T08:30:00+00:00"
+        },
+        {
+          "record_id": "rec-702b767648f2d77d4f8fdf19c8879c50",
+          "title": "Bulk import endpoint times out over 10,000 rows",
+          "state": "in_progress",
+          "holder": "api-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-30T11:30:00+00:00",
+          "age_seconds": 97200,
+          "lease_expires_at": "2026-12-01T15:19:00+00:00",
+          "updated_at": "2026-11-30T12:30:00+00:00",
+          "waiting_on": "dev",
+          "waiting_since": "2026-11-30T12:30:00+00:00"
+        },
+        {
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4",
+          "title": "OpenAPI examples for every error code",
+          "state": "in_review",
+          "holder": "api-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-30T18:30:00+00:00",
+          "age_seconds": 72000,
+          "lease_expires_at": "2026-12-01T16:23:00+00:00",
+          "updated_at": "2026-12-01T03:30:00+00:00",
+          "waiting_on": "tl",
+          "waiting_since": "2026-12-01T03:30:00+00:00"
+        },
+        {
+          "record_id": "rec-80b5ed0e98fdd8698aa8689595e93703",
+          "title": "Deprecation policy wording",
+          "state": "in_progress",
+          "holder": "api-team.pm.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-26T14:30:00+00:00",
+          "age_seconds": 432000,
+          "lease_expires_at": "2026-12-01T16:30:00+00:00",
+          "updated_at": "2026-11-27T14:30:00+00:00",
+          "waiting_on": "owner",
+          "waiting_since": "2026-11-27T14:30:00+00:00"
+        }
+      ],
+      "truncated": 0
+    }
+  ],
+  "mailbox": {
+    "addresses": [
+      {
+        "address": "api-team.dev",
+        "pending": 5,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 140
+      },
+      {
+        "address": "api-team.pe",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 2,
+        "consumed": 51
+      },
+      {
+        "address": "api-team.tl",
+        "pending": 1,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 88
+      }
+    ],
+    "truncated": 0
+  },
+  "supervisor_mail": {
+    "unanswered": 4,
+    "oldest_at": "2026-11-27T14:30:00+00:00",
+    "items": [
+      {
+        "message_id": "15694ca9-11fa-499b-9a3e-ccad3039e791",
+        "from": "api-team.pm.0",
+        "sent_at": "2026-11-27T14:30:00+00:00",
+        "preview": "Deprecation policy: 6 or 12 months notice for breaking changes? Draft is in the item; I need your call before publishing."
+      },
+      {
+        "message_id": "9273e5b6-b5d1-4535-9b13-e03b2fbe7106",
+        "from": "api-team.dev.0",
+        "sent_at": "2026-11-29T10:30:00+00:00",
+        "preview": "The cursor fix changes every list response. Can existing clients get a new cursor format, or must we keep the old one readable for 90 days? Holding until you answer."
+      },
+      {
+        "message_id": "48afefd5-31ac-4ff9-97cc-a93c8f1f18f7",
+        "from": "api-team.pe.0",
+        "sent_at": "2026-11-29T14:30:00+00:00",
+        "preview": "Run cancelled by the host restart; I will pick up the /v2 review when woken."
+      },
+      {
+        "message_id": "4f675701-34e1-4c29-abdc-3838d9fd179d",
+        "from": "api-team.tl.0",
+        "sent_at": "2026-12-01T09:30:00+00:00",
+        "preview": "My last run timed out while triaging. Nobody is running now; dev.0 and pm.0 are waiting on you."
+      }
+    ]
+  },
+  "approvals": {
+    "items": [
+      {
+        "request_id": "eb4720e0-2882-4c99-a87c-5e604a06dcb5",
+        "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+        "operation": "vcs.push_branch",
+        "resource": "repo:api#cursor-v2",
+        "state": "pending",
+        "created_at": "2026-11-29T14:30:00+00:00",
+        "expires_at": "2026-11-30T14:30:00+00:00"
+      }
+    ],
+    "truncated": 0
+  },
+  "spend": {
+    "accounts": [
+      {
+        "account": "group",
+        "usd": 30.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 4.1,
+        "runs": 60,
+        "used_runs": 9
+      },
+      {
+        "account": "pool:dev",
+        "usd": 15.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 3.3,
+        "runs": null,
+        "used_runs": null
+      }
+    ],
+    "expectations": [
+      {
+        "pool": "dev",
+        "window_key": "2026-11-30",
+        "outcome": "missed",
+        "observed": 0,
+        "reported_at": "2026-12-01T00:00:00+00:00"
+      },
+      {
+        "pool": "tl",
+        "window_key": "2026-11-30",
+        "outcome": "missed",
+        "observed": 1,
+        "reported_at": "2026-12-01T00:00:00+00:00"
+      }
+    ],
+    "expectations_truncated": 0
+  },
+  "journal": {
+    "events": [
+      {
+        "cursor": 9120,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "api-team.pe.0",
+        "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+        "subject": "api-team.dev",
+        "at": "2026-12-01T14:29:36+00:00"
+      },
+      {
+        "cursor": 9119,
+        "type": "cardea.record.claim_expired",
+        "producer_id": "api-team.tl.0",
+        "task_id": "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7",
+        "subject": "work/rec-9e484ac5356df74dd0f0ab6e68d60bf4",
+        "at": "2026-12-01T14:17:50+00:00"
+      },
+      {
+        "cursor": 9118,
+        "type": "cardea.record.transitioned",
+        "producer_id": "api-team.dev.1",
+        "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+        "subject": "work/rec-9ff3b1244077196aed33b4dbf866aace",
+        "at": "2026-12-01T14:06:55+00:00"
+      },
+      {
+        "cursor": 9117,
+        "type": "cardea.record.claim_expired",
+        "producer_id": "api-team.dev.0",
+        "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+        "subject": "work/rec-9e484ac5356df74dd0f0ab6e68d60bf4",
+        "at": "2026-12-01T14:06:16+00:00"
+      },
+      {
+        "cursor": 9116,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.dev.0",
+        "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+        "subject": "api-team.pm",
+        "at": "2026-12-01T13:51:45+00:00"
+      },
+      {
+        "cursor": 9115,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.pe.0",
+        "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+        "subject": "api-team.tl",
+        "at": "2026-12-01T13:45:39+00:00"
+      },
+      {
+        "cursor": 9114,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.pm.0",
+        "task_id": "12f13ce5-65a1-4e18-a73a-c5e80a222e26",
+        "subject": "api-team.pe",
+        "at": "2026-12-01T13:44:29+00:00"
+      },
+      {
+        "cursor": 9113,
+        "type": "cardea.record.transitioned",
+        "producer_id": "api-team.dev.1",
+        "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+        "subject": "work/rec-702b767648f2d77d4f8fdf19c8879c50",
+        "at": "2026-12-01T13:43:42+00:00"
+      },
+      {
+        "cursor": 9112,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.pe.0",
+        "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+        "subject": "api-team.tl",
+        "at": "2026-12-01T13:36:29+00:00"
+      },
+      {
+        "cursor": 9111,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "api-team.dev.1",
+        "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+        "subject": "api-team.tl",
+        "at": "2026-12-01T13:25:56+00:00"
+      },
+      {
+        "cursor": 9110,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "api-team.tl.0",
+        "task_id": "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7",
+        "subject": "api-team.pe",
+        "at": "2026-12-01T13:18:26+00:00"
+      },
+      {
+        "cursor": 9109,
+        "type": "cardea.record.transitioned",
+        "producer_id": "api-team.dev.0",
+        "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+        "subject": "work/rec-9e484ac5356df74dd0f0ab6e68d60bf4",
+        "at": "2026-12-01T13:15:00+00:00"
+      },
+      {
+        "cursor": 9108,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.pm.0",
+        "task_id": "12f13ce5-65a1-4e18-a73a-c5e80a222e26",
+        "subject": "api-team.pe",
+        "at": "2026-12-01T13:01:24+00:00"
+      },
+      {
+        "cursor": 9107,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.tl.0",
+        "task_id": "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7",
+        "subject": "api-team.pm",
+        "at": "2026-12-01T12:47:41+00:00"
+      },
+      {
+        "cursor": 9106,
+        "type": "cardea.record.claim_expired",
+        "producer_id": "api-team.pe.0",
+        "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+        "subject": "work/rec-80b5ed0e98fdd8698aa8689595e93703",
+        "at": "2026-12-01T12:41:29+00:00"
+      },
+      {
+        "cursor": 9105,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "api-team.dev.1",
+        "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+        "subject": "api-team.pe",
+        "at": "2026-12-01T12:34:40+00:00"
+      },
+      {
+        "cursor": 9104,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "api-team.dev.0",
+        "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+        "subject": "api-team.tl",
+        "at": "2026-12-01T12:28:34+00:00"
+      },
+      {
+        "cursor": 9103,
+        "type": "cardea.mailbox.dead",
+        "producer_id": "api-team.dev.1",
+        "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+        "subject": "api-team.pe",
+        "at": "2026-12-01T12:20:22+00:00"
+      },
+      {
+        "cursor": 9102,
+        "type": "cardea.record.transitioned",
+        "producer_id": "api-team.pm.0",
+        "task_id": "12f13ce5-65a1-4e18-a73a-c5e80a222e26",
+        "subject": "work/rec-702b767648f2d77d4f8fdf19c8879c50",
+        "at": "2026-12-01T12:08:53+00:00"
+      },
+      {
+        "cursor": 9101,
+        "type": "cardea.record.transitioned",
+        "producer_id": "api-team.pe.0",
+        "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+        "subject": "work/rec-80b5ed0e98fdd8698aa8689595e93703",
+        "at": "2026-12-01T11:59:25+00:00"
+      }
+    ],
+    "truncated": 8800
+  },
+  "fixture": {
+    "mail": [
+      {
+        "message_id": "4f675701-34e1-4c29-abdc-3838d9fd179d",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": null,
+        "about_message_id": null,
+        "sent_at": "2026-12-01T09:30:00+00:00",
+        "parts": [
+          {
+            "text": "My last run timed out while triaging. Nobody is running now; dev.0 and pm.0 are waiting on you."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "f091fbc0-1bd5-4064-8289-dc669fcdc8ae",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T07:30:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 9: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "563a0be7-a80a-44a1-860d-8fe5dc263b1d",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T07:00:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 8: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "98ac84bc-8d24-427b-992d-c037de34857c",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T06:30:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 7: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "7c982ca0-c4b1-471b-9251-0bafa40c05f6",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T06:00:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 6: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "224e8582-c5d7-43a3-a45b-09bec7b65e38",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T05:30:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 5: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "pending": 1
+        }
+      },
+      {
+        "message_id": "55355d1a-9836-4e70-aea6-a8f44202c0e6",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T05:00:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 4: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "pending": 1
+        }
+      },
+      {
+        "message_id": "31cfaadd-abb7-4c90-b1e3-7ad560416b2b",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T04:30:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 3: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "pending": 1
+        }
+      },
+      {
+        "message_id": "cf4d67a3-e8fa-47ad-b169-83792e796dcc",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T04:00:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 2: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "pending": 1
+        }
+      },
+      {
+        "message_id": "be5c9675-52aa-4d93-b0ab-c3e52f2d75bb",
+        "kind": "message",
+        "from": {
+          "address": "api-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "api-team.dev",
+          "role": "dev",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9e484ac5356df74dd0f0ab6e68d60bf4"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T03:30:00+00:00",
+        "parts": [
+          {
+            "text": "Reminder 1: OpenAPI examples review is still open."
+          }
+        ],
+        "deliveries": {
+          "pending": 1
+        }
+      },
+      {
+        "message_id": "2a30ae1b-3b7b-45c5-977d-501c344f716f",
+        "kind": "message",
+        "from": {
+          "address": "api-team.dev.1",
+          "role": "dev"
+        },
+        "to": {
+          "address": "api-team.pe",
+          "role": "pe",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-702b767648f2d77d4f8fdf19c8879c50"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-30T12:30:00+00:00",
+        "parts": [
+          {
+            "text": "Bulk import: please review the streaming approach."
+          }
+        ],
+        "deliveries": {
+          "dead": 1
+        }
+      },
+      {
+        "message_id": "48afefd5-31ac-4ff9-97cc-a93c8f1f18f7",
+        "kind": "message",
+        "from": {
+          "address": "api-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": null,
+        "about_message_id": null,
+        "sent_at": "2026-11-29T14:30:00+00:00",
+        "parts": [
+          {
+            "text": "Run cancelled by the host restart; I will pick up the /v2 review when woken."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "9273e5b6-b5d1-4535-9b13-e03b2fbe7106",
+        "kind": "message",
+        "from": {
+          "address": "api-team.dev.0",
+          "role": "dev"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-9ff3b1244077196aed33b4dbf866aace"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-29T10:30:00+00:00",
+        "parts": [
+          {
+            "text": "The cursor fix changes every list response. Can existing clients get a new cursor format, or must we keep the old one readable for 90 days? Holding until you answer."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "15694ca9-11fa-499b-9a3e-ccad3039e791",
+        "kind": "message",
+        "from": {
+          "address": "api-team.pm.0",
+          "role": "pm"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-80b5ed0e98fdd8698aa8689595e93703"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-27T14:30:00+00:00",
+        "parts": [
+          {
+            "text": "Deprecation policy: 6 or 12 months notice for breaking changes? Draft is in the item; I need your call before publishing."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      }
+    ],
+    "members": {
+      "api-team.pm.0": {
+        "capabilities": [
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "web.fetch",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 44,
+          "archive_bytes": 156626,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "roadmap.md",
+              "bytes": 150,
+              "changed_at": "2026-12-01T04:15:00+00:00",
+              "text": "# This cycle\n1. Checkout reliability (webhook retries, idempotency keys)\n2. Localisation: ja-JP, ar, de-DE\n3. Accessibility pass on the order summary\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "12f13ce5-65a1-4e18-a73a-c5e80a222e26",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:56:00+00:00",
+            "updated_at": "2026-12-01T07:30:00+00:00",
+            "cost_usd": 2.85,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7b2c5566-a5ab-461e-8e27-13d7e01505c5",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:06:00+00:00",
+            "updated_at": "2026-12-01T05:36:00+00:00",
+            "cost_usd": 1.17,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "82cd3775-93c6-482b-8de3-37ad5229daec",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:56:00+00:00",
+            "updated_at": "2026-12-01T03:37:00+00:00",
+            "cost_usd": 0.74,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d119ec9e-1cde-44c7-b87d-41ae70aa21a9",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:17:00+00:00",
+            "updated_at": "2026-12-01T02:28:00+00:00",
+            "cost_usd": 2.6,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ac3f3a23-ce09-446a-8622-33b3c0efec75",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:49:00+00:00",
+            "updated_at": "2026-12-01T01:53:00+00:00",
+            "cost_usd": 0.26,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "3716959a-acab-4f0d-a81c-7c207b408c66",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T00:35:00+00:00",
+            "updated_at": "2026-12-01T00:50:00+00:00",
+            "cost_usd": 2.18,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2dec713b-6692-4182-ba5c-ae912e387204",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:55:00+00:00",
+            "updated_at": "2026-12-01T00:09:00+00:00",
+            "cost_usd": 2.36,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9a02634b-42d9-4193-896f-b0808513a54f",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:47:00+00:00",
+            "updated_at": "2026-11-30T23:21:00+00:00",
+            "cost_usd": 1.32,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "5cb57fb4-0fa7-4ad1-b0cf-ba451803a66c",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T21:40:00+00:00",
+            "updated_at": "2026-11-30T22:17:00+00:00",
+            "cost_usd": 2.58,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "8e3151f5-41e7-498f-82b7-5092721ff81d",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T20:40:00+00:00",
+            "updated_at": "2026-11-30T21:11:00+00:00",
+            "cost_usd": 1.12,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2f1d2371-8fa2-456f-81de-2cd2cb3ed799",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:32:00+00:00",
+            "updated_at": "2026-11-30T20:11:00+00:00",
+            "cost_usd": 0.19,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "1dd3a5cb-87e5-4d1b-9540-51c8b79f77d4",
+            "member": "api-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T18:50:00+00:00",
+            "updated_at": "2026-11-30T19:18:00+00:00",
+            "cost_usd": 2.4,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "api-team.tl.0": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.dev",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.pm",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 30,
+          "archive_bytes": 74574,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "triage.md",
+              "bytes": 135,
+              "changed_at": "2026-11-30T16:03:00+00:00",
+              "text": "Triage rules: bugs with customer impact first; split anything over a day of work; never assign two devs to the same file in one cycle.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-12-01T08:54:00+00:00",
+            "updated_at": "2026-12-01T09:30:00+00:00",
+            "cost_usd": 1.68,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "21ca0ba9-383e-4a73-8d43-4d26acecc7d9",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-12-01T07:13:00+00:00",
+            "updated_at": "2026-12-01T07:40:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 1.19,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "85ccab55-8544-497d-a98f-7a67606ff01c",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:07:00+00:00",
+            "updated_at": "2026-12-01T05:49:00+00:00",
+            "cost_usd": 2.79,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2a79ce05-b7b6-402d-9ef6-07e7ed410d6b",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-12-01T03:39:00+00:00",
+            "updated_at": "2026-12-01T04:21:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 0.83,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "a68bd5ac-254d-4316-b975-9d1707be143c",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:54:00+00:00",
+            "updated_at": "2026-12-01T02:17:00+00:00",
+            "cost_usd": 0.66,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "40b1ccd2-f411-4756-9b39-c8792ffc8438",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:25:00+00:00",
+            "updated_at": "2026-12-01T01:34:00+00:00",
+            "cost_usd": 0.62,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7764ed47-937d-4978-b89d-a2c133ac7260",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:39:00+00:00",
+            "updated_at": "2026-12-01T00:10:00+00:00",
+            "cost_usd": 1.65,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "fc8c59b8-e568-46e0-8cdb-6db88e6db102",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:58:00+00:00",
+            "updated_at": "2026-11-30T23:01:00+00:00",
+            "cost_usd": 1.98,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "5f1472f1-4db9-43a7-aaee-d35c40c8259c",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T21:42:00+00:00",
+            "updated_at": "2026-11-30T21:54:00+00:00",
+            "cost_usd": 2.33,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "8f90da02-68c8-42c0-b463-a005ae0643f9",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T20:32:00+00:00",
+            "updated_at": "2026-11-30T21:03:00+00:00",
+            "cost_usd": 0.41,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "18c6d57d-1029-478b-917b-c29f997c7595",
+            "member": "api-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:22:00+00:00",
+            "updated_at": "2026-11-30T19:40:00+00:00",
+            "cost_usd": 2.72,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "api-team.dev.0": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 36,
+          "archive_bytes": 170402,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "notes.md",
+              "bytes": 200,
+              "changed_at": "2026-11-30T07:11:00+00:00",
+              "text": "# Lessons\n- Run `make check` before pushing; the PE rejects red changes.\n- The payments tests need the sandbox clock; use the fixture, not sleep().\n- Ask the UX pool before changing any visible copy.\n",
+              "truncated": false
+            },
+            {
+              "name": "open-questions.md",
+              "bytes": 49,
+              "changed_at": "2026-11-29T14:28:00+00:00",
+              "text": "- Is the refunds API v2 already live in staging?\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "6b19591b-ce99-41d1-a3bc-4e6e12c8c921",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-12-01T05:22:00+00:00",
+            "updated_at": "2026-12-01T05:30:00+00:00",
+            "cost_usd": 1.56,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ded46d56-7f0e-458e-8dc3-ebae5137f0d5",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:10:00+00:00",
+            "updated_at": "2026-12-01T05:13:00+00:00",
+            "cost_usd": 1.55,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "c16ea440-8ed1-490e-bf20-e74bd50fa30e",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:18:00+00:00",
+            "updated_at": "2026-12-01T03:40:00+00:00",
+            "cost_usd": 2.7,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "e17ff620-c187-4380-8c91-daeb6f5b7427",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:25:00+00:00",
+            "updated_at": "2026-12-01T01:51:00+00:00",
+            "cost_usd": 0.6,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d525b22e-f4d4-43db-ac3a-cd0657d9e666",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:28:00+00:00",
+            "updated_at": "2026-12-01T00:02:00+00:00",
+            "cost_usd": 2.19,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7754f391-730d-4fb5-9880-9af26da93ba1",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:06:00+00:00",
+            "updated_at": "2026-11-30T23:18:00+00:00",
+            "cost_usd": 1.55,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ae4b1190-eb8a-496c-810c-770086937228",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:20:00+00:00",
+            "updated_at": "2026-11-30T22:25:00+00:00",
+            "cost_usd": 0.43,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "06bca030-16ef-48ca-a948-833c6297e649",
+            "member": "api-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T20:41:00+00:00",
+            "updated_at": "2026-11-30T21:02:00+00:00",
+            "cost_usd": 2.22,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "api-team.dev.1": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 52,
+          "archive_bytes": 129820,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "notes.md",
+              "bytes": 200,
+              "changed_at": "2026-11-29T19:22:00+00:00",
+              "text": "# Lessons\n- Run `make check` before pushing; the PE rejects red changes.\n- The payments tests need the sandbox clock; use the fixture, not sleep().\n- Ask the UX pool before changing any visible copy.\n",
+              "truncated": false
+            },
+            {
+              "name": "open-questions.md",
+              "bytes": 49,
+              "changed_at": "2026-11-30T08:51:00+00:00",
+              "text": "- Is the refunds API v2 already live in staging?\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "d0a113da-c3c9-43d6-b566-017a7cd42809",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T12:16:00+00:00",
+            "updated_at": "2026-11-30T12:30:00+00:00",
+            "cost_usd": 2.59,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "10f111fd-7ee9-4856-bda9-2f70eca29197",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-11-30T11:01:00+00:00",
+            "updated_at": "2026-11-30T11:18:00+00:00",
+            "cost_usd": 0.43,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "1735bb63-6483-4463-8437-3d560dfab95e",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T09:12:00+00:00",
+            "updated_at": "2026-11-30T09:46:00+00:00",
+            "cost_usd": 2.19,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "84db2f88-4336-48d9-99cc-dd30b346a8d8",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T07:45:00+00:00",
+            "updated_at": "2026-11-30T08:11:00+00:00",
+            "cost_usd": 0.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "aff27a46-ff0d-4a93-97ff-fbfa83f06313",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T06:14:00+00:00",
+            "updated_at": "2026-11-30T06:26:00+00:00",
+            "cost_usd": 1.52,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "99f5d73d-e21d-455e-88de-f31bddddd1b2",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T04:57:00+00:00",
+            "updated_at": "2026-11-30T05:14:00+00:00",
+            "cost_usd": 1.55,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "c22968f7-1525-448e-a7f9-cdb6e48337bb",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T03:09:00+00:00",
+            "updated_at": "2026-11-30T03:47:00+00:00",
+            "cost_usd": 0.48,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d8a287ab-f3c1-4806-8339-f5070fd5c750",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-11-30T01:28:00+00:00",
+            "updated_at": "2026-11-30T01:55:00+00:00",
+            "cost_usd": 0.91,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6e669ae0-2a63-44d6-b3a8-97d8d3a3aa78",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T00:26:00+00:00",
+            "updated_at": "2026-11-30T00:38:00+00:00",
+            "cost_usd": 2.57,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0f257357-cfff-40de-a445-93885eb626a0",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T23:02:00+00:00",
+            "updated_at": "2026-11-29T23:40:00+00:00",
+            "cost_usd": 1.68,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d42970fd-a44d-4dc2-9f08-6688df64f1ca",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T20:55:00+00:00",
+            "updated_at": "2026-11-29T21:31:00+00:00",
+            "cost_usd": 2.57,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "eb661a6b-8209-42b4-8553-227fb6663bf7",
+            "member": "api-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T20:13:00+00:00",
+            "updated_at": "2026-11-29T20:49:00+00:00",
+            "cost_usd": 0.58,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "api-team.pe.0": {
+        "capabilities": [
+          {
+            "operation": "repo:app",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:work",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "env.try",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.tl",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.pe",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:api-team.ux",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "vcs.merge",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "groups.manage",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 16,
+          "archive_bytes": 173554,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "review-checklist.md",
+              "bytes": 51,
+              "changed_at": "2026-12-01T00:03:00+00:00",
+              "text": "- Tests for every new branch\n- No new global state\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "63be1649-cc7c-4f53-bebc-b0a9a35ceb46",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": "cancelled",
+            "created_at": "2026-11-29T14:14:00+00:00",
+            "updated_at": "2026-11-29T14:30:00+00:00",
+            "cost_usd": 1.1,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7f3a44dc-3630-4524-ac06-1dc454bf2618",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T13:26:00+00:00",
+            "updated_at": "2026-11-29T13:54:00+00:00",
+            "cost_usd": 0.9,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0a041e0f-79eb-418c-a43c-d45470058e30",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T11:51:00+00:00",
+            "updated_at": "2026-11-29T11:59:00+00:00",
+            "cost_usd": 2.46,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7010df9b-daa7-4dca-95b9-1b152db2a7f6",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T11:03:00+00:00",
+            "updated_at": "2026-11-29T11:42:00+00:00",
+            "cost_usd": 2.89,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d523e883-9819-438a-bd7c-602519f998a5",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T09:36:00+00:00",
+            "updated_at": "2026-11-29T10:18:00+00:00",
+            "cost_usd": 0.71,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "4c3f1590-c506-49e6-8631-0b8334771a88",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T08:10:00+00:00",
+            "updated_at": "2026-11-29T08:45:00+00:00",
+            "cost_usd": 0.53,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "c8ef6106-4f50-407d-a15b-764d5b40cf7c",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T07:38:00+00:00",
+            "updated_at": "2026-11-29T08:04:00+00:00",
+            "cost_usd": 2.88,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "32e0eac4-0d8d-42af-a116-52aa2b22cc6b",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T06:44:00+00:00",
+            "updated_at": "2026-11-29T07:03:00+00:00",
+            "cost_usd": 1.5,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "da8c8e49-f522-4fb4-8b31-f0c9b36c310e",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T05:17:00+00:00",
+            "updated_at": "2026-11-29T05:44:00+00:00",
+            "cost_usd": 1.08,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2bca3a9b-9608-4139-bb9d-3cded840d7f1",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T03:46:00+00:00",
+            "updated_at": "2026-11-29T04:21:00+00:00",
+            "cost_usd": 1.86,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "3f367af7-4c07-4cc5-8f01-858e198a9180",
+            "member": "api-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-29T02:42:00+00:00",
+            "updated_at": "2026-11-29T03:05:00+00:00",
+            "cost_usd": 0.53,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "12f13ce5-65a1-4e18-a73a-c5e80a222e26": [
+        {
+          "operation_id": "46432f4b-013f-40f9-ac3d-2b882b77e1da",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:25:45+00:00",
+          "updated_at": "2026-12-01T07:25:46+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7a2d9b68-c110-40ef-b241-376608f8dad5",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:21:30+00:00",
+          "updated_at": "2026-12-01T07:21:31+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8ddd1435-f0ab-4668-9e28-9a8992c712cf",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T07:17:15+00:00",
+          "updated_at": "2026-12-01T07:17:16+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "6019c365-6cee-4456-be67-c138a0c21b95",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:13:00+00:00",
+          "updated_at": "2026-12-01T07:13:01+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e6d73a3e-3f3d-4a40-aa6e-102fd496a70e",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:08:45+00:00",
+          "updated_at": "2026-12-01T07:08:46+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8c6b4000-5297-4291-a670-a11df57ba645",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:04:30+00:00",
+          "updated_at": "2026-12-01T07:04:31+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a11247c8-d100-4ccf-9ef3-63b48951101c",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:00:15+00:00",
+          "updated_at": "2026-12-01T07:00:16+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "7b2c5566-a5ab-461e-8e27-13d7e01505c5": [
+        {
+          "operation_id": "87849534-a101-4b69-9c46-514504b3d263",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:31:42+00:00",
+          "updated_at": "2026-12-01T05:31:44+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "be02a1de-8292-488b-8d78-fdb95b1f9797",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:27:25+00:00",
+          "updated_at": "2026-12-01T05:27:27+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "240cf3bd-0bf9-4bae-82c9-a1a40afff8fe",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:23:08+00:00",
+          "updated_at": "2026-12-01T05:23:10+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c4e7c8b1-1ed1-463c-93fa-ae5297e2924b",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:18:51+00:00",
+          "updated_at": "2026-12-01T05:18:53+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cb44c574-81b4-4011-9323-d88e64784f00",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:14:34+00:00",
+          "updated_at": "2026-12-01T05:14:36+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "84706d5e-9b0c-4989-bf07-36ed80a08f1b",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:10:17+00:00",
+          "updated_at": "2026-12-01T05:10:18+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "0d4f4945-91fb-49f3-8ff2-8be8ca6e63a7": [
+        {
+          "operation_id": "b6aa2e68-726f-498f-a203-c89558c5116c",
+          "tool": "vcs.write_file",
+          "state": "failed",
+          "created_at": "2026-12-01T09:27:00+00:00",
+          "updated_at": "2026-12-01T09:27:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "acdad2a5-dcc4-45bb-b9ad-7fb403972c8d",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:24:00+00:00",
+          "updated_at": "2026-12-01T09:24:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "07e09d71-11cd-42ac-8705-0f5a05cc459b",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:21:00+00:00",
+          "updated_at": "2026-12-01T09:21:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f7264a2c-e2a4-4033-ace5-6fa21f186050",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:18:00+00:00",
+          "updated_at": "2026-12-01T09:18:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1dae61a1-02f1-42d6-8cb8-cede76e297f1",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:15:00+00:00",
+          "updated_at": "2026-12-01T09:15:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "57a5c70a-cd45-4b94-b0c8-9b45ef2a8cd1",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:12:00+00:00",
+          "updated_at": "2026-12-01T09:12:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d52c7aa7-02ae-4bd8-af2f-8117d351b7c9",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:09:00+00:00",
+          "updated_at": "2026-12-01T09:09:01+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "426b80c6-b584-4360-8687-b52309aafada",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:06:00+00:00",
+          "updated_at": "2026-12-01T09:06:01+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5c87ed4d-a4ce-43c3-bfea-3645f47abcce",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:03:00+00:00",
+          "updated_at": "2026-12-01T09:03:01+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cd0ba783-81bd-495c-a93e-4f995af44d18",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T09:00:00+00:00",
+          "updated_at": "2026-12-01T09:00:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f63e1f20-5b2a-40a1-9db5-00cc430c6d04",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:57:00+00:00",
+          "updated_at": "2026-12-01T08:57:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "21ca0ba9-383e-4a73-8d43-4d26acecc7d9": [
+        {
+          "operation_id": "c64f87c3-2533-43fa-b897-c35e0e458fe8",
+          "tool": "records.transition",
+          "state": "failed",
+          "created_at": "2026-12-01T07:37:32+00:00",
+          "updated_at": "2026-12-01T07:37:34+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": null,
+          "failure_code": "transition_refused",
+          "failure_message": "in_review needs an open change"
+        },
+        {
+          "operation_id": "24ab0d96-a2b3-4b9b-85d5-636bd2848535",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:35:05+00:00",
+          "updated_at": "2026-12-01T07:35:07+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e66ae15c-a76a-4162-9d51-c1bc13400879",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:32:38+00:00",
+          "updated_at": "2026-12-01T07:32:39+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "29fb1508-40fa-4c02-9adb-9e10e5f800ee",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:30:10+00:00",
+          "updated_at": "2026-12-01T07:30:12+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cca994c8-c868-4652-af08-5b7d214e1678",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:27:43+00:00",
+          "updated_at": "2026-12-01T07:27:45+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "da80a2e8-77a8-41f1-8a6b-ec71ee931475",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:25:16+00:00",
+          "updated_at": "2026-12-01T07:25:18+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3f3a2d0a-d654-4f5d-8765-610ef7362dd9",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:22:49+00:00",
+          "updated_at": "2026-12-01T07:22:50+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "9115a51c-65e4-4b39-bda1-189fda655bda",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:20:21+00:00",
+          "updated_at": "2026-12-01T07:20:23+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "dbcf0456-f15d-45a5-b90d-df9262250cbb",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:17:54+00:00",
+          "updated_at": "2026-12-01T07:17:56+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6f807aed-684c-4026-9af8-881f8f6cfdb8",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:15:27+00:00",
+          "updated_at": "2026-12-01T07:15:29+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "6b19591b-ce99-41d1-a3bc-4e6e12c8c921": [
+        {
+          "operation_id": "92898ee0-6d9b-4762-96c5-1f70009ec162",
+          "tool": "vcs.push_branch",
+          "state": "failed",
+          "created_at": "2026-12-01T05:28:40+00:00",
+          "updated_at": "2026-12-01T05:28:41+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": null,
+          "failure_code": "push_rejected",
+          "failure_message": "the remote refused a non-fast-forward push"
+        },
+        {
+          "operation_id": "f3afba90-4d08-4abd-a99e-91e140afe75c",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:27:20+00:00",
+          "updated_at": "2026-12-01T05:27:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "88fc461e-53e5-46a5-9068-85fb30880137",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:26:00+00:00",
+          "updated_at": "2026-12-01T05:26:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fd8d31aa-8c5f-4b82-951a-6845acc32f74",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:24:40+00:00",
+          "updated_at": "2026-12-01T05:24:41+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4fc3daf5-6cb6-40ff-9b2b-a3e15ca598a5",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:23:20+00:00",
+          "updated_at": "2026-12-01T05:23:21+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "ded46d56-7f0e-458e-8dc3-ebae5137f0d5": [
+        {
+          "operation_id": "51827550-0b31-4415-bef7-8fba16b6d826",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:12:48+00:00",
+          "updated_at": "2026-12-01T05:12:50+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6a8f689d-31a9-40c6-8be9-4dc0cd5beb51",
+          "tool": "vcs.write_file",
+          "state": "failed",
+          "created_at": "2026-12-01T05:12:37+00:00",
+          "updated_at": "2026-12-01T05:12:39+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "62deefa1-fa28-41c0-a453-ac976992f7ad",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:12:26+00:00",
+          "updated_at": "2026-12-01T05:12:28+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2d5ab631-e7b3-4058-af99-5eeac6e6a706",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:12:15+00:00",
+          "updated_at": "2026-12-01T05:12:16+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7cc06448-8556-4e51-997a-a03b39cb52ee",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:12:03+00:00",
+          "updated_at": "2026-12-01T05:12:05+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4b892009-3f09-43ec-968f-dbabd71ac607",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:11:52+00:00",
+          "updated_at": "2026-12-01T05:11:54+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e97719fb-e9c7-449e-ae80-c324bae90f10",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:11:41+00:00",
+          "updated_at": "2026-12-01T05:11:43+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "18c2740d-cc35-4392-be71-f9f16cd536fc",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:11:30+00:00",
+          "updated_at": "2026-12-01T05:11:31+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c3b79ee9-93f3-4e52-961c-bf71b5f1bc3e",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:11:18+00:00",
+          "updated_at": "2026-12-01T05:11:20+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "04c73e1d-7ef3-4b1d-ab50-393a72208df3",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:11:07+00:00",
+          "updated_at": "2026-12-01T05:11:09+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c1303829-75dc-4d57-a03a-7e705b0ab31a",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:10:56+00:00",
+          "updated_at": "2026-12-01T05:10:58+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "51146af3-f484-4982-9b16-b65ec0eff4b3",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:10:45+00:00",
+          "updated_at": "2026-12-01T05:10:46+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3ad34037-6123-4a30-84ff-45c6f8b5b978",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:10:33+00:00",
+          "updated_at": "2026-12-01T05:10:35+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b71e4f62-9645-4463-97fa-67253d0f1a79",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T05:10:22+00:00",
+          "updated_at": "2026-12-01T05:10:24+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f1101d74-de6b-4671-af89-0cae9a321a8f",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T05:10:11+00:00",
+          "updated_at": "2026-12-01T05:10:13+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "d0a113da-c3c9-43d6-b566-017a7cd42809": [
+        {
+          "operation_id": "82526e1a-b5e3-459c-a27b-e37b77986113",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-11-30T12:28:50+00:00",
+          "updated_at": "2026-11-30T12:28:51+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "a644ac5d-44d0-4099-acb3-ecd83eb441de",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:27:40+00:00",
+          "updated_at": "2026-11-30T12:27:41+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1600abf3-1fb6-415c-9963-8b18b4ce6403",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:26:30+00:00",
+          "updated_at": "2026-11-30T12:26:31+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6837ada2-c138-4c89-a61c-813bfef7c785",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:25:20+00:00",
+          "updated_at": "2026-11-30T12:25:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "aa9f62e4-624a-42c8-b6fb-207a13efdd3e",
+          "tool": "records.transition",
+          "state": "failed",
+          "created_at": "2026-11-30T12:24:10+00:00",
+          "updated_at": "2026-11-30T12:24:11+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": null,
+          "failure_code": "transition_refused",
+          "failure_message": "in_review needs an open change"
+        },
+        {
+          "operation_id": "04349b38-30bf-496b-9043-8b18453758e2",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:23:00+00:00",
+          "updated_at": "2026-11-30T12:23:01+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "df0b981e-1b45-42fa-9382-941ba6998aac",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:21:50+00:00",
+          "updated_at": "2026-11-30T12:21:51+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cfed6813-7656-4ce5-a360-ed26808e3a1a",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:20:40+00:00",
+          "updated_at": "2026-11-30T12:20:41+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bd46ddc0-03ce-4925-b754-f7f4371ca986",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:19:30+00:00",
+          "updated_at": "2026-11-30T12:19:31+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "990fbb9a-42d0-4169-8bf9-9386d0e7ba8a",
+          "tool": "vcs.read_file",
+          "state": "failed",
+          "created_at": "2026-11-30T12:18:20+00:00",
+          "updated_at": "2026-11-30T12:18:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "18de79ad-3b7e-459b-9d02-be5ef5321c02",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-11-30T12:17:10+00:00",
+          "updated_at": "2026-11-30T12:17:11+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "10f111fd-7ee9-4856-bda9-2f70eca29197": [
+        {
+          "operation_id": "bf2fa407-9c5f-46db-9ba3-c3fcc5c126f2",
+          "tool": "vcs.read_file",
+          "state": "failed",
+          "created_at": "2026-11-30T11:16:52+00:00",
+          "updated_at": "2026-11-30T11:16:53+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "93742610-30d6-4ad4-ab6d-8b36cf97c505",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:15:44+00:00",
+          "updated_at": "2026-11-30T11:15:45+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "92ce5280-8d58-4000-a9d5-4746279ee621",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:14:36+00:00",
+          "updated_at": "2026-11-30T11:14:37+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3879a58c-d7a7-452e-a615-b20dbba26992",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:13:28+00:00",
+          "updated_at": "2026-11-30T11:13:29+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "163325b9-3f8f-42a4-b8d5-c20906c754d9",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:12:20+00:00",
+          "updated_at": "2026-11-30T11:12:21+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a51e14a6-2a26-4234-99e2-c4a00091ea24",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:11:12+00:00",
+          "updated_at": "2026-11-30T11:11:13+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "396e2d04-f5da-439b-939d-90edbc88e4b7",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:10:04+00:00",
+          "updated_at": "2026-11-30T11:10:05+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bf1d9e17-4533-4c97-801f-a6accbafa80e",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:08:56+00:00",
+          "updated_at": "2026-11-30T11:08:57+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "44b2496d-7222-4354-be82-e8e39c2df77e",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:07:48+00:00",
+          "updated_at": "2026-11-30T11:07:49+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6cba0b57-de42-4ddf-b631-c0de324e13f5",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:06:40+00:00",
+          "updated_at": "2026-11-30T11:06:41+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5a58c291-4766-4d4b-8e6c-20293194050c",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:05:32+00:00",
+          "updated_at": "2026-11-30T11:05:33+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "84d203c5-ee84-4f68-ba32-f629067f561c",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:04:24+00:00",
+          "updated_at": "2026-11-30T11:04:25+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "004077b7-1272-480c-9b89-e8aa4246aeb8",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:03:16+00:00",
+          "updated_at": "2026-11-30T11:03:17+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "91e42db0-c12f-443d-85ca-ab9533df709e",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-30T11:02:08+00:00",
+          "updated_at": "2026-11-30T11:02:09+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "63be1649-cc7c-4f53-bebc-b0a9a35ceb46": [
+        {
+          "operation_id": "402b1a6e-7175-4940-915c-ff2e733ec138",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:27:42+00:00",
+          "updated_at": "2026-11-29T14:27:44+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2724de72-b1cc-4b63-a2d6-4cc8533c04d0",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:25:25+00:00",
+          "updated_at": "2026-11-29T14:25:27+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "23e0f8f3-367e-4782-a293-98f1412b8620",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:23:08+00:00",
+          "updated_at": "2026-11-29T14:23:10+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "38a706f1-0481-4878-b9a2-4921f59a837e",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:20:51+00:00",
+          "updated_at": "2026-11-29T14:20:53+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "888013f5-b4fd-444c-b324-da794a391535",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:18:34+00:00",
+          "updated_at": "2026-11-29T14:18:36+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6ad51fef-168a-4822-ad21-71ecae2af2c6",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T14:16:17+00:00",
+          "updated_at": "2026-11-29T14:16:18+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "7f3a44dc-3630-4524-ac06-1dc454bf2618": [
+        {
+          "operation_id": "3063e496-458a-47d2-bb55-63f1c03af9bf",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:52:08+00:00",
+          "updated_at": "2026-11-29T13:52:09+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "9a877d46-f9fa-41fe-8495-6f778e3556f3",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:50:16+00:00",
+          "updated_at": "2026-11-29T13:50:17+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fa4b41dc-e870-4351-b9a2-84a2076b3faa",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:48:24+00:00",
+          "updated_at": "2026-11-29T13:48:25+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "385a94f3-e31b-47a3-8bab-1cf23f4a2ade",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:46:32+00:00",
+          "updated_at": "2026-11-29T13:46:33+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0b3a2053-95c2-40e7-8719-ad0a0526391f",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:44:40+00:00",
+          "updated_at": "2026-11-29T13:44:41+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1d9ea9b9-813b-43fd-bfec-76033a5309b7",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:42:48+00:00",
+          "updated_at": "2026-11-29T13:42:49+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "60c2ae8f-d3b0-4e09-9949-3512159babd2",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:40:56+00:00",
+          "updated_at": "2026-11-29T13:40:57+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "330a8ccb-4c6c-4070-8fbc-edabe03fb373",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-11-29T13:39:04+00:00",
+          "updated_at": "2026-11-29T13:39:05+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "39527e73-19cb-40b8-ae88-d6404d97e00f",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:37:12+00:00",
+          "updated_at": "2026-11-29T13:37:13+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6cf61964-599e-44be-8c24-ae7b896bf359",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:35:20+00:00",
+          "updated_at": "2026-11-29T13:35:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c17b6a65-bc21-4497-942d-42b3e12e9d42",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:33:28+00:00",
+          "updated_at": "2026-11-29T13:33:29+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c48d63b0-59bb-473d-9d9c-2f5e0f689242",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:31:36+00:00",
+          "updated_at": "2026-11-29T13:31:37+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b663ef25-bdd3-4cc1-b5f2-3db981240e6a",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:29:44+00:00",
+          "updated_at": "2026-11-29T13:29:45+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "03bace9d-0d2d-44e3-bae8-8d3b39f43af8",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-11-29T13:27:52+00:00",
+          "updated_at": "2026-11-29T13:27:53+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ]
+    },
+    "replies": [
+      {
+        "message_id": "4f675701-34e1-4c29-abdc-3838d9fd179d",
+        "namespace": "api",
+        "kind": "message",
+        "sender_id": "api-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": null,
+        "parts": [
+          {
+            "text": "My last run timed out while triaging. Nobody is running now; dev.0 and pm.0 are waiting on you."
+          }
+        ],
+        "body_bytes": 109,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T09:30:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "48afefd5-31ac-4ff9-97cc-a93c8f1f18f7",
+        "namespace": "api",
+        "kind": "message",
+        "sender_id": "api-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": null,
+        "parts": [
+          {
+            "text": "Run cancelled by the host restart; I will pick up the /v2 review when woken."
+          }
+        ],
+        "body_bytes": 90,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-29T14:30:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "9273e5b6-b5d1-4535-9b13-e03b2fbe7106",
+        "namespace": "api",
+        "kind": "message",
+        "sender_id": "api-team.dev.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-9ff3b1244077196aed33b4dbf866aace"
+        },
+        "parts": [
+          {
+            "text": "The cursor fix changes every list response. Can existing clients get a new cursor format, or must we keep the old one readable for 90 days? Holding until you answer."
+          }
+        ],
+        "body_bytes": 179,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-29T10:30:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "15694ca9-11fa-499b-9a3e-ccad3039e791",
+        "namespace": "api",
+        "kind": "message",
+        "sender_id": "api-team.pm.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-80b5ed0e98fdd8698aa8689595e93703"
+        },
+        "parts": [
+          {
+            "text": "Deprecation policy: 6 or 12 months notice for breaking changes? Draft is in the item; I need your call before publishing."
+          }
+        ],
+        "body_bytes": 135,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-27T14:30:00+00:00",
+        "deliveries": []
+      }
+    ]
+  }
+}

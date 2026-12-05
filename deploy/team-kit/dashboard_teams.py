@@ -440,16 +440,17 @@ class KernelMessenger:
 
 
 class FixtureMessenger:
-    """Preview only: keeps what is sent in memory and answers nothing."""
+    """Preview only: keeps what is sent in memory; the replies are the fixture's recorded ones."""
 
-    def __init__(self) -> None:
+    def __init__(self, recorded: list[dict[str, Any]] | None = None) -> None:
         self.sent: dict[str, dict[str, Any]] = {}
+        self.recorded = recorded or []
 
     def send_to(self, to: dict[str, str], text: str, key: str) -> dict[str, Any]:
         return self.sent.setdefault(key, {"message_id": f"preview-{len(self.sent) + 1}", "to": to})
 
     def replies(self) -> list[dict[str, Any]]:
-        return []
+        return self.recorded[: base.MAX_REPLIES]
 
 
 def pause_source(host_file: Path) -> Callable[[], dict[str, Any]]:
@@ -521,8 +522,29 @@ def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]
 
 
 def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
-    view = json.loads(path.read_text())
+    """A recorded overview, without the fixture's own data (`dashboard.EXTRAS`)."""
+    view = base.FixtureBackend(json.loads(path.read_text())).overview()
     return lambda: view
+
+
+def fixture_backend(
+    pairs: list[tuple[str, Path]], preview_controls: bool = False, now: datetime | None = None
+) -> TeamsBackend:
+    """Teams read from recorded fixtures, `(name, file)` each: the overview, and whatever the
+    fixture recorded for the mail view, member pages, run calls, replies and pause record.
+    With `now`, each fixture is moved in time so that its `as_of` is `now` (`base.rebase`)."""
+    fixtures = {}
+    for name, path in pairs:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        fixtures[name] = base.FixtureBackend(base.rebase(document, now) if now else document)
+    return TeamsBackend(
+        {n: f.overview for n, f in fixtures.items()},
+        mails={n: f.mail for n, f in fixtures.items()},
+        pauses={n: f.pause_record for n, f in fixtures.items()},
+        details={n: f.detail for n, f in fixtures.items()},
+        preview_controls=preview_controls,
+        messengers={n: FixtureMessenger(f.recorded) for n, f in fixtures.items()},
+    )
 
 
 def server(backend: TeamsBackend, port: int = DEFAULT_PORT, bind: str = base.LOOPBACK) -> Any:
@@ -538,6 +560,11 @@ def main(argv: list[str]) -> int:
         "--preview-controls",
         action="store_true",
         help="with --fixtures, show the controls (they do nothing): for screenshots",
+    )
+    parser.add_argument(
+        "--recorded-clock",
+        action="store_true",
+        help="with --fixtures, keep the recorded times (by default they move so as_of is now)",
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=base.LOOPBACK, help="loopback only; others are refused")
@@ -556,14 +583,9 @@ def main(argv: list[str]) -> int:
                 messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
             )
         else:
-            pairs = [item.partition("=") for item in args.fixtures]
-            views = {n: json.loads(Path(f).read_text()) for n, _, f in pairs}
-            backend = TeamsBackend(
-                {n: fixture_source(Path(f)) for n, _, f in pairs},
-                details={n: base.FixtureBackend(v).detail for n, v in views.items()},
-                preview_controls=args.preview_controls,
-                messengers={n: FixtureMessenger() for n in views},
-            )
+            pairs = [(n, Path(f)) for n, _, f in (item.partition("=") for item in args.fixtures)]
+            now = None if args.recorded_clock else datetime.now(UTC)
+            backend = fixture_backend(pairs, args.preview_controls, now)
         httpd = server(backend, args.port, args.bind)
     except DashboardError as error:
         print(f"dashboard: {error.code}", file=sys.stderr)

@@ -21,6 +21,7 @@ import json
 import re
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -157,21 +158,78 @@ def members(view: dict[str, Any]) -> set[str]:
     return {str(m["principal_id"]) for pool in view.get("pools", []) for m in pool["members"]}
 
 
+# A recorded fixture's own data beside the overview: what the other routes would return (see
+# dashboard_fixtures.py). It is never part of the overview served to the page.
+EXTRAS = "fixture"
+# A full ISO 8601 time, as the kernel writes one; only those are moved by `rebase`.
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
+
+
+def rebase(document: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """A recorded fixture moved in time so that its `as_of` is `now`: every timestamp in it
+    shifts by the same amount, so the page's ages ("3 h ago") read as they were recorded."""
+    try:
+        shift = now - datetime.fromisoformat(document["as_of"])
+    except (KeyError, TypeError, ValueError):
+        return document
+
+    def move(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: move(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [move(v) for v in value]
+        if isinstance(value, str) and STAMP.match(value):
+            return (datetime.fromisoformat(value) + shift).isoformat(timespec="seconds")
+        return value
+
+    moved: dict[str, Any] = move(document)
+    return moved
+
+
+def page_of(items: list[dict[str, Any]], key: str, query: dict[str, Any]) -> dict[str, Any]:
+    """One page of recorded items (newest first), continued after the item whose `key` is
+    `after`: the kernel's paging, for a fixture."""
+    start = 0
+    if query.get("after"):
+        found = next((i for i, item in enumerate(items) if item[key] == query["after"]), None)
+        if found is None:
+            raise DashboardError("invalid_cursor")
+        start = found + 1
+    limit = int(query.get("limit", MAIL_LIMIT))
+    chunk = items[start : start + limit]
+    more = start + limit < len(items)
+    return {"total": len(items), "items": chunk, "next": chunk[-1][key] if more else None}
+
+
 class FixtureBackend:
-    """Serves a recorded overview; a message is recorded here and goes nowhere."""
+    """Serves a recorded overview; a message is recorded here and goes nowhere.
+
+    A fixture may carry, under `fixture`, what the other routes would return (the pause
+    record, the mail view, member pages, run calls and replies): those are served from it,
+    and made-up defaults otherwise."""
 
     def __init__(self, view: dict[str, Any], replies: list[dict[str, Any]] | None = None) -> None:
-        self.view = view
-        self.recorded = replies or []
+        extras = view.get(EXTRAS)
+        self.extras: dict[str, Any] = extras if isinstance(extras, dict) else {}
+        self.view = {k: v for k, v in view.items() if k != EXTRAS}
+        self.recorded = replies or list(self.extras.get("replies", []))
         self.sent: dict[str, dict[str, Any]] = {}
 
     def overview(self) -> dict[str, Any]:
         return self.view
 
+    def pause_record(self) -> dict[str, Any]:
+        """The host's pause record as the fixture recorded it: `{paused_at, reason}`."""
+        pause = self.extras.get("pause")
+        if isinstance(pause, dict):
+            return {"paused_at": pause.get("paused_at"), "reason": pause.get("reason")}
+        return {"paused_at": self.view.get("paused_at"), "reason": self.view.get("pause_reason")}
+
     def status(self) -> dict[str, Any]:
         if team_state(self.view) == "paused":
-            reason = plain_reason(self.view.get("pause_reason"))
-            since = self.view.get("paused_at")
+            record = self.pause_record()
+            reason = plain_reason(record["reason"])
+            since = record["paused_at"]
             return {
                 "paused": True,
                 "pause": {"since": since if isinstance(since, str) else None, "reason": reason},
@@ -190,10 +248,51 @@ class FixtureBackend:
         return {"message_id": f"fixture-{len(self.sent)}", "to": {"pool": f"{group}.{role}"}}
 
     def mail(self, query: dict[str, Any]) -> dict[str, Any]:
-        return {"total": 0, "items": [], "next": None}
+        """The recorded mail view, filtered by member (sent by it, to it or to its pool) and
+        by item, one page at a time; without recorded mail, none."""
+        recorded = self.extras.get("mail")
+        if not isinstance(recorded, list):
+            return {"total": 0, "items": [], "next": None}
+        member, item = query.get("member"), query.get("item")
+        group = self.view["group"]
+        pools = {m["principal_id"]: f"{group}.{m['pool']}" for m in members_of(self.view)}
+
+        def wanted(m: dict[str, Any]) -> bool:
+            ends = {m["from"]["address"], m["to"]["address"]}
+            about = m.get("item") or {}
+            mine = member in ends or pools.get(member) == m["to"]["address"]
+            named = f"{about.get('collection')}/{about.get('record_id')}" == item
+            return (not member or mine) and (not item or named)
+
+        envelope = {k: self.view[k] for k in ("schema_version", "group", "namespace", "as_of")}
+        return {**envelope, **page_of([m for m in recorded if wanted(m)], "message_id", query)}
 
     def detail(self, kind: str, query: dict[str, Any]) -> dict[str, Any]:
-        """A member page from the recorded overview, with made-up runs, calls and memory."""
+        """A member page from the recorded overview with the fixture's recorded grants,
+        memory, runs and calls, or made-up ones when it has none."""
+        calls, members = self.extras.get("calls", {}), self.extras.get("members", {})
+        if kind == "calls" and query.get("task") in calls:
+            return page_of(calls[query["task"]], "operation_id", query)
+        name = query.get("member", "")
+        if kind == "member" and name in members:
+            found = next((m for m in members_of(self.view) if m["principal_id"] == name), None)
+            if found is None:
+                raise DashboardError("member_not_found", 404)
+            recorded = members[name]
+            runs = recorded["runs"]
+            return {
+                "member": name,
+                "pool": found["pool"],
+                "state": found["state"],
+                "disabled": found["disabled"],
+                "active_task_id": found["active_task_id"],
+                "claims": found["claims"],
+                "capabilities": recorded["capabilities"],
+                "capabilities_truncated": recorded["capabilities_truncated"],
+                "memory": recorded["memory"],
+                "runs": runs[:RUNS_PAGE],
+                "runs_next": runs[RUNS_PAGE - 1]["task_id"] if len(runs) > RUNS_PAGE else None,
+            }
         if kind == "calls":
             calls = [
                 {

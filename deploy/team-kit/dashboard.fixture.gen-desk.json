@@ -1,0 +1,3733 @@
+{
+  "schema_version": "0.2",
+  "group": "macro-desk",
+  "namespace": "desk",
+  "state": "active",
+  "generation": 4,
+  "observed_generation": 4,
+  "as_of": "2026-12-01T14:30:00+00:00",
+  "cursor": 3307,
+  "pools": [
+    {
+      "name": "research",
+      "replicas": 2,
+      "members": [
+        {
+          "principal_id": "macro-desk.research.0",
+          "pool": "research",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+          "last_run": {
+            "task_id": "e760577e-0454-4480-8409-ff765e76c01a",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T13:54:00+00:00"
+          },
+          "claims": [
+            "ideas/rec-e5bf96d48b5a54bf21644dd5e2a73440"
+          ],
+          "claims_truncated": 0
+        },
+        {
+          "principal_id": "macro-desk.research.1",
+          "pool": "research",
+          "ordinal": 1,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "5bc452b8-7e44-4069-83a3-60a05b726359",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T13:40:00+00:00"
+          },
+          "claims": [
+            "ideas/rec-44958e428f98aac12cc6946662f08c99"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "trader",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "macro-desk.trader.0",
+          "pool": "trader",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": "1fcbf25e-81b3-410e-813a-be08068b61f2",
+          "last_run": {
+            "task_id": "16523b50-b68b-4215-be3d-0c90ee6fae1c",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T14:25:00+00:00"
+          },
+          "claims": [
+            "ideas/rec-1d1fbc83f5369c815a915355ce9ee8de"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "risk",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "macro-desk.risk.0",
+          "pool": "risk",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "finished_at": "2026-12-01T14:08:00+00:00"
+          },
+          "claims": [
+            "ideas/rec-b88e13b792afa7846fac52e1461f35c3"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "ops",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "macro-desk.ops.0",
+          "pool": "ops",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T08:30:00+00:00"
+          },
+          "claims": [
+            "ideas/rec-76de8f0abd58d4951339243cb4e09f7a"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "name": "ideas",
+      "status": "ok",
+      "by_state": {
+        "in_progress": 4,
+        "in_review": 1,
+        "open": 4,
+        "done": 3
+      },
+      "total": 12,
+      "claimed": [
+        {
+          "record_id": "rec-e5bf96d48b5a54bf21644dd5e2a73440",
+          "title": "Thesis: regional utilities re-rate as wholesale power prices normalise — size and stop",
+          "state": "in_progress",
+          "holder": "macro-desk.research.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-12-01T10:30:00+00:00",
+          "age_seconds": 14400,
+          "lease_expires_at": "2026-12-01T15:07:00+00:00",
+          "updated_at": "2026-12-01T14:21:00+00:00",
+          "waiting_on": null,
+          "waiting_since": null
+        },
+        {
+          "record_id": "rec-44958e428f98aac12cc6946662f08c99",
+          "title": "Backtest the momentum sleeve with the 2022 drawdown left in",
+          "state": "in_review",
+          "holder": "macro-desk.research.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-29T14:30:00+00:00",
+          "age_seconds": 172800,
+          "lease_expires_at": "2026-12-01T15:23:00+00:00",
+          "updated_at": "2026-11-30T18:30:00+00:00",
+          "waiting_on": null,
+          "waiting_since": null
+        },
+        {
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de",
+          "title": "Hedge the yen exposure ahead of the central-bank meeting",
+          "state": "in_progress",
+          "holder": "macro-desk.trader.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-12-01T09:30:00+00:00",
+          "age_seconds": 18000,
+          "lease_expires_at": "2026-12-01T15:05:00+00:00",
+          "updated_at": "2026-12-01T11:30:00+00:00",
+          "waiting_on": "owner",
+          "waiting_since": "2026-12-01T11:30:00+00:00"
+        },
+        {
+          "record_id": "rec-b88e13b792afa7846fac52e1461f35c3",
+          "title": "Risk: VaR limit breach on the 14:00 snapshot (27.1k vs 25k)",
+          "state": "in_progress",
+          "holder": "macro-desk.risk.0",
+          "claim_epoch": 3,
+          "claimed_at": "2026-12-01T13:20:00+00:00",
+          "age_seconds": 4200,
+          "lease_expires_at": "2026-12-01T14:57:00+00:00",
+          "updated_at": "2026-12-01T13:50:00+00:00",
+          "waiting_on": "owner",
+          "waiting_since": "2026-12-01T13:50:00+00:00"
+        },
+        {
+          "record_id": "rec-76de8f0abd58d4951339243cb4e09f7a",
+          "title": "Simulated fills differ from the venue by 2 bp on illiquid names",
+          "state": "in_progress",
+          "holder": "macro-desk.ops.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-12-01T06:30:00+00:00",
+          "age_seconds": 28800,
+          "lease_expires_at": "2026-12-01T15:18:00+00:00",
+          "updated_at": "2026-12-01T07:30:00+00:00",
+          "waiting_on": null,
+          "waiting_since": null
+        }
+      ],
+      "truncated": 0
+    }
+  ],
+  "mailbox": {
+    "addresses": [
+      {
+        "address": "macro-desk.trader",
+        "pending": 3,
+        "in_flight": 1,
+        "dead": 0,
+        "consumed": 96
+      },
+      {
+        "address": "macro-desk.risk",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 40
+      },
+      {
+        "address": "macro-desk.research",
+        "pending": 1,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 77
+      }
+    ],
+    "truncated": 0
+  },
+  "supervisor_mail": {
+    "unanswered": 2,
+    "oldest_at": "2026-12-01T11:30:00+00:00",
+    "items": [
+      {
+        "message_id": "07df61de-2931-4e5c-afa2-b375c702013f",
+        "from": "macro-desk.trader.0",
+        "sent_at": "2026-12-01T11:30:00+00:00",
+        "preview": "Yen hedge ready: 3-month forward for 60% of exposure. Approve the order in Approvals?"
+      },
+      {
+        "message_id": "e788d9d7-462e-4a54-82eb-8390677f3734",
+        "from": "macro-desk.risk.0",
+        "sent_at": "2026-12-01T13:50:00+00:00",
+        "preview": "VaR 27.1k against a 25k limit after the 14:00 snapshot. Options: cut the utilities idea by a third, or raise the limit for today. Trades are frozen until you decide."
+      }
+    ]
+  },
+  "approvals": {
+    "items": [
+      {
+        "request_id": "08964494-516f-4b48-bd4c-5c2881a68915",
+        "task_id": "1fcbf25e-81b3-410e-813a-be08068b61f2",
+        "operation": "orders.submit",
+        "resource": "book:macro",
+        "state": "pending",
+        "created_at": "2026-12-01T11:30:00+00:00",
+        "expires_at": "2026-12-02T11:30:00+00:00"
+      },
+      {
+        "request_id": "8fc88612-c87c-434f-b875-7304d3e103f4",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "operation": "limits.raise",
+        "resource": "book:macro/var",
+        "state": "pending",
+        "created_at": "2026-12-01T13:55:00+00:00",
+        "expires_at": "2026-12-02T13:55:00+00:00"
+      }
+    ],
+    "truncated": 0
+  },
+  "spend": {
+    "accounts": [
+      {
+        "account": "group",
+        "usd": 25.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 21.75,
+        "runs": 50,
+        "used_runs": 44
+      },
+      {
+        "account": "pool:research",
+        "usd": 12.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 11.9,
+        "runs": null,
+        "used_runs": null
+      }
+    ],
+    "expectations": [
+      {
+        "pool": "risk",
+        "window_key": "2026-11-30",
+        "outcome": "met",
+        "observed": 24,
+        "reported_at": "2026-12-01T00:00:00+00:00"
+      },
+      {
+        "pool": "ops",
+        "window_key": "2026-11-30",
+        "outcome": "met",
+        "observed": 1,
+        "reported_at": "2026-12-01T00:00:00+00:00"
+      }
+    ],
+    "expectations_truncated": 0
+  },
+  "journal": {
+    "events": [
+      {
+        "cursor": 3307,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": "ideas/rec-1d1fbc83f5369c815a915355ce9ee8de",
+        "at": "2026-12-01T14:29:36+00:00"
+      },
+      {
+        "cursor": 3306,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": null,
+        "at": "2026-12-01T14:25:25+00:00"
+      },
+      {
+        "cursor": 3305,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.ops.0",
+        "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+        "subject": null,
+        "at": "2026-12-01T14:24:22+00:00"
+      },
+      {
+        "cursor": 3304,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "macro-desk.ops",
+        "at": "2026-12-01T14:22:50+00:00"
+      },
+      {
+        "cursor": 3303,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.trader.0",
+        "task_id": "1fcbf25e-81b3-410e-813a-be08068b61f2",
+        "subject": "ideas/rec-76de8f0abd58d4951339243cb4e09f7a",
+        "at": "2026-12-01T14:20:25+00:00"
+      },
+      {
+        "cursor": 3302,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": null,
+        "at": "2026-12-01T14:19:29+00:00"
+      },
+      {
+        "cursor": 3301,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.ops.0",
+        "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+        "subject": null,
+        "at": "2026-12-01T14:18:19+00:00"
+      },
+      {
+        "cursor": 3300,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.ops.0",
+        "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+        "subject": null,
+        "at": "2026-12-01T14:14:22+00:00"
+      },
+      {
+        "cursor": 3299,
+        "type": "cardea.record.transitioned",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "ideas/rec-44958e428f98aac12cc6946662f08c99",
+        "at": "2026-12-01T14:10:22+00:00"
+      },
+      {
+        "cursor": 3298,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": "ideas/rec-76de8f0abd58d4951339243cb4e09f7a",
+        "at": "2026-12-01T14:07:57+00:00"
+      },
+      {
+        "cursor": 3297,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.research.1",
+        "task_id": "5bc452b8-7e44-4069-83a3-60a05b726359",
+        "subject": "ideas/rec-76de8f0abd58d4951339243cb4e09f7a",
+        "at": "2026-12-01T14:05:26+00:00"
+      },
+      {
+        "cursor": 3296,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "ideas/rec-1d1fbc83f5369c815a915355ce9ee8de",
+        "at": "2026-12-01T14:04:28+00:00"
+      },
+      {
+        "cursor": 3295,
+        "type": "cardea.record.transitioned",
+        "producer_id": "macro-desk.ops.0",
+        "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+        "subject": "ideas/rec-e5bf96d48b5a54bf21644dd5e2a73440",
+        "at": "2026-12-01T14:03:55+00:00"
+      },
+      {
+        "cursor": 3294,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": null,
+        "at": "2026-12-01T14:01:23+00:00"
+      },
+      {
+        "cursor": 3293,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "ideas/rec-1d1fbc83f5369c815a915355ce9ee8de",
+        "at": "2026-12-01T14:00:44+00:00"
+      },
+      {
+        "cursor": 3292,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "ideas/rec-b88e13b792afa7846fac52e1461f35c3",
+        "at": "2026-12-01T13:59:51+00:00"
+      },
+      {
+        "cursor": 3291,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": "ideas/rec-76de8f0abd58d4951339243cb4e09f7a",
+        "at": "2026-12-01T13:56:58+00:00"
+      },
+      {
+        "cursor": 3290,
+        "type": "cardea.record.updated",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": "ideas/rec-76de8f0abd58d4951339243cb4e09f7a",
+        "at": "2026-12-01T13:53:47+00:00"
+      },
+      {
+        "cursor": 3289,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "macro-desk.risk.0",
+        "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+        "subject": "macro-desk.trader",
+        "at": "2026-12-01T13:51:44+00:00"
+      },
+      {
+        "cursor": 3288,
+        "type": "cardea.approval.requested",
+        "producer_id": "macro-desk.research.0",
+        "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+        "subject": null,
+        "at": "2026-12-01T13:50:02+00:00"
+      }
+    ],
+    "truncated": 3247
+  },
+  "fixture": {
+    "mail": [
+      {
+        "message_id": "e788d9d7-462e-4a54-82eb-8390677f3734",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.risk.0",
+          "role": "risk"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-b88e13b792afa7846fac52e1461f35c3"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T13:50:00+00:00",
+        "parts": [
+          {
+            "text": "VaR 27.1k against a 25k limit after the 14:00 snapshot. Options: cut the utilities idea by a third, or raise the limit for today. Trades are frozen until you decide."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "c50b4bd1-d078-4375-86ee-c448dafde78f",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-645cd044539927331ccd5a59cce9b0f6"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T13:30:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 16; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "a27fe64b-ee80-48e4-b2c5-972c30f5eeec",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-71d4dd5f8c3ff82b6290ebb12db0271c"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T13:18:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 15; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "a9105429-c1d6-4767-b0a4-6ddd7b8ebc26",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T13:06:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 14; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "f21310da-675d-4378-be8b-217d630a4694",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-44958e428f98aac12cc6946662f08c99"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T12:54:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 13; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "a677731e-1c9d-4b6c-99ee-2d53d587a30e",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T12:42:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 12; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "ef2c2807-9c9d-4f31-afb1-86890db6adbc",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-a6f64f9a0dc1149a59f47d2bd6454b34"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T12:30:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 11; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "00a52ea9-c557-4736-ab31-2638b7d05e2d",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T12:18:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 10; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "f577b885-35e4-423f-ba73-20e0226acfa1",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T12:06:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 9; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "27788b24-075d-4608-86e8-cbf699d05f22",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-59b0bfc325b2f7c5de5a9a283c889ae2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:54:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 8; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "8f2b2d46-b59e-4b20-a4fe-19c05d43fbfc",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-71d4dd5f8c3ff82b6290ebb12db0271c"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:42:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 7; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "334169af-e189-4408-bc53-702d1a19b5ed",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-44958e428f98aac12cc6946662f08c99"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:30:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 6; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "07df61de-2931-4e5c-afa2-b375c702013f",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.trader.0",
+          "role": "trader"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:30:00+00:00",
+        "parts": [
+          {
+            "text": "Yen hedge ready: 3-month forward for 60% of exposure. Approve the order in Approvals?"
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "3a5560aa-f972-4175-a255-53c5b1fd454e",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:18:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 5; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "7319b910-96c9-4b2c-b2bc-91707d1bb681",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-948a732e50afdbac6f7e87ccf3c40f28"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:06:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 4; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "27d3856e-d430-42fe-a22b-7b31b6d5b67a",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-e5bf96d48b5a54bf21644dd5e2a73440"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T10:54:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 3; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "030b612d-c6c5-431d-bfb1-f2175fb5932f",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T10:42:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 2; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "4dffecab-cd87-466d-8bb6-9fcc8f9b4d71",
+        "kind": "message",
+        "from": {
+          "address": "macro-desk.research.0",
+          "role": "research"
+        },
+        "to": {
+          "address": "macro-desk.trader",
+          "role": "trader",
+          "kind": "pool"
+        },
+        "item": {
+          "collection": "ideas",
+          "record_id": "rec-76de8f0abd58d4951339243cb4e09f7a"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T10:30:00+00:00",
+        "parts": [
+          {
+            "text": "Updated levels for idea 1; see the item."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      }
+    ],
+    "members": {
+      "macro-desk.research.0": {
+        "capabilities": [
+          {
+            "operation": "web.fetch",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "market.quote",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:ideas",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "orders.submit",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 10,
+          "archive_bytes": 188151,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "theses.md",
+              "bytes": 58,
+              "changed_at": "2026-11-30T04:34:00+00:00",
+              "text": "Each idea needs: thesis, catalyst, falsifier, size, stop.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "701dceab-98b9-4141-85ec-fb17edba0f46",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "running",
+            "outcome": null,
+            "failure_code": null,
+            "created_at": "2026-12-01T14:13:00+00:00",
+            "updated_at": "2026-12-01T14:30:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 1.22,
+            "reservation": "reserved"
+          },
+          {
+            "task_id": "e760577e-0454-4480-8409-ff765e76c01a",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:43:00+00:00",
+            "updated_at": "2026-12-01T13:54:00+00:00",
+            "cost_usd": 2.73,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "4e35fb1c-aee6-49d2-ad82-f67925af8a35",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:13:00+00:00",
+            "updated_at": "2026-12-01T13:35:00+00:00",
+            "cost_usd": 0.43,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "4bcea4bc-e3e0-415d-9f20-cb897e5e3224",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:05:00+00:00",
+            "updated_at": "2026-12-01T12:29:00+00:00",
+            "cost_usd": 0.9,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "252b3a80-437d-428e-a687-6ce3b84f582f",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:17:00+00:00",
+            "updated_at": "2026-12-01T11:20:00+00:00",
+            "cost_usd": 2.41,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "5487866f-5853-479a-b4fd-75955d02f4b3",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:41:00+00:00",
+            "updated_at": "2026-12-01T11:11:00+00:00",
+            "cost_usd": 2.48,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d2267204-e12f-4cdd-8783-6411fbb844a8",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-12-01T09:44:00+00:00",
+            "updated_at": "2026-12-01T10:03:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 0.65,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "ede1c9a9-4737-4644-8a0c-26af3bf2c480",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:35:00+00:00",
+            "updated_at": "2026-12-01T09:14:00+00:00",
+            "cost_usd": 2.22,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "1767330e-27c3-4685-806c-52d673b69688",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:09:00+00:00",
+            "updated_at": "2026-12-01T08:24:00+00:00",
+            "cost_usd": 2.77,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "05b06463-fb45-4507-9b2d-ab2db9fba018",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:10:00+00:00",
+            "updated_at": "2026-12-01T07:20:00+00:00",
+            "cost_usd": 0.36,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "4cecdff5-1fe2-4dd5-8475-f2afadc94831",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-12-01T04:58:00+00:00",
+            "updated_at": "2026-12-01T05:37:00+00:00",
+            "cost_usd": 1.23,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "c68af6b9-5ce0-48ac-8ad4-084df42130f7",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:31:00+00:00",
+            "updated_at": "2026-12-01T04:44:00+00:00",
+            "cost_usd": 1.13,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0657dc91-5387-4efb-9af2-0a809f70d1aa",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:31:00+00:00",
+            "updated_at": "2026-12-01T03:06:00+00:00",
+            "cost_usd": 2.27,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b57d9a41-7f02-44bb-bb83-c26fdb04aeef",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T00:40:00+00:00",
+            "updated_at": "2026-12-01T00:59:00+00:00",
+            "cost_usd": 0.04,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "38eb7d89-006d-4b33-ac5c-f80b036ea16f",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:34:00+00:00",
+            "updated_at": "2026-11-30T23:06:00+00:00",
+            "cost_usd": 1.11,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "3acf6d63-7331-43bb-982b-8375cfbfee35",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T21:34:00+00:00",
+            "updated_at": "2026-11-30T22:11:00+00:00",
+            "cost_usd": 0.22,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "57e071ef-9c6e-4837-b10d-c737e14889b1",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T20:05:00+00:00",
+            "updated_at": "2026-11-30T20:43:00+00:00",
+            "cost_usd": 0.93,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "115dab64-a679-4769-887d-caed2982a473",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:29:00+00:00",
+            "updated_at": "2026-11-30T19:44:00+00:00",
+            "cost_usd": 0.48,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9976f490-5d31-4fab-b63b-9e57f2beb7bc",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T18:29:00+00:00",
+            "updated_at": "2026-11-30T19:04:00+00:00",
+            "cost_usd": 2.33,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "28843d69-af73-456b-8be1-bbdb9e01571c",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T17:29:00+00:00",
+            "updated_at": "2026-11-30T17:52:00+00:00",
+            "cost_usd": 1.16,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0d425dac-e821-4500-a9a8-1569b2899e7c",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T16:55:00+00:00",
+            "updated_at": "2026-11-30T17:19:00+00:00",
+            "cost_usd": 1.88,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "e2821cdb-2daa-4850-a56d-8ae22a3259fc",
+            "member": "macro-desk.research.0",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T16:03:00+00:00",
+            "updated_at": "2026-11-30T16:37:00+00:00",
+            "cost_usd": 2.33,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "macro-desk.research.1": {
+        "capabilities": [
+          {
+            "operation": "web.fetch",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "market.quote",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "records:ideas",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "orders.submit",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 4,
+          "archive_bytes": 139244,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "theses.md",
+              "bytes": 58,
+              "changed_at": "2026-12-01T11:32:00+00:00",
+              "text": "Each idea needs: thesis, catalyst, falsifier, size, stop.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "5bc452b8-7e44-4069-83a3-60a05b726359",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:35:00+00:00",
+            "updated_at": "2026-12-01T13:40:00+00:00",
+            "cost_usd": 1.21,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "672e81e8-c700-4cc6-a13d-a48a9b9a09f5",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:41:00+00:00",
+            "updated_at": "2026-12-01T12:59:00+00:00",
+            "cost_usd": 2.61,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "52cf56d8-8108-480b-b417-07f46fa396e8",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:17:00+00:00",
+            "updated_at": "2026-12-01T11:33:00+00:00",
+            "cost_usd": 0.08,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "327417d5-3bc9-4598-81de-66bbea51e42d",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:01:00+00:00",
+            "updated_at": "2026-12-01T10:15:00+00:00",
+            "cost_usd": 1.23,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d6c6a73b-9a39-4679-aa52-ed897f4d7fa3",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:45:00+00:00",
+            "updated_at": "2026-12-01T09:11:00+00:00",
+            "cost_usd": 0.14,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "11f6ec45-6743-445f-be70-069395bbfa13",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:43:00+00:00",
+            "updated_at": "2026-12-01T08:14:00+00:00",
+            "cost_usd": 1.82,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "de3cbf5f-7627-43b3-8c98-4a631b9301b3",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:42:00+00:00",
+            "updated_at": "2026-12-01T06:46:00+00:00",
+            "cost_usd": 0.98,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9957849b-380d-4053-a677-bb14406158cd",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:49:00+00:00",
+            "updated_at": "2026-12-01T05:25:00+00:00",
+            "cost_usd": 2.11,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d4ca4ac4-8d65-4c5a-8b3f-df74f252cf63",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:00:00+00:00",
+            "updated_at": "2026-12-01T04:32:00+00:00",
+            "cost_usd": 0.63,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "223e61cc-d16f-4f61-9394-ab0439a6475f",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:19:00+00:00",
+            "updated_at": "2026-12-01T02:53:00+00:00",
+            "cost_usd": 2.45,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "eddc3800-8dd8-4e19-9836-8beeed22e27d",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:55:00+00:00",
+            "updated_at": "2026-12-01T02:12:00+00:00",
+            "cost_usd": 0.43,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "50d37da6-83a1-48cb-abaf-ffa4b5036762",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T00:48:00+00:00",
+            "updated_at": "2026-12-01T01:17:00+00:00",
+            "cost_usd": 1.62,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ddeaffca-a221-41e3-bfef-1ee6a2448ba4",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:34:00+00:00",
+            "updated_at": "2026-11-30T23:42:00+00:00",
+            "cost_usd": 2.07,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "f891555c-23ba-4288-85d6-d4b17875f6dd",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:28:00+00:00",
+            "updated_at": "2026-11-30T22:50:00+00:00",
+            "cost_usd": 1.34,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9fa39e1f-c44b-479d-9a1e-b931f2c27c83",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-11-30T20:34:00+00:00",
+            "updated_at": "2026-11-30T21:00:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 1.62,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "4cd4ae7d-316f-49fb-8eb4-62ddeace6b3c",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:19:00+00:00",
+            "updated_at": "2026-11-30T19:30:00+00:00",
+            "cost_usd": 0.48,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "578e5190-00b3-49e2-a4af-3acc2a70365c",
+            "member": "macro-desk.research.1",
+            "pool": "research",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-11-30T18:04:00+00:00",
+            "updated_at": "2026-11-30T18:25:00+00:00",
+            "cost_usd": 2.07,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "macro-desk.trader.0": {
+        "capabilities": [
+          {
+            "operation": "orders.preview",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "orders.submit",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "market.quote",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 58,
+          "archive_bytes": 76340,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "execution.md",
+              "bytes": 63,
+              "changed_at": "2026-12-01T07:35:00+00:00",
+              "text": "Work orders over 5% of ADV in slices; never cross at the open.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "1fcbf25e-81b3-410e-813a-be08068b61f2",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "running",
+            "outcome": null,
+            "failure_code": null,
+            "created_at": "2026-12-01T14:27:00+00:00",
+            "updated_at": "2026-12-01T14:30:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 2.65,
+            "reservation": "reserved"
+          },
+          {
+            "task_id": "16523b50-b68b-4215-be3d-0c90ee6fae1c",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T14:12:00+00:00",
+            "updated_at": "2026-12-01T14:25:00+00:00",
+            "cost_usd": 0.64,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "790f1c05-d4a3-4021-ba6f-a2e009903883",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:42:00+00:00",
+            "updated_at": "2026-12-01T12:52:00+00:00",
+            "cost_usd": 2.13,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9ad33833-b297-47ef-9752-9093111ed32f",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:42:00+00:00",
+            "updated_at": "2026-12-01T12:11:00+00:00",
+            "cost_usd": 0.8,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "5c5c4cdc-7cb0-4abd-abf8-3ce6e3855d5c",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T09:51:00+00:00",
+            "updated_at": "2026-12-01T10:07:00+00:00",
+            "cost_usd": 0.63,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ef874b42-86e2-4fa8-a9f5-67620560e26e",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:19:00+00:00",
+            "updated_at": "2026-12-01T08:36:00+00:00",
+            "cost_usd": 1.03,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ce68de7c-be42-4cf2-9701-3e20af42dc8d",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:08:00+00:00",
+            "updated_at": "2026-12-01T07:45:00+00:00",
+            "cost_usd": 2.42,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "080843b6-a8b6-4a0d-bcea-d9035c35e456",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:46:00+00:00",
+            "updated_at": "2026-12-01T06:00:00+00:00",
+            "cost_usd": 2.7,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b0371acd-bf2e-49d5-a0d7-e9aaa399a269",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:19:00+00:00",
+            "updated_at": "2026-12-01T04:28:00+00:00",
+            "cost_usd": 2.88,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "32277ba8-e1d8-479c-9824-b07fc0b0e818",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:47:00+00:00",
+            "updated_at": "2026-12-01T03:50:00+00:00",
+            "cost_usd": 2.32,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0acf0935-2bb5-407b-8996-7bad5faa6e21",
+            "member": "macro-desk.trader.0",
+            "pool": "trader",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:11:00+00:00",
+            "updated_at": "2026-12-01T02:40:00+00:00",
+            "cost_usd": 0.36,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "macro-desk.risk.0": {
+        "capabilities": [
+          {
+            "operation": "risk.var",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "limits.raise",
+            "mode": "deny",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:macro-desk.trader",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 20,
+          "archive_bytes": 140585,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "limits.md",
+              "bytes": 51,
+              "changed_at": "2026-11-28T20:46:00+00:00",
+              "text": "Desk VaR limit 25k; single-name limit 10% of book.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "83ac5cae-6d83-4c57-bd8f-39d8c708d199",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-12-01T13:59:00+00:00",
+            "updated_at": "2026-12-01T14:08:00+00:00",
+            "cost_usd": 2.14,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d2dfe3c6-41da-4277-8bcb-d65bf3e93335",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:40:00+00:00",
+            "updated_at": "2026-12-01T13:06:00+00:00",
+            "cost_usd": 2.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "87efd13e-3dcb-4571-a5f4-c8fb4372d0da",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:12:00+00:00",
+            "updated_at": "2026-12-01T12:22:00+00:00",
+            "cost_usd": 0.46,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b10d3148-8dcd-4809-8d58-c6ebea76d564",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:04:00+00:00",
+            "updated_at": "2026-12-01T11:26:00+00:00",
+            "cost_usd": 0.32,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "95fda0de-5549-4c94-a675-cdb5ee62ced0",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-12-01T10:12:00+00:00",
+            "updated_at": "2026-12-01T10:16:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 1.88,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "8cbf4107-91bd-4140-afe1-ccd4bf5ea7a9",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:33:00+00:00",
+            "updated_at": "2026-12-01T08:58:00+00:00",
+            "cost_usd": 2.76,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6599b4c2-f0cf-4d9f-be3a-6159c96d28e3",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:35:00+00:00",
+            "updated_at": "2026-12-01T07:14:00+00:00",
+            "cost_usd": 1.64,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "696b0edc-25f6-4168-8732-919aa45a8101",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:38:00+00:00",
+            "updated_at": "2026-12-01T05:56:00+00:00",
+            "cost_usd": 1.35,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ecf0a238-a690-477e-b29c-6310e51b9142",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:22:00+00:00",
+            "updated_at": "2026-12-01T04:47:00+00:00",
+            "cost_usd": 1.89,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "d794b9c6-94c1-4ae4-b58c-ac4d486908a0",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:11:00+00:00",
+            "updated_at": "2026-12-01T03:37:00+00:00",
+            "cost_usd": 0.85,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "de640938-3d4b-403e-9265-e162d2556360",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:13:00+00:00",
+            "updated_at": "2026-12-01T01:38:00+00:00",
+            "cost_usd": 1.37,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ed4dd7b3-5899-4002-b7d2-69d5bb9410ce",
+            "member": "macro-desk.risk.0",
+            "pool": "risk",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-12-01T00:08:00+00:00",
+            "updated_at": "2026-12-01T00:34:00+00:00",
+            "cost_usd": 1.9,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "macro-desk.ops.0": {
+        "capabilities": [
+          {
+            "operation": "records:ideas",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          },
+          {
+            "operation": "mail:macro-desk.risk",
+            "mode": "allow",
+            "expires_at": 1796740200.0
+          }
+        ],
+        "capabilities_truncated": 0,
+        "memory": {
+          "version": 27,
+          "archive_bytes": 158448,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "eod.md",
+              "bytes": 67,
+              "changed_at": "2026-12-01T07:10:00+00:00",
+              "text": "End of day: reconcile fills with the simulator, then post the P&L.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:49:00+00:00",
+            "updated_at": "2026-12-01T08:30:00+00:00",
+            "cost_usd": 1.62,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9ae9f09a-aa99-49b4-8c3f-394116709954",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:42:00+00:00",
+            "updated_at": "2026-12-01T07:16:00+00:00",
+            "cost_usd": 2.04,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "e3115b1e-494b-4cb3-a3cb-11dea3f85ef0",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:08:00+00:00",
+            "updated_at": "2026-12-01T05:16:00+00:00",
+            "cost_usd": 2.86,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2b0619c0-7bbe-4101-9f6e-73870195128d",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:28:00+00:00",
+            "updated_at": "2026-12-01T04:31:00+00:00",
+            "cost_usd": 2.74,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "8bba28de-802c-4300-afff-d7e65ae4c92c",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:18:00+00:00",
+            "updated_at": "2026-12-01T02:58:00+00:00",
+            "cost_usd": 1.53,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "bd32d0fd-7535-4f9f-b030-29db1a279778",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-12-01T00:35:00+00:00",
+            "updated_at": "2026-12-01T01:04:00+00:00",
+            "cost_usd": 1.47,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "468ac701-4e79-4f2b-8b01-a48f0e668e0f",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:53:00+00:00",
+            "updated_at": "2026-11-30T23:00:00+00:00",
+            "cost_usd": 2.02,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "54763ae6-6584-47ec-b17c-66642dc0dae8",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T21:36:00+00:00",
+            "updated_at": "2026-11-30T21:43:00+00:00",
+            "cost_usd": 0.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "441adc21-ce7c-4604-8058-fbda0e718be4",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T20:51:00+00:00",
+            "updated_at": "2026-11-30T21:01:00+00:00",
+            "cost_usd": 1.39,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "95c06494-3934-48c5-a6a0-ac457c41b6c6",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:57:00+00:00",
+            "updated_at": "2026-11-30T20:28:00+00:00",
+            "cost_usd": 2.02,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "a993b1fe-6818-400d-84c0-7d79de67f5bf",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T18:40:00+00:00",
+            "updated_at": "2026-11-30T18:57:00+00:00",
+            "cost_usd": 1.83,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "da5d0801-8fb2-4895-8be5-2652d4957107",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T18:01:00+00:00",
+            "updated_at": "2026-11-30T18:08:00+00:00",
+            "cost_usd": 0.96,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "cf48a1e2-2a15-419c-a09a-0c7bff1318ff",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T16:14:00+00:00",
+            "updated_at": "2026-11-30T16:44:00+00:00",
+            "cost_usd": 2.03,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ccc28796-9bb5-4433-b6ba-c7c2c6e97b67",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T14:39:00+00:00",
+            "updated_at": "2026-11-30T14:45:00+00:00",
+            "cost_usd": 2.01,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6b235e7b-6a48-4c02-892c-fed97bde15eb",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T13:28:00+00:00",
+            "updated_at": "2026-11-30T13:57:00+00:00",
+            "cost_usd": 0.29,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "97888f69-9c1d-40df-8eb0-4b25ebb88809",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "attempt_timeout",
+            "created_at": "2026-11-30T12:31:00+00:00",
+            "updated_at": "2026-11-30T13:06:00+00:00",
+            "cost_usd": 1.55,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "71794a86-8864-4c58-aef7-3c809bf483c3",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T12:13:00+00:00",
+            "updated_at": "2026-11-30T12:21:00+00:00",
+            "cost_usd": 1.21,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "3e148cc0-a277-4ec5-b1aa-111a401f90e3",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T10:49:00+00:00",
+            "updated_at": "2026-11-30T11:14:00+00:00",
+            "cost_usd": 1.8,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "8d131ad1-7d72-49c3-828f-f9113ebb212b",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T09:21:00+00:00",
+            "updated_at": "2026-11-30T10:02:00+00:00",
+            "cost_usd": 0.72,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9f74360b-b1b3-400c-a767-71b013672bea",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T07:46:00+00:00",
+            "updated_at": "2026-11-30T08:08:00+00:00",
+            "cost_usd": 1.21,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "71ac9083-afc5-4bd1-adb8-a645075639d3",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T07:16:00+00:00",
+            "updated_at": "2026-11-30T07:34:00+00:00",
+            "cost_usd": 1.57,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "2864cb3c-4316-4386-9393-ceaec713e9d8",
+            "member": "macro-desk.ops.0",
+            "pool": "ops",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T05:51:00+00:00",
+            "updated_at": "2026-11-30T06:05:00+00:00",
+            "cost_usd": 2.66,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "701dceab-98b9-4141-85ec-fb17edba0f46": [
+        {
+          "operation_id": "ac0eb8cb-e306-4a8d-8f02-ea694842af0f",
+          "tool": "risk.var",
+          "state": "running",
+          "created_at": "2026-12-01T14:29:29+00:00",
+          "updated_at": null,
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "86117bda-3433-4eaa-8b97-caef34d95de4",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:58+00:00",
+          "updated_at": "2026-12-01T14:28:59+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "700480cf-5238-4af2-8517-eca8abff2820",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:27+00:00",
+          "updated_at": "2026-12-01T14:28:29+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "15cd29df-e594-494c-9a83-4b60d8d54892",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:56+00:00",
+          "updated_at": "2026-12-01T14:27:58+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "84972430-b8be-4256-b2d0-dcd7c75ac02f",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:25+00:00",
+          "updated_at": "2026-12-01T14:27:27+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "724548d5-661b-4a0a-b998-07b39f81cb13",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:26:54+00:00",
+          "updated_at": "2026-12-01T14:26:56+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a9cf0f79-87e5-41d5-ab3a-f4661e97556a",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:26:23+00:00",
+          "updated_at": "2026-12-01T14:26:25+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "86beb4ce-cbde-446f-86b5-be3fa73d7c85",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:52+00:00",
+          "updated_at": "2026-12-01T14:25:54+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e49c445d-f411-4e1b-be94-3de5bd755026",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:21+00:00",
+          "updated_at": "2026-12-01T14:25:23+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bc5e062a-95f6-4a48-9ab2-e051db786870",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:50+00:00",
+          "updated_at": "2026-12-01T14:24:52+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e0cdaf78-e8c1-4ecb-9978-4ab183df62b1",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:20+00:00",
+          "updated_at": "2026-12-01T14:24:21+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3d4b811a-a566-4053-bece-01aa11945fbc",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:49+00:00",
+          "updated_at": "2026-12-01T14:23:50+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e5e53423-c082-4930-91b9-165a0ffef391",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:18+00:00",
+          "updated_at": "2026-12-01T14:23:19+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "86a7dda0-5f4a-4740-86a7-e673795938b2",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:47+00:00",
+          "updated_at": "2026-12-01T14:22:49+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "def12cec-553e-4240-a5cd-a304c59eeb62",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:16+00:00",
+          "updated_at": "2026-12-01T14:22:18+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e6ecdd8b-a57b-474f-9fb5-0d6c4944d712",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:45+00:00",
+          "updated_at": "2026-12-01T14:21:47+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "40675dbb-9fda-45cc-81d1-d3edb439341e",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:14+00:00",
+          "updated_at": "2026-12-01T14:21:16+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0e16e78a-f680-4f2a-9456-1cb45e40bb17",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:20:43+00:00",
+          "updated_at": "2026-12-01T14:20:45+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0ab9cde2-7c4a-4f81-90c7-d3a3820f857a",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:20:12+00:00",
+          "updated_at": "2026-12-01T14:20:14+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cecd98c3-ad75-4377-943a-9840f5bf19b5",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:19:41+00:00",
+          "updated_at": "2026-12-01T14:19:43+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c43f9100-7569-4efd-932b-c86a5056e392",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:19:10+00:00",
+          "updated_at": "2026-12-01T14:19:12+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fdf46005-bf27-40d8-ad84-8a6e6338d468",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:18:40+00:00",
+          "updated_at": "2026-12-01T14:18:41+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ff433c85-5dd8-400f-af43-8558dac08665",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:18:09+00:00",
+          "updated_at": "2026-12-01T14:18:10+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f4f6d5df-646f-4fad-9d8b-c124f717b089",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:17:38+00:00",
+          "updated_at": "2026-12-01T14:17:39+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "331cca94-5100-464b-8f06-d3884f679a80",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:17:07+00:00",
+          "updated_at": "2026-12-01T14:17:09+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "81283155-f2fa-42ed-9d84-9ca84010b2f3",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:16:36+00:00",
+          "updated_at": "2026-12-01T14:16:38+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8c942912-eb7a-4794-9b11-95241bc008c0",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T14:16:05+00:00",
+          "updated_at": "2026-12-01T14:16:07+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "00e08025-81ff-4291-96ae-6724f0e19f0f",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:15:34+00:00",
+          "updated_at": "2026-12-01T14:15:36+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8bf3d31e-b805-4483-b5b8-ab6408a79560",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:15:03+00:00",
+          "updated_at": "2026-12-01T14:15:05+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "02a33764-0fa7-41ef-9ce1-c4f92a245f81",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:14:32+00:00",
+          "updated_at": "2026-12-01T14:14:34+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a1bc6722-8f34-461b-9d90-9dda29e01de9",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:14:01+00:00",
+          "updated_at": "2026-12-01T14:14:03+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1617c56a-87de-4677-ba2b-c4d8f0c0dd67",
+          "tool": "risk.var",
+          "state": "failed",
+          "created_at": "2026-12-01T14:13:30+00:00",
+          "updated_at": "2026-12-01T14:13:32+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "e760577e-0454-4480-8409-ff765e76c01a": [
+        {
+          "operation_id": "c37e978f-e946-4cd7-b2e1-56bbfb032485",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:53:00+00:00",
+          "updated_at": "2026-12-01T13:53:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ba80b784-acee-42dd-9533-5de7c72587e8",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:52:00+00:00",
+          "updated_at": "2026-12-01T13:52:01+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f43fcc9e-4942-4f20-bbef-9af48b4ede72",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:51:00+00:00",
+          "updated_at": "2026-12-01T13:51:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "166b2f41-7d0b-42e6-9d40-eb75d0391d0d",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:50:00+00:00",
+          "updated_at": "2026-12-01T13:50:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a964094e-16a0-40c9-95d3-58c07490d177",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:49:00+00:00",
+          "updated_at": "2026-12-01T13:49:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e1fa9cca-41f4-4e5b-b44b-9fc099766088",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:48:00+00:00",
+          "updated_at": "2026-12-01T13:48:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7a0b1409-97d1-493d-afe3-929d4fe080ba",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:47:00+00:00",
+          "updated_at": "2026-12-01T13:47:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b5809395-ba3c-4d10-9f9f-45cb595181f0",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:46:00+00:00",
+          "updated_at": "2026-12-01T13:46:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "71c213dd-fb59-42fb-85a3-7c157e285bb8",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:45:00+00:00",
+          "updated_at": "2026-12-01T13:45:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "973794e1-7b9b-43e3-bef3-fa48ce9dba96",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:44:00+00:00",
+          "updated_at": "2026-12-01T13:44:01+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "5bc452b8-7e44-4069-83a3-60a05b726359": [
+        {
+          "operation_id": "c0becc48-6b61-4ceb-8d63-dce5a7d29081",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:39:26+00:00",
+          "updated_at": "2026-12-01T13:39:28+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4ad8873d-5877-429d-879b-a91e16379d2b",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:38:53+00:00",
+          "updated_at": "2026-12-01T13:38:55+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "89e43eca-5e90-4dec-a302-9aad8790bf15",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:38:20+00:00",
+          "updated_at": "2026-12-01T13:38:21+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "05f7398c-9c65-4a29-995f-79df761cef74",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:37:46+00:00",
+          "updated_at": "2026-12-01T13:37:48+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4d27f88f-8389-4dc6-a2fa-485fff453a55",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:37:13+00:00",
+          "updated_at": "2026-12-01T13:37:15+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "822c1b43-46b2-444f-8e8b-33bf3ee7d4a5",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:36:40+00:00",
+          "updated_at": "2026-12-01T13:36:41+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b1bf173e-2341-428d-8812-82d39221b81f",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:36:06+00:00",
+          "updated_at": "2026-12-01T13:36:08+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d7340462-d2e6-4c3e-ae19-567e778c2989",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:35:33+00:00",
+          "updated_at": "2026-12-01T13:35:35+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "672e81e8-c700-4cc6-a13d-a48a9b9a09f5": [
+        {
+          "operation_id": "7def3ab2-d3c7-44c1-b89a-d2711e5851c5",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:56:25+00:00",
+          "updated_at": "2026-12-01T12:56:27+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "84384887-dd14-4db7-89a8-33e9b5116136",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:53:51+00:00",
+          "updated_at": "2026-12-01T12:53:53+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0c8bf1aa-408e-40fb-953c-c83fcd34b58c",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:51:17+00:00",
+          "updated_at": "2026-12-01T12:51:18+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "90d4890c-04ed-4d26-b1e7-f97ac71a1bed",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:48:42+00:00",
+          "updated_at": "2026-12-01T12:48:44+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "10edcef3-8037-415f-94a1-78b2850421c9",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:46:08+00:00",
+          "updated_at": "2026-12-01T12:46:10+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7b5e1293-0b66-41fb-b58b-d286f3d9d9c3",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:43:34+00:00",
+          "updated_at": "2026-12-01T12:43:36+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "1fcbf25e-81b3-410e-813a-be08068b61f2": [
+        {
+          "operation_id": "bf399e6a-8224-4609-988f-53da859702d1",
+          "tool": "orders.preview",
+          "state": "running",
+          "created_at": "2026-12-01T14:29:53+00:00",
+          "updated_at": null,
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": null,
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "40a4b85c-8167-4e63-8d48-7c068ab09071",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:47+00:00",
+          "updated_at": "2026-12-01T14:29:48+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "637940d7-f9d0-4170-bfc5-c6d32cad1217",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:40+00:00",
+          "updated_at": "2026-12-01T14:29:42+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bdcc0acc-ad90-4a75-b633-add3863206ed",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:34+00:00",
+          "updated_at": "2026-12-01T14:29:36+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bc605237-7ac9-4567-b72f-7e99f200649f",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:27+00:00",
+          "updated_at": "2026-12-01T14:29:29+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2be627ef-b9b9-4a59-af4c-33c81c9bed9e",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:21+00:00",
+          "updated_at": "2026-12-01T14:29:23+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b716dada-be5d-40a8-89cf-408ddb4c05ec",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:15+00:00",
+          "updated_at": "2026-12-01T14:29:16+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5d616fd3-7374-4489-9745-72da093fbe29",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:08+00:00",
+          "updated_at": "2026-12-01T14:29:10+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e386973e-d7bc-48c4-8572-f4384cf9821b",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:02+00:00",
+          "updated_at": "2026-12-01T14:29:03+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "88599046-9c1a-40dd-b783-da22f2516567",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:55+00:00",
+          "updated_at": "2026-12-01T14:28:57+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "420d1c1a-cf67-4326-a3a9-cee70994e482",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:49+00:00",
+          "updated_at": "2026-12-01T14:28:51+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7ed7d36a-2173-4cc5-9724-6ef79322b2d4",
+          "tool": "web.fetch",
+          "state": "failed",
+          "created_at": "2026-12-01T14:28:42+00:00",
+          "updated_at": "2026-12-01T14:28:44+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": null,
+          "failure_code": "fetch_timeout",
+          "failure_message": "no response within 30 s"
+        },
+        {
+          "operation_id": "6016f381-2153-4baf-9ca1-e063214e16b5",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:36+00:00",
+          "updated_at": "2026-12-01T14:28:38+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fbf66735-9971-4f70-b6a9-afc600cbc116",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:30+00:00",
+          "updated_at": "2026-12-01T14:28:31+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3b3fe778-be66-4af1-8471-a0e100185389",
+          "tool": "orders.preview",
+          "state": "failed",
+          "created_at": "2026-12-01T14:28:23+00:00",
+          "updated_at": "2026-12-01T14:28:25+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": null,
+          "failure_code": "limit_exceeded",
+          "failure_message": "the order is over the desk's per-name limit"
+        },
+        {
+          "operation_id": "d38b55b4-ce47-41ce-a9fc-e3eeaf91a908",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:17+00:00",
+          "updated_at": "2026-12-01T14:28:18+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "397a0dc8-5959-49b9-a14b-cf31c500cba1",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:10+00:00",
+          "updated_at": "2026-12-01T14:28:12+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b744a71e-5fc7-45aa-96e5-d2b53e34d1bd",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:04+00:00",
+          "updated_at": "2026-12-01T14:28:06+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "699fc9b6-2c42-4457-8849-f0641fdce77b",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:57+00:00",
+          "updated_at": "2026-12-01T14:27:59+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7965e9ef-8055-4d91-bb63-33d507be1b21",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:51+00:00",
+          "updated_at": "2026-12-01T14:27:53+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6f28d6ca-2926-41b4-b22d-48e5a487758c",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:45+00:00",
+          "updated_at": "2026-12-01T14:27:46+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "afc96414-83d5-4aa6-9359-ffc339cf00fb",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:38+00:00",
+          "updated_at": "2026-12-01T14:27:40+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6814f9b0-1d3f-4051-9433-19ecc73d6402",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:32+00:00",
+          "updated_at": "2026-12-01T14:27:33+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c80067f9-bd4d-460a-ad14-918b2c3563af",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:25+00:00",
+          "updated_at": "2026-12-01T14:27:27+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ed8bd1d5-5791-4310-8706-b014018765b6",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:19+00:00",
+          "updated_at": "2026-12-01T14:27:21+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4507cfdf-1f40-481a-a6bb-4f96bfda4f7e",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:12+00:00",
+          "updated_at": "2026-12-01T14:27:14+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "840c204e-480a-4743-af1d-c578647b2fa5",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:06+00:00",
+          "updated_at": "2026-12-01T14:27:08+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "16523b50-b68b-4215-be3d-0c90ee6fae1c": [
+        {
+          "operation_id": "2a4e11f4-f6b9-4e60-80e4-fca87f2b59f7",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:08+00:00",
+          "updated_at": "2026-12-01T14:24:09+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cc9f145e-bfee-4273-b069-51f77cd2eff5",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:16+00:00",
+          "updated_at": "2026-12-01T14:23:17+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1af9553f-a18a-4266-af4b-9b097b85c156",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:24+00:00",
+          "updated_at": "2026-12-01T14:22:25+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5d96be29-6b9c-4cf0-9ab5-373c733170fd",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:32+00:00",
+          "updated_at": "2026-12-01T14:21:33+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8c956810-154b-4a49-80be-001edacfa2e7",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:20:40+00:00",
+          "updated_at": "2026-12-01T14:20:41+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5a432ae2-b8c7-4017-bc91-a50486ad2964",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:19:48+00:00",
+          "updated_at": "2026-12-01T14:19:49+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "879fa2fd-22e5-4312-bcda-544fafa27bbe",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T14:18:56+00:00",
+          "updated_at": "2026-12-01T14:18:57+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "c39e7029-9f1c-441a-8b65-2313c77c60dd",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:18:04+00:00",
+          "updated_at": "2026-12-01T14:18:05+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "03fc0138-a9f4-4245-a851-c8c6395fe9f2",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:17:12+00:00",
+          "updated_at": "2026-12-01T14:17:13+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2fdfa621-706d-4092-bc84-edc19c73650e",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:16:20+00:00",
+          "updated_at": "2026-12-01T14:16:21+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f237447b-fdff-4686-be9e-a91355d846ca",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:15:28+00:00",
+          "updated_at": "2026-12-01T14:15:29+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "86434a8f-ae89-4052-9247-b881bfc33559",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:14:36+00:00",
+          "updated_at": "2026-12-01T14:14:37+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "96de70b1-90fe-473c-ab60-88ab652b87b8",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:13:44+00:00",
+          "updated_at": "2026-12-01T14:13:45+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "431c2922-21a9-4107-b3d3-75ffcbff9a60",
+          "tool": "risk.var",
+          "state": "failed",
+          "created_at": "2026-12-01T14:12:52+00:00",
+          "updated_at": "2026-12-01T14:12:53+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "83ac5cae-6d83-4c57-bd8f-39d8c708d199": [
+        {
+          "operation_id": "f6bbd6b4-1aea-45bc-827f-2684e8f80bb8",
+          "tool": "web.fetch",
+          "state": "failed",
+          "created_at": "2026-12-01T14:07:00+00:00",
+          "updated_at": "2026-12-01T14:07:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": null,
+          "failure_code": "fetch_timeout",
+          "failure_message": "no response within 30 s"
+        },
+        {
+          "operation_id": "6756060b-0887-481e-b593-e6a80a04ccdf",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:06:00+00:00",
+          "updated_at": "2026-12-01T14:06:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "9949dcb6-ff53-41f5-9353-05785289dcdf",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:05:00+00:00",
+          "updated_at": "2026-12-01T14:05:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cc9ddb3a-bde4-4d39-8937-27f7655e4e74",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:04:00+00:00",
+          "updated_at": "2026-12-01T14:04:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7982cf16-1cd5-4ce1-8570-34a6447123b0",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:03:00+00:00",
+          "updated_at": "2026-12-01T14:03:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "deba970f-bbff-4ef7-92e8-b068b4359ca8",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:02:00+00:00",
+          "updated_at": "2026-12-01T14:02:01+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b44c88f0-2daf-4621-9e08-c8e151ea4486",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:01:00+00:00",
+          "updated_at": "2026-12-01T14:01:01+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "be06423a-8f88-4082-ab92-3e6a8d10eb38",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:00:00+00:00",
+          "updated_at": "2026-12-01T14:00:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "d2dfe3c6-41da-4277-8bcb-d65bf3e93335": [
+        {
+          "operation_id": "7de3aee2-44dc-4e41-9f32-29d1f9176db1",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:02:45+00:00",
+          "updated_at": "2026-12-01T13:02:46+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3d0a1cc4-7a07-4a1d-8b48-3b16e17b414a",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:59:30+00:00",
+          "updated_at": "2026-12-01T12:59:31+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "adae9197-2cb4-4653-a282-317e06f9daea",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:56:15+00:00",
+          "updated_at": "2026-12-01T12:56:16+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0d490cd8-81ba-45df-9b3d-bc6b5f0ed88c",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:53:00+00:00",
+          "updated_at": "2026-12-01T12:53:01+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "170b366f-e300-4c14-97c4-02b877dd757a",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:49:45+00:00",
+          "updated_at": "2026-12-01T12:49:46+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fe513fe7-fa44-48ab-88af-761e8ebe4851",
+          "tool": "orders.preview",
+          "state": "failed",
+          "created_at": "2026-12-01T12:46:30+00:00",
+          "updated_at": "2026-12-01T12:46:31+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": null,
+          "failure_code": "limit_exceeded",
+          "failure_message": "the order is over the desk's per-name limit"
+        },
+        {
+          "operation_id": "28549ae8-b5e3-44c5-94cd-741228a3c2ae",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:43:15+00:00",
+          "updated_at": "2026-12-01T12:43:16+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "4d26d071-e5d7-4c1c-abb6-f26b76ae1e39": [
+        {
+          "operation_id": "ccc71845-b7cf-4425-8033-7a0c40a6175b",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:21:48+00:00",
+          "updated_at": "2026-12-01T08:21:49+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4541ea9e-378c-4cf2-9b1f-57c0d6841ab4",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:13:36+00:00",
+          "updated_at": "2026-12-01T08:13:37+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "99f78056-c5a1-4237-ad1e-de521efaa7c7",
+          "tool": "web.fetch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:05:24+00:00",
+          "updated_at": "2026-12-01T08:05:25+00:00",
+          "arguments": "{\"url\": \"https://example.com/changelog\"}",
+          "result": "200, 18 KB",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7f7ad476-8897-40ae-8b6c-df9fbc881848",
+          "tool": "risk.var",
+          "state": "failed",
+          "created_at": "2026-12-01T07:57:12+00:00",
+          "updated_at": "2026-12-01T07:57:13+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "9ae9f09a-aa99-49b4-8c3f-394116709954": [
+        {
+          "operation_id": "b1f1b91b-1791-4ff1-97f4-528720b04ca8",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:13:23+00:00",
+          "updated_at": "2026-12-01T07:13:24+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "961027ff-2011-4c27-9558-5da2a5eaca67",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:10:46+00:00",
+          "updated_at": "2026-12-01T07:10:47+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e63fc9fe-8604-4360-a269-53fd30ea6ec5",
+          "tool": "market.quote",
+          "state": "failed",
+          "created_at": "2026-12-01T07:08:09+00:00",
+          "updated_at": "2026-12-01T07:08:11+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "3fd34442-d9ef-4c9f-80ec-c7f022190628",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:05:32+00:00",
+          "updated_at": "2026-12-01T07:05:34+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b9dea6c5-96fd-40a1-9f2a-9a19757bc062",
+          "tool": "market.quote",
+          "state": "succeeded",
+          "created_at": "2026-12-01T07:02:55+00:00",
+          "updated_at": "2026-12-01T07:02:57+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": "bid 101.20 / ask 101.24",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a2f92ffb-992e-4b8e-93a8-2e5bb5dd9d4d",
+          "tool": "market.quote",
+          "state": "failed",
+          "created_at": "2026-12-01T07:00:18+00:00",
+          "updated_at": "2026-12-01T07:00:20+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"venue\": \"SIM\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "8f5aee94-2339-40e4-aa7c-da114c246c70",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:57:41+00:00",
+          "updated_at": "2026-12-01T06:57:43+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "28947780-e2b3-48c2-8aa0-a829b1bce3f1",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:55:04+00:00",
+          "updated_at": "2026-12-01T06:55:06+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ba87361b-1425-4c78-a39f-ce005755fdb9",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:52:27+00:00",
+          "updated_at": "2026-12-01T06:52:29+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b4201b03-5057-49db-a1ae-3254621a77e1",
+          "tool": "risk.var",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:49:50+00:00",
+          "updated_at": "2026-12-01T06:49:52+00:00",
+          "arguments": "{\"book\": \"macro\", \"horizon_days\": 1}",
+          "result": "VaR 95%: 18,400",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4d47a10d-f18b-49f7-9327-ff630fc497dd",
+          "tool": "orders.preview",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:47:13+00:00",
+          "updated_at": "2026-12-01T06:47:15+00:00",
+          "arguments": "{\"symbol\": \"EXMPL\", \"side\": \"buy\", \"qty\": 400}",
+          "result": "notional 40,496",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "04fc6ee2-5f71-4640-9084-d9a2f4f90fa8",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T06:44:36+00:00",
+          "updated_at": "2026-12-01T06:44:38+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ]
+    },
+    "replies": [
+      {
+        "message_id": "e788d9d7-462e-4a54-82eb-8390677f3734",
+        "namespace": "desk",
+        "kind": "message",
+        "sender_id": "macro-desk.risk.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "ideas",
+          "record_id": "rec-b88e13b792afa7846fac52e1461f35c3"
+        },
+        "parts": [
+          {
+            "text": "VaR 27.1k against a 25k limit after the 14:00 snapshot. Options: cut the utilities idea by a third, or raise the limit for today. Trades are frozen until you decide."
+          }
+        ],
+        "body_bytes": 179,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T13:50:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "07df61de-2931-4e5c-afa2-b375c702013f",
+        "namespace": "desk",
+        "kind": "message",
+        "sender_id": "macro-desk.trader.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "ideas",
+          "record_id": "rec-1d1fbc83f5369c815a915355ce9ee8de"
+        },
+        "parts": [
+          {
+            "text": "Yen hedge ready: 3-month forward for 60% of exposure. Approve the order in Approvals?"
+          }
+        ],
+        "body_bytes": 99,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T11:30:00+00:00",
+        "deliveries": []
+      }
+    ]
+  }
+}
