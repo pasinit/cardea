@@ -426,9 +426,7 @@ class Vcs:
         """The caller's credential: a provider with several identities chooses by the
         kernel-resolved caller, never by an argument."""
         try:
-            return await self.credentials.credential(
-                repository, permissions, context, review
-            )
+            return await self.credentials.credential(repository, permissions, context, review)
         except CredentialUnavailable as missing:
             # Nothing was sent: a definite refusal, not an uncertain effect.
             raise OperationRejected(str(missing), "credential_unavailable") from None
