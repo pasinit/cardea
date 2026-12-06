@@ -635,6 +635,7 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
                 record=message.record,
                 max_deliveries=message.max_deliveries,
                 client_key=message.client_key,
+                owner_kind=message.kind,
             )
         return {"schema_version": "0.2", **sent}
 

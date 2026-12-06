@@ -6,36 +6,54 @@
 <title>Team settings</title>
 <style>
   * { box-sizing: border-box; }
+  :root { --bg:#fafafa; --card:#fff; --line:#d0d7de; --text:#1b1f24; --muted:#57606a; --link:#0969da; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#9da7b3; --link:#58a6ff; --ok:#3fb950; --bad:#ff7b72; --warn:#d29922; } }
   html, body { overflow-x: hidden; max-width: 100%; }
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: #1b1f24; background: #fafafa; overflow-wrap: anywhere; }
-  main { max-width: 64rem; margin: 0 auto; padding: 0 16px; }
-  @media (max-width: 600px) { body { margin: 0; padding: 16px; } .top { margin: -16px -16px 16px; } main { padding: 0; } }
-  h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
-  h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid #d0d7de; }
-  label { display: block; margin: .4rem 0 .1rem; color: #57606a; }
-  input, textarea, select, button { font: inherit; padding: .3rem .5rem; max-width: 100%; }
-  input, textarea { width: 100%; }
-  textarea { min-height: 4rem; }
-  .row { display: flex; flex-wrap: wrap; gap: .5rem; }
-  .row > div { flex: 1 1 8rem; min-width: 0; }
-  .muted { color: #57606a; }
-  .bad { color: #b42318; }
-  .ok { color: #1a7f37; }
-  pre { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: .5rem .7rem; white-space: pre-wrap; }
-  .alert { border: 1px solid #b42318; border-radius: 6px; background: #fff; padding: .5rem .9rem; max-width: 40rem; }
-  .alert .headline { font-weight: 700; color: #b42318; }
-  .alert .code { color: #57606a; font-size: .8rem; }
-  .retry { min-height: 44px; margin-top: .5rem; }
-  .retry:focus-visible { outline: 3px solid #0969da; outline-offset: 2px; }
-  @media (max-width: 600px) { .retry { width: 100%; } }
-  #actions { display: flex; gap: .5rem; margin-top: 1rem; }
-  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: var(--text); background: var(--bg); overflow-wrap: anywhere; }
+  @media (max-width: 600px) { body { font-size: 15px; } }
+  .top { background: var(--card); border-bottom: 1px solid var(--line); }
   .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .back { display: flex; width: fit-content; min-height: 44px; }
   .brand { font-weight: 700; padding: .7rem 0; }
-  .top a, .back { display: inline-flex; box-sizing: border-box; align-items: center; min-height: 44px; padding: 0 .6rem; color: #57606a; text-decoration: none; border-bottom: 3px solid transparent; }
-  .top a[aria-current] { color: #1f2328; border-color: #0969da; font-weight: 600; }
-  .top a:focus-visible, .back:focus-visible { outline: 3px solid #0969da; outline-offset: -3px; }
+  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
+  .top a[aria-current] { color: var(--text); border-color: var(--link); font-weight: 600; }
+  main { max-width: 64rem; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: .5rem 0; }
+  h2 { font-size: 1rem; margin: 0 0 .2rem; }
+  .muted { color: var(--muted); }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); }
+  label { display: block; margin: .6rem 0 .15rem; font-weight: 600; }
+  .hint { color: var(--muted); font-size: .85rem; margin: .1rem 0 0; }
+  input, textarea, select, button { font: inherit; min-height: 44px; padding: .4rem .6rem; max-width: 100%; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+  input, textarea, select { width: 100%; }
+  textarea { min-height: 5rem; font-family: ui-monospace, monospace; }
+  input[type=checkbox] { width: 24px; min-height: 24px; }
+  .check { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
+  .check label { margin: 0; }
+  .jump { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 1rem; }
+  .jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--link); text-decoration: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem 1rem; margin-bottom: 1rem; }
+  .grid { display: grid; gap: 0 1rem; grid-template-columns: 1fr 1fr; }
+  @media (min-width: 900px) { .grid { grid-template-columns: repeat(3, 1fr); } .grid.two { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 420px) { .grid.sched { grid-template-columns: 1fr; } }
+  .wide { grid-column: 1 / -1; }
+  .banner { border: 1px solid var(--warn); border-left-width: 5px; border-radius: 6px; padding: .5rem .8rem; background: var(--card); }
+  .banner b { color: var(--warn); }
+  .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: .5rem; padding: .7rem 0; background: var(--bg); border-top: 1px solid var(--line); }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; padding: 0 1.2rem; }
+  button.apply { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; padding: 0 1.2rem; }
+  @media (max-width: 600px) { .actions button { flex: 1 1 100%; } }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; white-space: pre-wrap; font: 13px/1.4 ui-monospace, monospace; }
+  .del { color: var(--bad); } .add { color: var(--ok); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .alert { border: 1px solid var(--bad); border-radius: 6px; padding: .5rem .9rem; background: var(--card); }
+  .alert b { color: var(--bad); }
+  #actions.actions { margin-top: 0; }
+  .alert .headline { font-weight: 700; color: var(--bad); }
+  .alert .code { color: var(--muted); font-size: .8rem; }
+  .retry { margin-top: .5rem; }
+  @media (max-width: 600px) { .retry { width: 100%; } }
+  .back:focus-visible { outline-offset: -3px; }
 </style>
 </head>
 <body>
@@ -44,13 +62,18 @@
 <a class="back" href="/">← Back to teams</a>
 <h1>Team settings</h1>
 <p class="muted">Only the team's supervisor may change these; the kernel checks that on every step. Nothing changes until you confirm a preview. Credentials are not settings and are never shown.</p>
-<label for="team">Team</label>
+<label for="team" style="margin-top:0">Team</label>
 <select id="team"></select>
-<div id="status"></div>
+<div id="status" role="status"></div>
+<nav class="jump" aria-label="On this page">
+  <a href="#limits">Limits</a><a href="#pause">Pause</a><a href="#schedules">Schedules</a><a href="#team-card">Team</a><a href="#product">Product</a>
+</nav>
 <form id="form" autocomplete="off"></form>
-<div id="actions"></div>
-<h3>Preview</h3>
+<div id="actions" class="actions"></div>
+<section aria-labelledby="pv">
+<h2 id="pv">Preview</h2>
 <pre id="preview">No preview yet.</pre>
+</section>
 </main>
 <script src="/dashboard_settings.js"></script>
 </body>

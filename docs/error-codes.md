@@ -97,7 +97,7 @@ errors answer 409. A request that fails schema validation answers
 | `intent_mismatch` | 409 | intent_digest does not match the stored intent | `cardea.service.approval_requests` |
 | `internal_error` | — | Operation failed; inspect state before retry | `cardea.service.app` |
 | `invalid_approve` | 403 | Only installed operations take approve rights | `cardea.service.kernel` |
-| `invalid_arguments` | 422 | Malformed gate request; The resource argument must name a resource; Input {…} must name an object version (and 7 more) | `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
+| `invalid_arguments` | 422 | Malformed gate request; The resource argument must name a resource; Input {…} must name an object version (and 8 more) | `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
 | `invalid_backup` | 400 | Use a standalone SQLite backup, not the active file; Wrong database application identity; Unsupported base schema (and 5 more) | `cardea.service.admin`, `cardea.service.maintenance` |
 | `invalid_checkpoint` | 409 | This store checkpoints only settled work. | `cardea.kernel.store` |
 | `invalid_credential` | 401 | Bound coordinator proof required; Bearer authentication is required; Credential has expired (and 2 more) | `cardea.runtime.a2a`, `cardea.service.app`, `cardea.service.auth` |

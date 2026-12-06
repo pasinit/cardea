@@ -119,11 +119,37 @@ class ClaimsConfig(Record):
         int, Field(strict=True, ge=MIN_LEASE_SECONDS, le=MAX_LEASE_SECONDS)
     ] = DEFAULT_LEASE_SECONDS
     max_per_holder: Annotated[int, Field(strict=True, ge=1, le=64)] = 1
+    # The states whose held records count toward `max_per_holder`; absent, every held record
+    # counts. A team counts only work in progress, so an item waiting in review does not stop
+    # its developer from starting the next (2026-12-06).
+    limit_states: (
+        Annotated[tuple[StateName, ...], Field(min_length=1, max_length=MAX_STATES)] | None
+    ) = None
     max_followups: Annotated[int, Field(strict=True, ge=0, le=100)] = 6
     standalone: Annotated[bool, Field(strict=True)] = False
     # While a record is held, writes need the current holder and `claim_epoch` (lead,
     # 2026-11-09). `false` leaves held records writable by anyone the grant and guards allow.
     fence_writes: Annotated[bool, Field(strict=True)] = True
+
+
+def held_count(
+    conn: sa.Connection,
+    namespace: str,
+    collection: str,
+    holder: str,
+    claims: ClaimsConfig,
+    at: datetime,
+) -> int:
+    """The holder's live claims in the collection that count toward `max_per_holder`."""
+    states = claims.limit_states
+    where = f" AND state IN ({','.join('?' * len(states))})" if states else ""
+    return int(
+        conn.exec_driver_sql(
+            "SELECT COUNT(*) FROM records WHERE namespace=? AND collection=? AND holder=? "
+            f"AND lease_expires_at>?{where}",
+            (namespace, collection, holder, stamp(at), *(states or ())),
+        ).scalar_one()
+    )
 
 
 def lease_bound(attempts: int, timeout_seconds: int) -> int:
@@ -198,6 +224,10 @@ class CollectionSpec(Record):
             self.migrate,
             self.claims is not None,
         )
+        limited = self.claims.limit_states if self.claims is not None else None
+        unknown = sorted(set(limited or ()) - set(self.states or ()))
+        if unknown:
+            raise ValueError(f"claims.limit_states names unknown states: {', '.join(unknown)}")
         properties = self.json_schema.get("properties")
         for transition in self.transitions:
             # Compiles the gate's rule now, so its CEL limits are checked at apply.
@@ -245,6 +275,8 @@ class CollectionDocument(Record):
         elif isinstance(claims, dict) and claims.get("fence_writes") is True:
             # The default is recorded by its absence, like other later-added fields.
             claims.pop("fence_writes")
+        if isinstance(claims, dict) and claims.get("limit_states") is None:
+            claims.pop("limit_states", None)
         guards = spec["guards"]
         assert isinstance(guards, dict)
         for action in ("claim", "release"):
@@ -1536,11 +1568,7 @@ class Records:
             old = record_view(row)
             check_guard(spec, "claim", old, arguments, caller)
             check_may_claim(conn, holder)
-            held = conn.exec_driver_sql(
-                "SELECT COUNT(*) FROM records WHERE namespace=? AND collection=? AND holder=? "
-                "AND lease_expires_at>?",
-                (context.namespace, collection, holder, stamp(at)),
-            ).scalar_one()
+            held = held_count(conn, context.namespace, collection, holder, claims, at)
             if held >= claims.max_per_holder:
                 raise OperationRejected(
                     f"The holder already has {held} claim(s); the collection allows "
@@ -1880,11 +1908,7 @@ class Records:
         at: datetime,
     ) -> None:
         assert spec.claims is not None
-        held = conn.exec_driver_sql(
-            "SELECT COUNT(*) FROM records WHERE namespace=? AND collection=? AND holder=? "
-            "AND lease_expires_at>?",
-            (namespace, collection, holder, stamp(at)),
-        ).scalar_one()
+        held = held_count(conn, namespace, collection, holder, spec.claims, at)
         if held >= spec.claims.max_per_holder:
             raise OperationRejected(
                 f"The holder already has {held} claim(s); the collection allows "

@@ -6,8 +6,8 @@ separate from the members' `board_markers`.
 
 from alembic import op
 
-revision = "m28_board_owner"
-down_revision = "m27_board_digest"
+revision = "m29_board_owner"
+down_revision = "m28_mail_owner_kind"
 branch_labels = None
 depends_on = None
 

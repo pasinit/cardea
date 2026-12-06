@@ -1,6 +1,6 @@
 "use strict";
 
-// Everything from the API is untrusted text: it is only ever put in with textContent or value.
+// Everything from the API is untrusted text: it is only ever put in with textContent or value. (Settings page script.)
 const ROLES = ["pm", "tl", "dev", "pe"];
 const inputs = {};
 let current = null;
@@ -30,9 +30,12 @@ async function call(method, path, body) {
 }
 
 function field(key, label, kind, wide) {
-  const box = el("div");
-  box.append(el("label", label));
+  const box = el("div", null, wide ? "wide" : "");
+  const label_ = el("label", label);
+  label_.htmlFor = `f-${key}`;
+  box.append(label_);
   const input = el(kind === "text" ? "textarea" : "input");
+  input.id = `f-${key}`;
   if (kind === "number") {
     input.type = "number";
     input.step = "any";
@@ -43,30 +46,51 @@ function field(key, label, kind, wide) {
   return box;
 }
 
-function group(title, ...boxes) {
-  const row = el("div", null, "row");
-  row.append(...boxes);
-  return [el("h3", title), row];
+function group(id, title, hint, cls, ...boxes) {
+  const card = el("section", null, "card");
+  card.id = id;
+  const grid = el("div", null, `grid ${cls}`.trim());
+  grid.append(...boxes);
+  card.append(el("h2", title), el("p", hint, "hint"), grid);
+  return card;
 }
+
+const ROLE_NAMES = { pm: "Product manager", tl: "Team lead", dev: "Developer", pe: "Principal engineer" };
 
 function build() {
   const form = document.getElementById("form");
-  const roles = (prefix, label, kind) => ROLES.map((r) => field(`${prefix}.${r}`, `${label} ${r}`, kind));
+  const roles = (prefix, kind) => ROLES.map((r) => field(`${prefix}.${r}`, ROLE_NAMES[r], kind));
   const pause = el("input");
   pause.type = "checkbox";
-  pause.style.width = "auto";
+  pause.id = "f-paused.paused";
   pause.addEventListener("input", dropPreview);
   inputs["paused.paused"] = pause;
-  const pauseBox = el("div");
-  pauseBox.append(el("label", "Paused"), pause);
+  const pauseBox = el("div", null, "check wide");
+  const pauseLabel = el("label", "Team is paused");
+  pauseLabel.htmlFor = pause.id;
+  pauseBox.append(pause, pauseLabel);
+  const reason = field("paused.reason", "Reason (shown on the dashboard)", "line", true);
+  const limits = group("limits", "Run limits", "How many runs may start per day. Leave a field as is for no change.", "",
+    field("run_limits.team", "Whole team", "number", true), ...roles("run_limits.roles", "number"));
+  const spend = el("div", null, "grid");
+  spend.append(field("spend_limits.team_usd", "Whole team", "number"), field("spend_limits.per_run_usd", "Per run", "number"),
+    el("div", null, "wide"), ...roles("spend_limits.roles_usd", "number"));
+  limits.append(el("h2", "Spend limits (USD)"), spend);
+  limits.lastChild.previousSibling.style.marginTop = "1.2rem";
   form.replaceChildren(
-    ...group("Run limits", field("run_limits.team", "Team runs", "number"), ...roles("run_limits.roles", "Runs", "number")),
-    ...group("Spend limits (USD)", field("spend_limits.team_usd", "Team", "number"), field("spend_limits.per_run_usd", "Per run", "number"), ...roles("spend_limits.roles_usd", "USD", "number")),
-    ...group("Pause", pauseBox, field("paused.reason", "Reason (when pausing)", "line")),
-    ...group("Schedules (one cron expression per line)", ...ROLES.map((r) => field(`schedules.${r}`, r, "text"))),
-    ...group("Team", field("developers", "Developers", "number"), field("model", "Model", "line")),
-    ...group("Product", field("product_goals.goals", "Goals", "text"), field("product_goals.non_goals", "Non-goals", "text")),
+    limits,
+    group("pause", "Pause", "Pausing stops new runs for the whole team. Runs in progress finish.", "", pauseBox, reason),
+    group("schedules", "Schedules", "When each role wakes by itself. One cron expression per line, for example 0 9 * * 1-5.", "two sched",
+      ...ROLES.map((r) => field(`schedules.${r}`, ROLE_NAMES[r], "text"))),
+    group("team-card", "Team", "How many developers work in parallel, and which model they use.", "two",
+      field("developers", "Developers", "number"), field("model", "Model", "line")),
+    group("product", "Product", "What the team builds, and what it leaves alone.", "two",
+      field("product_goals.goals", "Goals", "text"), field("product_goals.non_goals", "Non-goals", "text")),
   );
+}
+
+function setBusy(busy) {
+  Object.values(inputs).forEach((input) => (input.disabled = busy));
 }
 
 function fill(settings) {
@@ -132,24 +156,43 @@ function changes() {
 }
 
 function dropPreview() {
+  const had = pending;
   pending = null;
+  if (had) {
+    document.getElementById("preview").textContent = "Preview dropped, preview again.";
+    say("Preview dropped, preview again.", "muted");
+  }
   actions();
 }
 
 function actions() {
   const bar = document.getElementById("actions");
-  const preview = el("button", "Preview");
+  const preview = el("button", "Preview changes", "primary");
   preview.type = "button";
   preview.addEventListener("click", showPreview);
-  bar.replaceChildren(preview);
+  const reset = el("button", "Reset fields");
+  reset.type = "button";
+  reset.addEventListener("click", () => current && (fill(current), dropPreview()));
+  bar.replaceChildren(preview, reset);
   if (!pending) return;
-  const confirm = el("button", "Confirm and apply");
+  const n = Object.keys(pending.settings).length;
+  const confirm = el("button", `Confirm and apply ${n} change${n === 1 ? "" : "s"}`, "apply");
   confirm.type = "button";
   confirm.addEventListener("click", applyChange);
-  const cancel = el("button", "Cancel");
+  const cancel = el("button", "Discard preview");
   cancel.type = "button";
   cancel.addEventListener("click", cancelChange);
-  bar.append(confirm, cancel);
+  bar.replaceChildren(confirm, cancel);
+}
+
+// The preview text with each line coloured by its sign: - old in red, + new in green.
+function showLines(lines) {
+  const pre = document.getElementById("preview");
+  pre.replaceChildren(...lines.map((line, i) => {
+    const text = String(line);
+    const cls = text.startsWith("-") ? "del" : text.startsWith("+") ? "add" : "";
+    return el("span", text + (i < lines.length - 1 ? "\n" : ""), cls);
+  }));
 }
 
 function team() {
@@ -161,12 +204,12 @@ async function showPreview() {
   const settings = changes();
   pending = null;
   if (!Object.keys(settings).length) {
-    document.getElementById("preview").textContent = "Nothing to change.";
+    document.getElementById("preview").textContent = "No changes to apply. Edit a field first.";
     return actions();
   }
   try {
     const found = await call("POST", "/api/settings/preview", { team: team(), settings });
-    document.getElementById("preview").textContent = found.lines.join("\n");
+    showLines(found.lines);
     if (found.status === "unchanged") say("Already in effect; nothing to apply.", "muted");
     else {
       pending = { settings, confirm: found.confirm };
@@ -184,9 +227,11 @@ async function applyChange() {
   pending = null;
   actions();
   try {
-    await call("POST", "/api/settings/apply", { team: team(), settings: sent.settings, confirm: sent.confirm });
-    say("Applied.", "ok");
+    const done = await call("POST", "/api/settings/apply", { team: team(), settings: sent.settings, confirm: sent.confirm });
+    const n = Object.keys(sent.settings).length;
+    const receipt = done.receipt ? ` Receipt: ${done.receipt}` : "";
     await load();
+    say(`✓ Applied. ${n} setting${n === 1 ? "" : "s"} changed.${receipt}`, "ok");
   } catch (error) {
     say(`Not applied: ${error.message}`, "bad");
   }
@@ -236,7 +281,7 @@ function explain(error) {
   next.append(el("strong", "What to do:"), document.createTextNode(` ${todo}`));
   box.append(next);
   if (known) box.append(el("p", `Code: ${code}`, "code"));
-  const retry = el("button", "Try again", "retry");
+  const retry = el("button", "Retry", "retry");
   retry.type = "button";
   retry.addEventListener("click", load);
   document.getElementById("status").replaceChildren(box, retry);
@@ -244,8 +289,8 @@ function explain(error) {
 
 async function load() {
   const loading = el("p", "Loading settings…", "muted");
-  loading.setAttribute("role", "status");
   document.getElementById("status").replaceChildren(loading);
+  setBusy(true);
   try {
     current = (await call("GET", `/api/settings?team=${encodeURIComponent(team())}`)).settings;
     fill(current);
@@ -255,6 +300,7 @@ async function load() {
     current = null;
     explain(error);
   }
+  setBusy(!current);
   actions();
 }
 

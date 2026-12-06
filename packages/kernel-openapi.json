@@ -1805,6 +1805,23 @@
             "title": "Lease Seconds",
             "type": "integer"
           },
+          "limit_states": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit States"
+          },
           "max_followups": {
             "default": 6,
             "maximum": 100.0,
@@ -4932,6 +4949,14 @@
             "title": "Namespace",
             "type": "string"
           },
+          "questions": {
+            "description": "Unanswered messages to the owner sent as `kind: question`, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/NeedsOwnerMail"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
           "schema_version": {
             "const": "0.2",
             "default": "0.2",
@@ -4941,6 +4966,19 @@
           "truncated": {
             "title": "Truncated",
             "type": "integer"
+          },
+          "updates": {
+            "description": "Messages to the owner sent as updates (the default), newest first; they never count as waiting.",
+            "items": {
+              "$ref": "#/components/schemas/NeedsOwnerMail"
+            },
+            "title": "Updates",
+            "type": "array"
+          },
+          "waiting_count": {
+            "description": "Items plus questions: the badge count.",
+            "title": "Waiting Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -4948,6 +4986,9 @@
           "namespace",
           "as_of",
           "items",
+          "questions",
+          "updates",
+          "waiting_count",
           "truncated"
         ],
         "title": "NeedsOwner",
@@ -5034,6 +5075,36 @@
           "state"
         ],
         "title": "NeedsOwnerItem",
+        "type": "object"
+      },
+      "NeedsOwnerMail": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "title": {
+            "description": "The first text of the message, shortened.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "sender",
+          "title",
+          "created_at"
+        ],
+        "title": "NeedsOwnerMail",
         "type": "object"
       },
       "ObjectVersion": {
@@ -7557,6 +7628,15 @@
             "description": "Idempotency key: a repeat with the same key and body returns the message already sent; with a different body it is refused with request_conflict.",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
             "title": "Client Key",
+            "type": "string"
+          },
+          "kind": {
+            "default": "update",
+            "enum": [
+              "question",
+              "update"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "max_deliveries": {
