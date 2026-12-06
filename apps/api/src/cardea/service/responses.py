@@ -1201,6 +1201,15 @@ class NeedsOwnerMail(Record):
     created_at: str
 
 
+class NeedsOwnerDeadMail(Record):
+    delivery_id: int
+    message_id: str
+    recipient: str
+    attempts: int = Field(description="How many runs received it without succeeding.")
+    title: str = Field(description="The first text of the message, shortened.")
+    failed_at: str
+
+
 class NeedsOwner(StatusSection):
     """`GET /v0.2/groups/{name}/needs-owner`: the work items whose turn is the owner's."""
 
@@ -1213,7 +1222,21 @@ class NeedsOwner(StatusSection):
         "they never count as waiting."
     )
     waiting_count: int = Field(description="Items plus questions: the badge count.")
+    dead_mail: list[NeedsOwnerDeadMail] = Field(
+        description="Undeliverable mail not yet retried or discarded, oldest first. Team "
+        "health, not waiting: it never counts in `waiting_count`."
+    )
     truncated: int
+
+
+class DeadMailActed(Wire):
+    """`POST /v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}`: what was recorded."""
+
+    delivery_id: int
+    action: Literal["retry", "discard"]
+    retry_delivery_id: int | None = Field(description="The fresh delivery a retry queued.")
+    receipt_id: str
+    recorded_at: str
 
 
 class OwnerDecided(Wire):

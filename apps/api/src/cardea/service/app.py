@@ -69,6 +69,7 @@ from cardea.service.responses import (
     ContentChunk,
     EventDelivered,
     GroupApplied,
+    DeadMailActed,
     GroupDeleted,
     GroupOverview,
     GroupView,
@@ -844,6 +845,19 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
     ) -> dict[str, Any]:
         """The owner's decision on an item waiting on them, recorded in `decisions`."""
         return needs_owner.decide(kernel, proof, namespace, name, record_id, body)
+
+    @app.post(
+        "/v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}", response_model=DeadMailActed
+    )
+    def needs_owner_dead_mail(
+        name: GroupPath,
+        delivery_id: Annotated[int, Path(ge=1)],
+        body: needs_owner.DeadMailAction,
+        namespace: Namespace,
+        proof: Credential,
+    ) -> dict[str, Any]:
+        """The owner retries or discards undeliverable mail; each leaves a receipt."""
+        return needs_owner.act_on_dead_mail(kernel, proof, namespace, name, delivery_id, body)
 
     @app.delete("/v0.2/groups/{name}", response_model=GroupDeleted)
     def delete_group(

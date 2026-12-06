@@ -540,6 +540,7 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
             "mailbox_notice_states",
             "mailbox_notice_injections",
             "mailbox_notices",
+            "mailbox_dead_actions",
             "mailbox_delivery_events",
             "mailbox_deliveries",
             "mailbox_messages",

@@ -38,6 +38,14 @@ URL = re.compile(r"^(https://|/)[^\s<>\"']+$")
 DECISIONS = "decisions"
 
 
+class DeadMailAction(BaseModel):
+    """`POST /v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}`: retry or discard."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["retry", "discard"]
+
+
 class OwnerDecision(BaseModel):
     """`POST /v0.2/groups/{name}/needs-owner/{record_id}/decision`: what the owner decides."""
 
@@ -138,6 +146,32 @@ def _mail(conn: sa.Connection, namespace: str, owner: str) -> tuple[list[dict[st
     return [entry(r) for r in found], [entry(r) for r in rest]
 
 
+DEAD_MAIL = (
+    "SELECT d.delivery_id,d.message_id,COALESCE(d.recipient_id,d.pool) AS recipient,"
+    "d.deliveries,d.updated_at,m.parts_json FROM mailbox_deliveries d "
+    "JOIN mailbox_messages m USING(message_id) WHERE d.namespace=? AND d.state='dead' "
+    "AND m.kind='message' AND m.supervisor_id=? AND NOT EXISTS(SELECT 1 FROM "
+    "mailbox_dead_actions a WHERE a.delivery_id=d.delivery_id) "
+    "ORDER BY d.updated_at,d.delivery_id LIMIT ?"
+)
+
+
+def _dead_mail(conn: sa.Connection, namespace: str, owner: str) -> list[dict[str, Any]]:
+    """Undeliverable mail the owner may retry or discard, oldest first."""
+    rows = conn.exec_driver_sql(DEAD_MAIL, (namespace, owner, MAX_ITEMS)).mappings()
+    return [
+        {
+            "delivery_id": r["delivery_id"],
+            "message_id": r["message_id"],
+            "recipient": r["recipient"],
+            "attempts": r["deliveries"],
+            "title": _preview(r["parts_json"]) or "(no text)",
+            "failed_at": r["updated_at"],
+        }
+        for r in rows
+    ]
+
+
 def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[str, Any]:
     from cardea.service.team_status import _check, _envelope
 
@@ -145,6 +179,7 @@ def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[st
         owner, _ = _check(conn, proof, namespace, name)
         rows = _items(conn, namespace)
         questions, updates = _mail(conn, namespace, owner)
+        dead = _dead_mail(conn, namespace, owner)
         shown = rows[:MAX_ITEMS]
         return {
             **_envelope(name, namespace, now()),
@@ -152,6 +187,7 @@ def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[st
             "questions": questions,
             "updates": updates,
             "waiting_count": len(shown) + len(questions),
+            "dead_mail": dead,
             "truncated": max(0, len(rows) - MAX_ITEMS),
         }
 
@@ -267,4 +303,78 @@ def decide(
         "recorded_as": title,
         "decision_record_id": created["record_id"],
         "recorded_at": stamp,
+    }
+
+
+def act_on_dead_mail(
+    kernel: "Kernel",
+    proof: "Proof",
+    namespace: str,
+    name: str,
+    delivery_id: int,
+    body: DeadMailAction,
+) -> dict[str, Any]:
+    """Retry (queue a fresh delivery of the message) or discard one undeliverable delivery.
+
+    Each choice is one receipt row, written in the same transaction as its effect; a
+    delivery already settled by a choice is refused (`dead_mail_settled`), so a repeated
+    submit does nothing twice. A discarded delivery no longer counts as undeliverable.
+    """
+    from cardea.service import mailbox
+    from cardea.service.groups import _owned
+
+    with kernel.database.engine.begin() as conn:
+        principal = proof.resolve(conn)
+        _owned(conn, principal, namespace, name)
+        policy = Policy(conn)
+        policy.principal(principal)
+        policy.require(principal, namespace, "groups.manage")
+        row = (
+            conn.exec_driver_sql(
+                "SELECT d.*,m.supervisor_id FROM mailbox_deliveries d JOIN mailbox_messages m "
+                "USING(message_id) WHERE d.namespace=? AND d.delivery_id=? AND d.state='dead' "
+                "AND m.supervisor_id=?",
+                (namespace, delivery_id, principal),
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise Fault("dead_mail_not_found", "No such undeliverable mail", 404)
+        if conn.exec_driver_sql(
+            "SELECT 1 FROM mailbox_dead_actions WHERE delivery_id=?", (delivery_id,)
+        ).first():
+            raise Fault("dead_mail_settled", "That mail was already retried or discarded", 409)
+        at = now()
+        retry_id: int | None = None
+        if body.action == "retry":
+            # A pool delivery is unbound again, so any active member can take it.
+            retry_id = int(
+                conn.exec_driver_sql(
+                    "INSERT INTO mailbox_deliveries(message_id,namespace,recipient_id,pool,"
+                    "state,deliveries,updated_at) VALUES (?,?,?,?,'pending',0,?) "
+                    "RETURNING delivery_id",
+                    (
+                        row["message_id"],
+                        namespace,
+                        None if row["pool"] else row["recipient_id"],
+                        row["pool"],
+                        at.isoformat(),
+                    ),
+                ).scalar_one()
+            )
+            mailbox._history(conn, retry_id, "created", at)
+        receipt = "receipt-" + uuid4().hex
+        conn.exec_driver_sql(
+            "INSERT INTO mailbox_dead_actions(receipt_id,delivery_id,action,actor,"
+            "retry_delivery_id,at) VALUES (?,?,?,?,?,?)",
+            (receipt, delivery_id, body.action, principal, retry_id, at.isoformat()),
+        )
+    return {
+        "schema_version": "0.2",
+        "delivery_id": delivery_id,
+        "action": body.action,
+        "retry_delivery_id": retry_id,
+        "receipt_id": receipt,
+        "recorded_at": at.isoformat(),
     }
