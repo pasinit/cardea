@@ -33,12 +33,14 @@ errors answer 409. A request that fails schema validation answers
 | `backup_changed` | 409 | Backup changed during retention planning | `cardea.service.maintenance` |
 | `backup_failed` | 500 | Backup integrity check failed | `cardea.service.database` |
 | `backup_has_sidecars` | 400 | Use a standalone completed SQLite snapshot | `cardea.service.admin` |
+| `board_disabled` | 404 | This namespace has no message board | `cardea.service.board_owner` |
 | `board_enabled` | 409 | Switch the board off before purging it | `cardea.service.board` |
 | `body_too_large` | 413 | A message body is at most {…} bytes | `cardea.service.mailbox` |
 | `budget_exhausted` | 429 | The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
 | `builtin_operation` | 422 | Built-in mailbox operations run in agent runs | `cardea.service.kernel` |
 | `cancel_requested` | 403 | Cancellation requested; Task or ancestor was cancelled | `cardea.service.agent_run_runtime`, `cardea.service.delegation`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `capacity_exceeded` | 429 | M1 profile permits at most 100 active tasks | `cardea.service.kernel` |
+| `channel_not_found` | 404 | No such channel on this board | `cardea.service.board_owner` |
 | `checkpoint_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
 | `child_objective_failed` | 403 | Too few verified child results | `cardea.service.delegation_runtime` |
 | `claim_lease_too_short` | 422 | Pool {…}: collection {…} has a {…} s claim lease, below {…} s (2 x attempts x attempt timeout + 240) | `cardea.service.records` |
@@ -49,7 +51,8 @@ errors answer 409. A request that fails schema validation answers
 | `collection_supervisor` | 403 | The caller must be the collection's supervisor; The collection belongs to another supervisor; Only the collection's supervisor may do this | `cardea.service.records` |
 | `comment_required` | 400 | A comment is needed with this decision | `cardea.service.needs_owner` |
 | `confirmation_required` | 400 | Repeat the namespace to confirm the purge | `cardea.service.board` |
-| `content_gate_unavailable` | 503 | The content gate cannot run ({…}) | `cardea.service.content_gate` |
+| `content_gate_unavailable` | 503 | The content gate is not configured; The content gate cannot run ({…}) | `cardea.service.board_owner`, `cardea.service.content_gate` |
+| `content_refused` | 422 | Refused by the content gate: {…} | `cardea.service.board_owner` |
 | `context_not_read_only` | 422 | Context operations must be read-only | `cardea.service.operations` |
 | `custom` | — | A pull request already exists for {…}:{…}. | `cardea_vcs_ops.fake` |
 | `dead_mail_not_found` | 404 | No such undeliverable mail | `cardea.service.needs_owner` |
@@ -110,7 +113,9 @@ errors answer 409. A request that fails schema validation answers
 | `invalid_parts` | 422 | A message has 1 to {…} parts; Parts are A2A text or data parts only; Each part holds exactly one of text or data (and 2 more) | `cardea.service.mailbox` |
 | `invalid_peer_result` | 403 | Peer must return a durable task | `cardea.service.delegation_runtime` |
 | `invalid_platform_policy` | 403 | Platform policy must name platform | `cardea.service.kernel` |
+| `invalid_post` | 422 | A post needs text | `cardea.service.board_owner` |
 | `invalid_provenance` | 403 | Task provenance cannot be established; Invalid ancestor chain; Ancestor chain exceeds the supported bound | `cardea.service.approval_requests`, `cardea.service.delegation`, `cardea.service.kernel`, `cardea.service.policy` |
+| `invalid_query` | 400 | The search has no words | `cardea.service.board_owner` |
 | `invalid_recovery_epoch` | 500 | Invalid recovery epoch | `cardea.service.maintenance` |
 | `invalid_repositories` | 403 | The repository registry is invalid ({…}) | `cardea.service.repositories` |
 | `invalid_request` | — | Request does not match the versioned schema | `cardea.service.app` |
@@ -155,9 +160,12 @@ errors answer 409. A request that fails schema validation answers
 | `peer_binding` | 403 | Peer is not installed in this trust domain | `cardea.service.kernel` |
 | `peer_card_changed` | 503 | Installed peer contract differs | `cardea.runtime.a2a` |
 | `peer_identity_mismatch` | 403 | Peer returned a different task | `cardea.service.delegation_runtime` |
+| `post_not_found` | 404 | No such post | `cardea.service.board_owner` |
+| `post_too_large` | 422 | A post may be at most {…} bytes | `cardea.service.board_owner` |
 | `principal_conflict` | 409 | Principal {…} already exists and is not a member of this group; Principal {…} belongs to another group; Principal ID equals an agent group or pool mail address (and 1 more) | `cardea.service.groups`, `cardea.service.kernel`, `cardea.service.mailbox` |
 | `principal_disabled` | 403 | Principal is unknown or disabled | `cardea.service.policy` |
 | `provider_configuration` | 500 | Invalid identity provider URL; Identity provider requires HTTPS; Discovery issuer does not match configuration (and 2 more) | `cardea.service.auth` |
+| `rate_limited` | 429 | The daily post limit of the board is reached | `cardea.service.board_owner` |
 | `receipt_unavailable` | 409 | Task has not admitted an operation | `cardea.service.app` |
 | `reconciler_missing` | 409 | Operation declares no reconciler | `cardea.service.operation_runtime` |
 | `reconciliation_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |

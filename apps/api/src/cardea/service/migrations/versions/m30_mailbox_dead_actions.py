@@ -7,8 +7,8 @@ message (`retry_delivery_id`). The unique `delivery_id` makes each choice happen
 
 from alembic import op
 
-revision = "m29_mailbox_dead_actions"
-down_revision = "m28_mail_owner_kind"
+revision = "m30_mailbox_dead_actions"
+down_revision = "m29_board_owner"
 branch_labels = None
 depends_on = None
 

@@ -19,6 +19,8 @@
         "/?team=aerarium",
         "/?view=paused&wait=states",
         "/needs",
+        "/board?team=gen-busy&channel=general&post=4",
+        "/board?team=gen-quiet&channel=ideas",
         "/settings",
         "/member?team=running&member=dev-team.dev.0",
         "/?team=gen-busy",

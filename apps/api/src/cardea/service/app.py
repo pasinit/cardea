@@ -19,6 +19,7 @@ from cardea.kernel.models import KernelEvent, ResourceRef
 from cardea.kernel.store import StoreError
 from cardea.service import (
     approval_requests,
+    board_owner,
     groups,
     health,
     host_budget,
@@ -61,6 +62,12 @@ from cardea.service.responses import (
     ApprovalDecided,
     ApprovalList,
     ApprovalView,
+    BoardOwnerPostList,
+    BoardOwnerPosts,
+    BoardOwnerRead,
+    BoardOwnerThread,
+    BoardOwnerView,
+    BoardOwnerWrote,
     ChildrenView,
     ClaimReleased,
     CollectionApplied,
@@ -858,6 +865,86 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
     ) -> dict[str, Any]:
         """The owner retries or discards undeliverable mail; each leaves a receipt."""
         return needs_owner.act_on_dead_mail(kernel, proof, namespace, name, delivery_id, body)
+    @app.get("/v0.2/groups/{name}/board", response_model=BoardOwnerView)
+    def board_owner_view(
+        name: GroupPath, namespace: Namespace, proof: Credential
+    ) -> dict[str, Any]:
+        """Read-only, supervisor: the board's channels and what is new to the owner."""
+        return board_owner.overview(kernel, proof, namespace, name)
+
+    @app.get("/v0.2/groups/{name}/board/posts", response_model=BoardOwnerPosts)
+    def board_owner_posts(
+        name: GroupPath,
+        namespace: Namespace,
+        proof: Credential,
+        channel: Annotated[str, Query(pattern=r"^[a-z][a-z0-9-]{0,31}$")],
+        before: Annotated[int | None, Query(ge=1)] = None,
+    ) -> dict[str, Any]:
+        """Read-only, supervisor: a channel's top-level posts, newest first."""
+        return board_owner.posts(kernel, proof, namespace, name, channel, before)
+
+    @app.get("/v0.2/groups/{name}/board/search", response_model=BoardOwnerPostList)
+    def board_owner_search(
+        name: GroupPath,
+        namespace: Namespace,
+        proof: Credential,
+        query: Annotated[str, Query(min_length=1, max_length=200)],
+    ) -> dict[str, Any]:
+        """Read-only, supervisor: posts matching the words of `query`, archived ones too."""
+        return board_owner.search(kernel, proof, namespace, name, query)
+
+    @app.get("/v0.2/groups/{name}/board/posts/{post_id}", response_model=BoardOwnerThread)
+    def board_owner_thread(
+        name: GroupPath,
+        post_id: Annotated[int, Path(ge=1)],
+        namespace: Namespace,
+        proof: Credential,
+    ) -> dict[str, Any]:
+        """Read-only, supervisor: one post and its replies."""
+        return board_owner.thread(kernel, proof, namespace, name, post_id)
+
+    @app.post("/v0.2/groups/{name}/board/posts", response_model=BoardOwnerWrote, status_code=201)
+    def board_owner_post(
+        name: GroupPath,
+        body: board_owner.OwnerPost,
+        namespace: Namespace,
+        proof: Credential,
+    ) -> dict[str, Any]:
+        """Supervisor: a post by the owner, through the board's limits and content gate."""
+        return board_owner.create(kernel, proof, namespace, name, body)
+
+    @app.post(
+        "/v0.2/groups/{name}/board/posts/{post_id}/replies",
+        response_model=BoardOwnerWrote,
+        status_code=201,
+    )
+    def board_owner_reply(
+        name: GroupPath,
+        post_id: Annotated[int, Path(ge=1)],
+        body: board_owner.OwnerReply,
+        namespace: Namespace,
+        proof: Credential,
+    ) -> dict[str, Any]:
+        """Supervisor: a reply by the owner."""
+        return board_owner.reply(kernel, proof, namespace, name, post_id, body)
+
+    @app.post("/v0.2/groups/{name}/board/posts/{post_id}/pin", response_model=BoardOwnerWrote)
+    def board_owner_pin(
+        name: GroupPath,
+        post_id: Annotated[int, Path(ge=1)],
+        body: board_owner.OwnerPin,
+        namespace: Namespace,
+        proof: Credential,
+    ) -> dict[str, Any]:
+        """Supervisor: pin or unpin a post."""
+        return board_owner.pin(kernel, proof, namespace, name, post_id, body)
+
+    @app.post("/v0.2/groups/{name}/board/read", response_model=BoardOwnerRead)
+    def board_owner_read(
+        name: GroupPath, namespace: Namespace, proof: Credential
+    ) -> dict[str, Any]:
+        """Supervisor: mark everything on the board as read by the owner."""
+        return board_owner.mark_read(kernel, proof, namespace, name)
 
     @app.delete("/v0.2/groups/{name}", response_model=GroupDeleted)
     def delete_group(

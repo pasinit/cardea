@@ -54,7 +54,8 @@ SCHEMAS = {
     "m26_board_retention",
     "m27_board_digest",
     "m28_mail_owner_kind",
-    "m29_mailbox_dead_actions",
+    "m30_mailbox_dead_actions",
+    "m29_board_owner",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)
