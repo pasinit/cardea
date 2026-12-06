@@ -1,6 +1,6 @@
 "use strict";
 
-// Everything from the API is untrusted text: it is only ever put in with textContent or value.
+// Everything from the API is untrusted text: it is only ever put in with textContent or value. (Settings page script.)
 const ROLES = ["pm", "tl", "dev", "pe"];
 const inputs = {};
 let current = null;
