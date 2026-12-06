@@ -921,3 +921,23 @@ def test_the_guard_applies_only_to_a_hosted_repository() -> None:
                 "require_up_to_date": "yes",
             }
         )
+
+
+def test_review_pools_choose_the_reviewer_token_for_reviews_only() -> None:
+    later = NamedToken(expires_on=date(2999, 1, 1))
+    config = PersonalAccessTokensConfig(
+        kind="personal_access_tokens",
+        tokens={"github-author": later, "github-reviewer": later},
+        default="github-author",
+        review_pools={"eng.dev": "github-reviewer"},
+    )
+    assert config.select("eng.dev.0", "eng") == "github-author"
+    assert config.select("eng.dev.0", "eng", review=True) == "github-reviewer"
+    assert config.select("eng.pe.0", "eng", review=True) == "github-author"
+    with pytest.raises(ValueError):
+        PersonalAccessTokensConfig(
+            kind="personal_access_tokens",
+            tokens={"github-author": later},
+            default="github-author",
+            review_pools={"eng.dev": "nope"},
+        )

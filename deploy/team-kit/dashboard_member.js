@@ -17,6 +17,31 @@ let live = true;
 let failuresOnly = false;
 let timer = null;
 
+// A refresh redraws sections; what the user opened (a call, a file), the focus and the scroll stay.
+// Open panels are matched by a stable key (data-key), never by position.
+function keepOpen(roots, redraw) {
+  const open = new Set();
+  roots.forEach((r) => r.querySelectorAll("details[open]").forEach((d) => d.dataset.key && open.add(d.dataset.key)));
+  const active = document.activeElement;
+  let focus = null;
+  if (active && roots.some((r) => r.contains(active))) {
+    const box = active.tagName === "SUMMARY" ? active.parentElement : null;
+    focus = box && box.dataset.key ? `details:${box.dataset.key}` : active.dataset.key ? `key:${active.dataset.key}` : null;
+  }
+  const x = window.scrollX;
+  const y = window.scrollY;
+  redraw();
+  roots.forEach((r) => r.querySelectorAll("details").forEach((d) => { if (d.dataset.key && open.has(d.dataset.key)) d.open = true; }));
+  if (focus) {
+    const found = roots.map((r) => (focus.startsWith("details:")
+      ? [...r.querySelectorAll("details")].find((d) => d.dataset.key === focus.slice(8))
+      : [...r.querySelectorAll("[data-key]")].find((d) => d.dataset.key === focus.slice(4)))).find(Boolean);
+    const target = found && (found.tagName === "DETAILS" ? found.querySelector("summary") : found);
+    if (target) target.focus({ preventScroll: true });
+  }
+  window.scrollTo(x, y);
+}
+
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined && text !== null) node.textContent = String(text);
@@ -192,6 +217,10 @@ function capabilities() {
 
 function memory() {
   const target = document.getElementById("mem-body");
+  keepOpen([target], () => drawMemory(target));
+}
+
+function drawMemory(target) {
   const m = detail.memory;
   if (m.version === null) return target.replaceChildren(note("Nothing saved yet."));
   const share = Math.min(100, Math.round((m.archive_bytes / m.limit_bytes) * 100));
@@ -204,6 +233,7 @@ function memory() {
   target.replaceChildren(el("p", `Version ${m.version} · ${m.files.length} files · ${kb(m.archive_bytes)} of ${kb(m.limit_bytes)}`), meter);
   m.files.forEach((f) => {
     const box = el("details");
+    box.dataset.key = `file:${f.name}`;
     const sum = el("summary", f.name);
     sum.append(el("span", `${kb(f.bytes)} · changed ${new Date(f.changed_at).toLocaleString()}`, "muted"));
     box.append(sum, el("pre", f.truncated ? `${f.text}\n… (shortened)` : f.text));
@@ -216,6 +246,7 @@ function callRow(c) {
   const ok = c.state === "succeeded";
   const bad = c.state === "failed" || c.failure_code;
   const box = el("details");
+  box.dataset.key = `call:${c.operation_id}`;
   const sum = el("summary");
   sum.append(when(c.created_at), el("span", c.tool || c.operation_id, "tool"));
   const status = bad ? "Refused or failed" : ok ? "Done" : c.state || "running";
@@ -231,9 +262,14 @@ function callRow(c) {
 function timeline() {
   const target = document.getElementById("tl-body");
   const controls = document.getElementById("tl-controls");
+  keepOpen([controls, target], () => drawTimeline(target, controls));
+}
+
+function drawTimeline(target, controls) {
   const run = detail.runs.find((r) => r.task_id === callsTask);
   const liveRun = run && !run.outcome;
   const liveButton = el("button", live ? "Pause updates" : "Resume updates");
+  liveButton.dataset.key = "live";
   liveButton.setAttribute("aria-pressed", String(!live));
   liveButton.addEventListener("click", () => {
     live = !live;
@@ -242,6 +278,7 @@ function timeline() {
     timeline();
   });
   const fails = el("button", "Show only failures");
+  fails.dataset.key = "fails";
   fails.setAttribute("aria-pressed", String(failuresOnly));
   fails.addEventListener("click", () => {
     failuresOnly = !failuresOnly;

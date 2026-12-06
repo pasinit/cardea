@@ -443,9 +443,14 @@ def developer_instructions(
         f"with a coding session, push, and submit again with {call('submit')}. "
         "If you hold an item in progress "
         "that an earlier run did not submit, finish it as in (4). "
-        "(3) Then take a ready item, unless you already hold "
+        "(3) Then take an item, unless you already hold "
         f"{MAX_ITEMS_PER_DEVELOPER} items: list the ready items with records.query (state "
-        f"ready) in the order it returns them; with k items, call {call('start')} first on "
+        "ready); when none is ready, list the open items (state open), which the team lead "
+        "keeps in priority order, and take the top unblocked one: an item is blocked when "
+        "its body names a dependency item that is not done, or when it adds or changes a "
+        "page and has no approved mock (an item that is the mock is not blocked). "
+        "Go over the items in the order records.query returns them; with k items, "
+        f"call {call('start')} first on "
         "the item "
         "at position n mod k (counting from 0), then on the next ones in that order, "
         "wrapping round. A start refused because another developer claimed the item first "
@@ -453,7 +458,8 @@ def developer_instructions(
         "normal: try the next item. An in-progress item no one holds (changes were "
         "requested after its developer's claim lapsed) can be started like a ready one. "
         "Stop looking after "
-        f"{MAX_START_REFUSALS} refused starts, when no item is ready, or on claim_limit "
+        f"{MAX_START_REFUSALS} refused starts, when no item is ready or open and unblocked, "
+        "or on claim_limit "
         "(you hold as many items as you may). "
         "(4) Implement the item you started with a coding session, push the change to a "
         f"branch of your own, `{branch}` (the claim_epoch your start returned), open a "
@@ -479,9 +485,10 @@ def developer_instructions(
         "run while an item is ready. "
         "Pass the item's record_id to vcs.push_branch, vcs.open_change and vcs.merge: "
         "submit records the pull request number on the item (data.change) from your "
-        "vcs.open_change call. If you hold no item and none is ready, stop at once and "
-        "send no mail: there is nothing to report, and the team lead triages work on "
-        "its own. If vcs.merge refuses with merge_behind_base, the default branch moved "
+        "vcs.open_change call. If you hold no item and none is ready or open and "
+        "unblocked, review before you stop (see Reviewing below), then stop and send no "
+        "mail: there is nothing to report, and the team lead prioritises work on its own. "
+        "If vcs.merge refuses with merge_behind_base, the default branch moved "
         "since your branch was cut: merge the latest base into your branch (no rebase, no "
         "force-push) with a coding session from your branch (base_ref), fixing any "
         "conflict, such as a duplicate migration revision; a merge conflict with main is "
@@ -587,17 +594,31 @@ def ux_instructions(scenarios: str, group: str = "dev-team") -> str:
 # The principal engineer and the team lead share the review queue by position, so they do not
 # review the same pull request twice; either takes the other's share when it is still waiting.
 REVIEW_SPLIT_PE = (
-    "You share reviewing with the team lead: list the items in review with records.query "
-    "(state in_review) in the order it returns them and review those at even positions "
-    "(0, 2, 4, counting from 0); the team lead reviews the odd ones. Review an odd one too "
-    "when it has waited since your previous run with no review on its current head. "
+    "Developers review each other's items; you have the final say on risky changes: kernel "
+    "service code, migrations, policy and permissions (grants, guards, transitions, vcs "
+    "credentials and approvals). Review the items in review (records.query state in_review) "
+    "that touch those paths first: they need your approval or the team lead's, a "
+    "developer's does not count for them. Other items a developer reviews; take them too "
+    "when one has waited since your previous run with no review on its current head. "
 )
 REVIEW_SPLIT_TL = (
-    " You also review, sharing the queue with the principal engineer: list the items in "
-    "review with records.query (state in_review) in the order it returns them and review "
-    "those at odd positions (1, 3, 5, counting from 0); the principal engineer reviews the "
-    "even ones. Review an even one too when it has waited since your previous run with no "
-    "review on its current head. When you review: "
+    " You do not review by default: developers review each other's items. Review only "
+    "when the queue is backed up: an item in review that has waited with no review on its "
+    "current head since your previous run, and that the principal engineer and the "
+    "developers have not taken. When you review: "
+)
+DEV_REVIEW_NOTE = (
+    " Reviewing (peer review): when you hold no item to work on, and before you stop, review "
+    "the items in review that you do not hold (records.query state in_review; never your "
+    "own, the kernel refuses it): oldest first, at most two per run, and not one that "
+    "already has a review on its current head. Rules, then, for each: a change that "
+    "touches the kernel's service code (apps/api/src/cardea/service), a migration "
+    "(apps/api/src/cardea/service/migrations) or policy and permissions "
+    "(grants, guards, transitions, vcs credentials and approvals, "
+    "deploy/team-kit/teamkit.py) is risky: you may review it and request changes, but "
+    "leave the approval to the principal engineer or the team lead (comment, then stop). "
+    "Other changes (dashboard, team kit pages, docs, tests) you may approve. A change "
+    "that touches a page still needs `UX REVIEW: PASS` at its head. "
 )
 
 
@@ -643,7 +664,10 @@ TL_BOARD_NOTE = (
     "items from the two records.query blocks in your context: one row per item with record_id, "
     "title, state, holder, last event (its updated_at and its age), the linked pull request "
     "(data.change) with its head and latest review verdict from vcs.read_change, and "
-    "waiting_on. Write `not recorded` for waiting_on and for a holder's last run summary until "
+    "waiting_on. A records.query block holds at most 100 items: when its next_cursor is not "
+    "null, call records.query again with that cursor until it is, so no open item is "
+    "missing from the board. Write `not recorded` for waiting_on and for a holder's last "
+    "run summary until "
     "those are recorded on the item. Flag a held item whose last event is old. The board only "
     "informs you: redirect developers yourself (reassign, unblock, split); nothing escalates "
     "on its own."
@@ -772,8 +796,13 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
     def pool(name: str) -> str:
         return f"'{group}.{name}'"
 
-    # The principal engineer and the team lead share the review queue.
-    reviewers = f"caller.pool in [{pool('pe')}, {pool('tl')}]"
+    # The principal engineer and the team lead review; so does a developer, but never the
+    # item it holds (ADR-034 amendment, peer review). Whether a change needs a pe or tl
+    # approval (risky paths) is the reviewers' instructions, not a guard.
+    reviewers = (
+        f"(caller.pool in [{pool('pe')}, {pool('tl')}]) || "
+        f"(caller.pool == {pool('dev')} && caller.id != record.holder)"
+    )
     return [
         {
             "name": "triage",
@@ -783,9 +812,11 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
         },
         {
             "name": "start",
+            # Open too: the team lead keeps the open items in priority order and the
+            # developers start the top unblocked one directly, with no triage gate.
             # In progress too: an item whose claim lapsed in review, and then had
             # changes requested, is in progress with no holder until one starts it.
-            "from": ["ready", "in_progress"],
+            "from": ["open", "ready", "in_progress"],
             "to": "in_progress",
             "claim": "acquire",
             "on_claim_expiry": "ready",
@@ -1235,8 +1266,10 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
             ],
             "run": run(
                 "You are the team lead. Plan: keep the open work prioritised, split work that is "
-                "too large, cancel what is not worth doing, and triage the next item for the "
-                "developers when they have nothing ready. To make an item ready, call "
+                "too large, cancel what is not worth doing, and prioritise the next item for the "
+                "developers: they start the top unblocked open item themselves, so the order of "
+                "the open items is your instruction; ready is optional. To mark an item "
+                "ready, call "
                 f"{call('triage')} (the transition's name, not the state's): a "
                 "field, a priority or a label saying ready does nothing, and records.update "
                 "never changes an item's state. Check the result with records.query (state "
@@ -1280,7 +1313,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                         "arguments": {
                             "collection": "work",
                             "state": state,
-                            "limit": 30,
+                            "limit": 100,
                         },
                     }
                     for state in ("in_progress", "open")
@@ -1314,17 +1347,23 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/resubmit",
                 "record:work/merge",
                 "record:work/wait",
+                "record:work/approve",
+                "record:work/request_changes",
                 "code.session",
                 "vcs.push_branch",
                 "vcs.open_change",
                 "vcs.read_change",
+                "vcs.review",
+                "vcs.comment",
                 "vcs.merge",
                 "env.try",
                 f"repo:{repo}",
                 *_mail(group, "tl", "pe"),
             ],
             "run": run(
-                developer_instructions(group, dev_scenarios, merge_check),
+                developer_instructions(group, dev_scenarios, merge_check)
+                + DEV_REVIEW_NOTE
+                + review_rules,
                 [
                     "records.query",
                     "records.transition",
@@ -1332,6 +1371,8 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                     "vcs.push_branch",
                     "vcs.open_change",
                     "vcs.read_change",
+                    "vcs.review",
+                    "vcs.comment",
                     "vcs.merge",
                     "env.try",
                 ],
@@ -1560,8 +1601,10 @@ def vcs_fragment(host: dict[str, Any]) -> dict[str, Any]:
                 f"{group}.tl": reviewer,
                 f"{group}.ux": reviewer,
             },
+            # Developers author with the bot account and review as the reviewer account.
+            "review_pools": {f"{group}.dev": reviewer},
         },
-        "allow_approve": [f"{group}.pe", f"{group}.tl"],
+        "allow_approve": [f"{group}.pe", f"{group}.tl", f"{group}.dev"],
     }
     if names.get("reviewer_login"):
         fragment["merge"] = {

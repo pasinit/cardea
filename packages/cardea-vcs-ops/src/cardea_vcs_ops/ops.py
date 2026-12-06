@@ -421,19 +421,24 @@ class Vcs:
         repository: Repository,
         context: OperationContext,
         permissions: tuple[Permission, ...],
+        review: bool = False,
     ) -> Credential:
         """The caller's credential: a provider with several identities chooses by the
         kernel-resolved caller, never by an argument."""
         try:
-            return await self.credentials.credential(repository, permissions, context)
+            return await self.credentials.credential(repository, permissions, context, review)
         except CredentialUnavailable as missing:
             # Nothing was sent: a definite refusal, not an uncertain effect.
             raise OperationRejected(str(missing), "credential_unavailable") from None
 
     async def client(
-        self, repository: Repository, context: OperationContext, *permissions: Permission
+        self,
+        repository: Repository,
+        context: OperationContext,
+        *permissions: Permission,
+        review: bool = False,
     ) -> GitHub:
-        credential = await self.credential(repository, context, permissions)
+        credential = await self.credential(repository, context, permissions, review)
         return GitHub(repository, credential, self.transport)
 
     # vcs.push_branch
@@ -657,7 +662,9 @@ class Vcs:
             )
         self.gate(context, "vcs.review", texts={"review": body})
         number = int(str(arguments["number"]))
-        async with await self.client(repository, context, "pull_requests:write") as host:
+        async with await self.client(
+            repository, context, "pull_requests:write", review=True
+        ) as host:
             # Every review is pinned to the head it read, so a push in between cannot
             # inherit it, and the receipt records which head was reviewed.
             try:

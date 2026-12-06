@@ -20,8 +20,8 @@ from cardea.hosts.debian import DebianHost
 from cardea.runtime.agent_session import ClaudeAgentSession
 from cardea.runtime.harness import Harness
 from cardea.runtime.opencode import OpenCodeHarness, Price
+from cardea.service import board, journal, mailbox, repositories
 from cardea.service import harnesses as registry
-from cardea.service import journal, mailbox, repositories
 from cardea.service.app import create_app
 from cardea.service.auth import Authentication, IdentityProvider
 from cardea.service.confined import ConfinedAgentSession, Workers
@@ -308,6 +308,7 @@ def serve(
                             # Leases of runs that ended on another path (ADR-034).
                             with kernel.database.engine.begin() as conn, borrow(conn) as tx:
                                 mailbox.sweep(conn, tx, kernel.runtime_id, now())
+                            board.archive_due(kernel.database, now())
                         except Exception:
                             log.exception("periodic reconciliation failed")
                         timer.wait(30)

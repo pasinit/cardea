@@ -111,8 +111,24 @@ ApproveGrant = Annotated[
 # Built-in, in-process approval operations (ADR-036 slice 4), authorized per call by an
 # `approve:<operation>` grant for the request's operation, never by their own name.
 APPROVAL_OPERATIONS: frozenset[str] = frozenset({"approvals.decide"})
+# The team message board's built-in operations (board 3). Their authority is the grant
+# `board:read`, `board:post` or `board:pin` under the live ceiling, checked at every call;
+# the operation name itself is not a grant.
+BOARD_GRANT_PREFIX = "board:"
+BoardGrant = Annotated[str, Field(strict=True, pattern=r"^board:(read|post|pin)$")]
+BOARD_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "board.post",
+        "board.reply",
+        "board.read",
+        "board.search",
+        "board.pin",
+        "board.unpin",
+        "board.digest",
+    }
+)
 # Built-in operations whose name is not itself a grant.
-BUILTIN_OPERATIONS: frozenset[str] = RECORD_OPERATIONS | APPROVAL_OPERATIONS
+BUILTIN_OPERATIONS: frozenset[str] = RECORD_OPERATIONS | APPROVAL_OPERATIONS | BOARD_OPERATIONS
 
 
 def approve_grant(operation: str) -> str:
@@ -130,7 +146,16 @@ RepoGrant = Annotated[str, Field(strict=True, pattern=r"^repo:[a-z][a-z0-9-]{0,6
 # grant, a mail grant or an approve grant. Installed names are checked against the live
 # registry at provisioning, admission and dispatch; harness grants against the installed
 # harnesses.
-Grant = Right | OperationName | HarnessGrant | RecordGrant | MailGrant | ApproveGrant | RepoGrant
+Grant = (
+    Right
+    | OperationName
+    | HarnessGrant
+    | RecordGrant
+    | MailGrant
+    | ApproveGrant
+    | RepoGrant
+    | BoardGrant
+)
 RepoAlias = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,63}$")]
 
 
@@ -300,6 +325,9 @@ class OperationTaskRequest(TaskRequest):
         if self.operation in RECORD_OPERATIONS:
             if not any(g.startswith(RECORD_GRANT_PREFIX) for g in self.grants):
                 raise ValueError("Record operations require a record:<collection>/<action> grant")
+        elif self.operation in BOARD_OPERATIONS:
+            if not any(g.startswith(BOARD_GRANT_PREFIX) for g in self.grants):
+                raise ValueError("Board operations require a board:<action> grant")
         elif self.operation not in self.grants:
             raise ValueError("Installed operation requires an explicit grant")
         return self
@@ -504,7 +532,11 @@ class AgentRunRequest(TaskRequest):
             raise ValueError("Agent runs need model invocation and every exposed operation")
         if any(c.operation in APPROVAL_OPERATIONS for c in self.context):
             raise ValueError("approvals.decide cannot be a context operation")
-        context = {c.operation for c in self.context if c.operation not in RECORD_OPERATIONS}
+        context = {
+            c.operation
+            for c in self.context
+            if c.operation not in RECORD_OPERATIONS | BOARD_OPERATIONS
+        }
         if not context <= set(self.grants):
             raise ValueError("Context operations must be granted")
         if self.workspace is not None and not {

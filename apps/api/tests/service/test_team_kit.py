@@ -74,7 +74,9 @@ def test_the_example_renders_valid_documents(tmp_path: Path) -> None:
         "dev-team.ux": "github-reviewer",
     }
     # The principal engineer and the team lead share the review queue.
-    assert vcs["allow_approve"] == ["dev-team.pe", "dev-team.tl"]
+    assert vcs["allow_approve"] == ["dev-team.pe", "dev-team.tl", "dev-team.dev"]
+    credentials = vcs["credentials"]
+    assert credentials["review_pools"] == {"dev-team.dev": credentials["pools"]["dev-team.pe"]}
     email = json.loads((tmp_path / "email.team.json").read_text())
     assert set(email["roles"]) == {f"dev-team.{p}" for p in ("pm", "tl", "pe", "ux")}
     assert all(r["recipients"] == ["client"] for r in email["roles"].values())
@@ -1174,7 +1176,7 @@ def test_roles_are_told_the_addresses_they_may_mail() -> None:
     for name in ("tl", "pe"):
         assert {"mail:dev-team.dev.0", "mail:dev-team.dev.1"} <= set(pools[name]["grants"])
         assert "mail only the developer holding it" in pools[name]["run"]["instructions"]
-    assert "stop at once and send no mail" in pools["dev"]["run"]["instructions"]
+    assert "then stop and send no mail" in pools["dev"]["run"]["instructions"]
 
 
 @pytest.mark.loopback
@@ -1971,7 +1973,15 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         assert granted <= named, (name, granted - named)
         named_by[name] = named
     assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes", "repoint"}
-    assert named_by["dev"] == {"start", "submit", "resubmit", "merge", "wait"}
+    assert named_by["dev"] == {
+        "start",
+        "submit",
+        "resubmit",
+        "merge",
+        "wait",
+        "approve",
+        "request_changes",
+    }
     assert named_by["pe"] == {"approve", "request_changes"}
     assert named_by["ux"] == set()
     tl = pools["tl"]["run"]["instructions"]
@@ -2069,12 +2079,23 @@ def test_the_team_lead_and_the_principal_engineer_share_the_review_queue() -> No
         )
         assert "vcs.review" in pool["run"]["operations"]
         assert "Read the pull request with vcs.read_change" in pool["run"]["instructions"]
-    # Split by position so they do not review the same pull request twice.
-    assert "at odd positions" in tl["run"]["instructions"]
-    assert "at even positions" in pe["run"]["instructions"]
+    # Developers review peers' items; the team lead reviews only when the queue is backed up.
+    assert "You do not review by default" in tl["run"]["instructions"]
+    assert "final say on risky changes" in pe["run"]["instructions"]
     guards = {t["name"]: t.get("guard") for t in kit().work_transitions("dev-team")}
     for name in ("approve", "request_changes"):
-        assert guards[name] == "caller.pool in ['dev-team.pe', 'dev-team.tl']"
+        # A developer reviews only an item it does not hold (live in the kernel).
+        assert guards[name] == (
+            "(caller.pool in ['dev-team.pe', 'dev-team.tl']) || "
+            "(caller.pool == 'dev-team.dev' && caller.id != record.holder)"
+        )
+    start = next(t for t in kit().work_transitions("dev-team") if t["name"] == "start")
+    assert "open" in start["from"]
+    dev = pools["dev"]
+    assert {"record:work/approve", "record:work/request_changes", "vcs.review"} <= set(
+        dev["grants"]
+    )
+    assert "risky" in dev["run"]["instructions"]
     assert guards["triage"] == "caller.pool == 'dev-team.tl'"
 
 
@@ -2125,7 +2146,11 @@ EXPECTED_GRANTS = {
         "record:work/resubmit",
         "record:work/merge",
         "record:work/wait",
+        "record:work/approve",
+        "record:work/request_changes",
         "vcs.read_change",
+        "vcs.review",
+        "vcs.comment",
         "vcs.merge",
         "env.try",
         "repo:cardea",

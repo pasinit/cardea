@@ -118,16 +118,29 @@ class PersonalAccessTokensConfig(Record):
     pools: Annotated[dict[PoolAddress, CredentialName], Field(max_length=32)] = Field(
         default_factory=dict
     )
+    # Pools whose `vcs.review` calls use another token than their other calls (peer
+    # developers author with the bot account and review as the reviewer account, because
+    # the host refuses an author's approval of its own pull request).
+    review_pools: Annotated[dict[PoolAddress, CredentialName], Field(max_length=32)] = Field(
+        default_factory=dict
+    )
 
     @model_validator(mode="after")
     def names_exist(self) -> Self:
-        unknown = {self.default, *self.pools.values()} - set(self.tokens)
+        unknown = {self.default, *self.pools.values(), *self.review_pools.values()} - set(
+            self.tokens
+        )
         if unknown:
             raise ValueError(f"credentials name unknown tokens: {sorted(unknown)}")
         return self
 
-    def select(self, agent_id: str | None, group: str | None) -> str:
-        """The token name for a caller: its pool's, else the default."""
+    def select(self, agent_id: str | None, group: str | None, review: bool = False) -> str:
+        """The token name for a caller: its pool's, else the default. A review call
+        looks in `review_pools` first."""
+        if review:
+            for address, name in self.review_pools.items():
+                if member_of(agent_id, group, address):
+                    return name
         for address, name in self.pools.items():
             if member_of(agent_id, group, address):
                 return name
