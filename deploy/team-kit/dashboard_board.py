@@ -26,7 +26,8 @@ Write = Callable[[dict[str, Any]], dict[str, Any]]
 
 
 def fail(base: Any, code: str, status: int = 400) -> Exception:
-    return base.DashboardError(code, status)
+    error: Exception = base.DashboardError(code, status)
+    return error
 
 
 class FixtureBoard:
