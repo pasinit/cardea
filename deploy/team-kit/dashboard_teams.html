@@ -8,8 +8,6 @@
   :root { color-scheme: light dark; --bg:#f6f8fa; --card:#fff; --bd:#d0d7de; --fg:#1b1f24; --mut:#57606a; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; --acc:#0969da; --accbg:#ddf4ff; --warnbg:#fff4d6; --badbg:#ffebe9; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --fg:#e6edf3; --mut:#8b949e; --ok:#3fb950; --bad:#f85149; --warn:#d29922; --acc:#58a6ff; --accbg:#10243d; --warnbg:#2b2108; --badbg:#3b1210; } }
   input, select, textarea, button { color: inherit; background: var(--card); }
-  #tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: thin; }
-  #tabs button { flex: none; display: flex; align-items: center; gap: .4rem; border-radius: 99px; white-space: nowrap; min-height: 44px; }
   .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--mut); }
   .dot.state-running { background: var(--ok); } .dot.state-stalled { background: var(--bad); } .dot.state-paused { background: var(--warn); }
   .tcards { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); margin: 0 0 1rem; }
@@ -24,8 +22,8 @@
   h1 { font-size: 1.3rem; margin: 0 0 .75rem; }
   h2 { font-size: 1.1rem; margin: 0 0 .25rem; }
   h3 { font-size: .95rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--bd); }
-  #tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
-  #tabs button { font: inherit; padding: .35rem .7rem; border: 1px solid var(--bd); border-radius: 6px; background: var(--card); color: inherit; cursor: pointer; }
+  #tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: .4rem; margin-bottom: 1rem; }
+  #tabs button { flex: none; display: flex; align-items: center; gap: .4rem; font: inherit; padding: .35rem .7rem; border: 1px solid var(--bd); border-radius: 99px; white-space: nowrap; min-height: 44px; background: var(--card); color: inherit; cursor: pointer; }
   #tabs button[aria-selected="true"] { border-color: var(--fg); font-weight: 600; }
   .state { font-size: .8rem; margin-left: .4rem; padding: 0 .35rem; border-radius: 4px; border: 1px solid currentColor; }
   .state-running { color: var(--ok); }
@@ -74,6 +72,19 @@
   .needs { border: 1px solid var(--acc); background: var(--accbg); border-radius: 6px; padding: .6rem .8rem; margin: .5rem 0 1rem; }
   .needs h3 { border: 0; margin: 0; }
   .needs ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+  .xneeds { border: 1px solid var(--acc); background: var(--accbg); border-radius: 8px; padding: .7rem .9rem; margin: 0 0 1rem; }
+  .xneeds h2 { margin: 0 0 .4rem; font-size: 1rem; }
+  .xneeds h2 span { background: var(--acc); color: #fff; border-radius: 99px; padding: 0 .5rem; font-size: .8rem; margin-left: .4rem; }
+  .need { display: flex; gap: .6rem; padding: .45rem 0; border-top: 1px solid var(--bd); }
+  .need b, .need small { display: block; }
+  .need small { color: var(--mut); }
+  .tag { flex: none; min-width: 4.8rem; text-align: center; align-self: flex-start; font-size: .72rem; font-weight: 600; padding: .05rem .4rem; border-radius: 4px; border: 1px solid currentColor; color: var(--acc); }
+  .tag.bad { color: var(--bad); } .tag.warn { color: var(--warn); }
+  .more { display: inline-block; margin-top: .3rem; padding: .6rem 0; color: var(--acc); }
+  .sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+  .sum div { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; padding: .5rem .7rem; color: var(--mut); font-size: .8rem; }
+  .sum b { display: block; font-size: 1.4rem; color: var(--fg); }
+  .sum b.bad { color: var(--bad); }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem; margin: .5rem 0 1rem; }
   .card { background: var(--card); border: 1px solid var(--bd); border-radius: 6px; padding: .5rem .7rem; }
   .card b { display: block; font-size: 1.3rem; }
@@ -124,7 +135,6 @@
     .wait-table th, .wait-table td { white-space: normal; padding-right: .5rem; }
     body { margin: 0; padding: 16px; font-size: 15px; }
     #tabs button, .filters select, .filters input, .filters button { min-height: 44px; }
-    #tabs button { flex: 1 1 100%; text-align: left; }
     .filters > * { flex: 1 1 100%; }
     .wait-filter { flex-direction: column; align-items: stretch; }
     .wait-filter select { width: 100%; min-height: 44px; }
@@ -134,6 +144,7 @@
 <body>
 <header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/" aria-current="page">Teams</a><a href="/needs">Needs you</a><a href="/settings">Settings</a></nav></div></header>
 <h1>Teams</h1>
+<div id="xtop"></div>
 <div id="overview" class="tcards"></div>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>

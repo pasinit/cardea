@@ -679,8 +679,91 @@ function teamCard(team) {
   return card;
 }
 
+// Cross-team: what needs the owner, each with a tag, from every readable team.
+function crossNeeds() {
+  const out = [];
+  teams.forEach((team) => {
+    const view = team.view;
+    if (team.state === "stalled") out.push({ tag: "Stalled", kind: "bad", title: `${team.name}: team is stalled`, detail: "Open the team to see why" });
+    if (team.state === "paused") {
+      const why = (team.pause && team.pause.reason) || "no reason given";
+      out.push({ tag: "Paused", kind: "warn", title: `${team.name}: paused`, detail: why });
+    }
+    if (!view) return;
+    const asked = view.supervisor_mail;
+    if (asked && asked.unanswered > 0) {
+      asked.items.forEach((m) => out.push({ tag: "Question", kind: "", title: `${team.name}: "${m.preview}"`, detail: `Asked by ${shortName(m.from)} ${ago(m.sent_at)}` }));
+    }
+    view.approvals.items
+      .filter((a) => a.state === "pending")
+      .forEach((a) => out.push({ tag: "Approve", kind: "", title: `${team.name}: ${a.operation}`, detail: `on ${a.resource}, waiting for you` }));
+    view.collections
+      .filter((c) => c.status === "ok")
+      .forEach((c) => c.claimed
+        .filter((r) => r.updated_at && (Date.now() - Date.parse(r.updated_at)) / 1000 > STUCK_SECONDS)
+        .forEach((r) => out.push({ tag: "Stalled", kind: "bad", title: `${team.name}: ${r.title || r.record_id}`, detail: `No progress for ${ago(r.updated_at).replace(" ago", "")}, held by ${shortName(r.holder)}` })));
+  });
+  return out;
+}
+
+function crossNeedsBox() {
+  const items = crossNeeds();
+  const box = el("section", null, "xneeds");
+  const h = el("h2", "Needs you");
+  if (items.length) h.append(el("span", items.length));
+  box.append(h);
+  if (!items.length) return box.append(el("p", "Nothing needs you right now.", "muted")), box;
+  items.slice(0, 5).forEach((n) => {
+    const row = el("div", null, "need");
+    const text = el("div");
+    text.append(el("b", n.title), el("small", n.detail));
+    row.append(el("span", n.tag, `tag ${n.kind}`), text);
+    box.append(row);
+  });
+  const more = items.length - 5;
+  if (more > 0) {
+    const link = el("a", `Show all ${items.length} on the Needs you page`);
+    link.href = "/needs";
+    link.className = "more";
+    box.append(link);
+  }
+  return box;
+}
+
+function crossSummary() {
+  let running = 0;
+  let stalled = 0;
+  let review = 0;
+  let spent = 0;
+  let limit = 0;
+  teams.forEach((team) => {
+    if (team.state === "running") running += 1;
+    if (team.state === "stalled") stalled += 1;
+    if (!team.view) return;
+    team.view.collections.filter((c) => c.status === "ok").forEach((c) => { review += (c.by_state || {}).in_review || 0; });
+    const day = team.view.spend.accounts.find((a) => a.account === "group" && a.window === "day");
+    if (day) {
+      spent += Number(day.used_usd) || 0;
+      limit += Number(day.usd) || 0;
+    }
+  });
+  const box = el("div", null, "sum");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "All teams");
+  const cell = (big, small, cls) => {
+    const c = el("div");
+    c.append(el("b", big, cls), small);
+    return c;
+  };
+  box.append(cell(String(running), "running"), cell(String(stalled), "stalled", stalled ? "bad" : ""), cell(String(review), "in review"));
+  box.append(cell(`$${spent.toFixed(2)}`, limit ? `of $${limit.toFixed(0)} today` : "spent today"));
+  return box;
+}
+
 function overviewCards() {
   const box = document.getElementById("overview");
+  const top = document.getElementById("xtop");
+  if (top) top.replaceChildren(crossNeedsBox(), crossSummary());
   if (box) box.replaceChildren(...teams.map(teamCard));
 }
 
