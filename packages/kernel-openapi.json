@@ -1498,6 +1498,23 @@
             "title": "Lease Seconds",
             "type": "integer"
           },
+          "limit_states": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 64,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit States"
+          },
           "max_followups": {
             "default": 6,
             "maximum": 100.0,
