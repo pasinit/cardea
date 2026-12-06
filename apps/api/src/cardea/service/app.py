@@ -827,17 +827,17 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
         return team_status.standing(kernel, proof, namespace, name)
 
     @app.get("/v0.2/groups/{name}/needs-owner", response_model=NeedsOwner)
-    def needs_owner_view(name: GroupPath, namespace: Namespace, proof: Credential) -> dict[str, Any]:
+    def needs_owner_view(
+        name: GroupPath, namespace: Namespace, proof: Credential
+    ) -> dict[str, Any]:
         """Read-only: the group's work items waiting on the owner, and what each needs."""
         return needs_owner.view(kernel, proof, namespace, name)
 
-    @app.post(
-        "/v0.2/groups/{name}/needs-owner/{record_id}/decision", response_model=OwnerDecided
-    )
+    @app.post("/v0.2/groups/{name}/needs-owner/{record_id}/decision", response_model=OwnerDecided)
     def needs_owner_decide(
         name: GroupPath,
         record_id: Annotated[str, Path(pattern=r"^rec-[0-9a-f]{32}$")],
-        body: needs_owner.Decision,
+        body: needs_owner.OwnerDecision,
         namespace: Namespace,
         proof: Credential,
     ) -> dict[str, Any]:

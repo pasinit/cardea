@@ -247,8 +247,8 @@ class FixtureBackend:
         recorded = self.extras.get("needs")
         items = recorded if isinstance(recorded, list) else []
         left = [i for i in items if i["record_id"] not in self.decided]
-        return {**{k: self.view[k] for k in ("schema_version", "group", "namespace", "as_of")},
-                "items": left, "truncated": 0}
+        envelope = {k: self.view[k] for k in ("schema_version", "group", "namespace", "as_of")}
+        return {**envelope, "items": left, "truncated": 0}
 
     def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
         """Recorded here only: the fixture's item leaves the list."""

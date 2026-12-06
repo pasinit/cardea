@@ -102,7 +102,8 @@ def test_changes_and_answers_need_a_comment_and_fit_the_item(
     assert (bare.status_code, bare.json()["code"]) == (400, "comment_required")
     wrong = http(kernel, "POST", f"/{ASK}/decision", decision="approve")
     assert (wrong.status_code, wrong.json()["code"]) == (400, "decision_invalid")
-    changed = http(kernel, "POST", f"/{MOCK}/decision", decision="request_changes", comment="Bigger")
+    path = f"/{MOCK}/decision"
+    changed = http(kernel, "POST", path, decision="request_changes", comment="Bigger")
     assert changed.json()["recorded_as"] == f"Mock changes requested: {MOCK} v2"
     answered = http(kernel, "POST", f"/{ASK}/decision", decision="answer", comment="Blue")
     assert answered.json()["recorded_as"] == f"Owner answer: {ASK}"

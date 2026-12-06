@@ -26,8 +26,8 @@ from cardea.service.models import now
 from cardea.service.policy import Policy
 
 if TYPE_CHECKING:
-    from cardea.service.kernel import Kernel
     from cardea.service.auth import Proof
+    from cardea.service.kernel import Kernel
 
 MAX_ITEMS = 50
 MAX_TITLE = 200
@@ -38,7 +38,9 @@ URL = re.compile(r"^(https://|/)[^\s<>\"']+$")
 DECISIONS = "decisions"
 
 
-class Decision(BaseModel):
+class OwnerDecision(BaseModel):
+    """`POST /v0.2/groups/{name}/needs-owner/{record_id}/decision`: what the owner decides."""
+
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["approve", "request_changes", "answer"]
@@ -108,7 +110,12 @@ def _title(item: dict[str, Any], decision: str) -> str:
 
 
 def decide(
-    kernel: "Kernel", proof: "Proof", namespace: str, name: str, record_id: str, body: Decision
+    kernel: "Kernel",
+    proof: "Proof",
+    namespace: str,
+    name: str,
+    record_id: str,
+    body: OwnerDecision,
 ) -> dict[str, Any]:
     from cardea.service.groups import _owned
 
@@ -182,9 +189,7 @@ def decide(
                 stamp,
             ),
         )
-        records.append_history(
-            conn, namespace, "created", principal, None, None, None, created, None
-        )
+        records.append_history(conn, namespace, "created", principal, None, None, None, created)
         records.journal(conn, namespace, "created", created, principal, None, at, {})
         old = records.record_view(row)
         new_data = waiting.apply(data, "tl", at)
