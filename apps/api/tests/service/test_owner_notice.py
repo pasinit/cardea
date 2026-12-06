@@ -70,10 +70,10 @@ def test_one_notice_at_the_start_and_one_reminder_after_a_day(tmp_path: Path) ->
     store = Store(tmp_path / "a.db")
     store.add("rec-1", waiting(T0))
     sender = Sender()
-    assert owner_notice.notify(store, sender, lambda: T0 + timedelta(minutes=1)) == 1  # type: ignore[arg-type]
-    assert owner_notice.notify(store, sender, lambda: T0 + timedelta(hours=5)) == 0  # type: ignore[arg-type]
-    assert owner_notice.notify(store, sender, lambda: T0 + DAY) == 1  # type: ignore[arg-type]
-    assert owner_notice.notify(store, sender, lambda: T0 + 3 * DAY) == 0  # type: ignore[arg-type]
+    assert owner_notice.notify(store, sender, lambda: T0 + timedelta(minutes=1)) == 1
+    assert owner_notice.notify(store, sender, lambda: T0 + timedelta(hours=5)) == 0
+    assert owner_notice.notify(store, sender, lambda: T0 + DAY) == 1
+    assert owner_notice.notify(store, sender, lambda: T0 + 3 * DAY) == 0
     assert [n.kind for n in sender.sent] == ["start", "reminder"]
     assert sender.sent[0].effect_key != sender.sent[1].effect_key
 
@@ -84,20 +84,20 @@ def test_other_turns_and_finished_items_send_nothing(tmp_path: Path) -> None:
     store.add("rec-2", waiting(T0), state="done")
     store.add("rec-3", {"title": "no turn"})
     sender = Sender()
-    assert owner_notice.notify(store, sender, lambda: T0 + DAY) == 0  # type: ignore[arg-type]
+    assert owner_notice.notify(store, sender, lambda: T0 + DAY) == 0
 
 
 def test_a_new_wait_is_a_new_notice(tmp_path: Path) -> None:
     store = Store(tmp_path / "c.db")
     store.add("rec-1", waiting(T0))
     sender = Sender(limit=10)
-    owner_notice.notify(store, sender, lambda: T0)  # type: ignore[arg-type]
+    owner_notice.notify(store, sender, lambda: T0)
     later = T0 + 5 * DAY
     data = store.data("rec-1")
     data.update(waiting(later))
     with store.engine.begin() as conn:
         conn.exec_driver_sql("UPDATE records SET data_json=?", (json.dumps(data),))
-    assert owner_notice.notify(store, sender, lambda: later) == 1  # type: ignore[arg-type]
+    assert owner_notice.notify(store, sender, lambda: later) == 1
     assert sender.sent[-1].kind == "start"
 
 
@@ -106,10 +106,10 @@ def test_a_failed_send_is_retried_and_the_rate_limit_holds_notices_back(tmp_path
     store.add("rec-1", waiting(T0))
     store.add("rec-2", waiting(T0))
     down = Sender(fail=True)
-    assert owner_notice.notify(store, down, lambda: T0) == 0  # type: ignore[arg-type]
+    assert owner_notice.notify(store, down, lambda: T0) == 0
     assert "owner_notice" not in store.data("rec-1")
     one = Sender(limit=1)
-    assert owner_notice.notify(store, one, lambda: T0) == 1  # type: ignore[arg-type]
-    assert owner_notice.notify(store, one, lambda: T0 + timedelta(hours=1)) == 0  # type: ignore[arg-type]
+    assert owner_notice.notify(store, one, lambda: T0) == 1
+    assert owner_notice.notify(store, one, lambda: T0 + timedelta(hours=1)) == 0
     # The window passes: the held-back item gets its notice.
-    assert owner_notice.notify(store, one, lambda: T0 + DAY + timedelta(hours=1)) >= 1  # type: ignore[arg-type]
+    assert owner_notice.notify(store, one, lambda: T0 + DAY + timedelta(hours=1)) >= 1

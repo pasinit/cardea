@@ -20,13 +20,12 @@ job does nothing without one (email not configured).
 import json
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 import sqlalchemy as sa
-
-from cardea.service.database import Database
 
 log = logging.getLogger("cardea.owner_notice")
 
@@ -46,6 +45,14 @@ class Notice:
     waiting_since: str
     question: str
     effect_key: str
+
+
+class Store(Protocol):
+    """The kernel's database, as far as the job uses it."""
+
+    engine: sa.Engine
+
+    def read(self) -> AbstractContextManager[sa.Connection]: ...
 
 
 class Sender(Protocol):
@@ -97,7 +104,7 @@ def sent_within(rows: list[Mapping[str, Any]], at: datetime, window: timedelta) 
     return count
 
 
-def notify(database: Database, sender: Sender, clock: Callable[[], datetime]) -> int:
+def notify(database: Store, sender: Sender, clock: Callable[[], datetime]) -> int:
     """One pass: send what is due, within the rate limit. Returns the notices sent."""
     at = clock()
     with database.read() as conn:
