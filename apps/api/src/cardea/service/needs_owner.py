@@ -365,11 +365,18 @@ def act_on_dead_mail(
             )
             mailbox._history(conn, retry_id, "created", at)
         receipt = "receipt-" + uuid4().hex
-        conn.exec_driver_sql(
-            "INSERT INTO mailbox_dead_actions(receipt_id,delivery_id,action,actor,"
-            "retry_delivery_id,at) VALUES (?,?,?,?,?,?)",
-            (receipt, delivery_id, body.action, principal, retry_id, at.isoformat()),
-        )
+        try:
+            # The unique key on delivery_id settles a race between two choices: the
+            # loser raises here and its fresh delivery rolls back with the transaction.
+            conn.exec_driver_sql(
+                "INSERT INTO mailbox_dead_actions(receipt_id,delivery_id,action,actor,"
+                "retry_delivery_id,at) VALUES (?,?,?,?,?,?)",
+                (receipt, delivery_id, body.action, principal, retry_id, at.isoformat()),
+            )
+        except sa.exc.IntegrityError as exc:
+            raise Fault(
+                "dead_mail_settled", "That mail was already retried or discarded", 409
+            ) from exc
     return {
         "schema_version": "0.2",
         "delivery_id": delivery_id,
