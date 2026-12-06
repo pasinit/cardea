@@ -109,7 +109,7 @@ def test_the_page_is_read_only() -> None:
     page = (KIT / "dashboard_teams.html").read_text()
     body = page.split("</header>", 1)[1]  # only the shared header has links
     assert "<form" not in page and "<button" not in page and "<a " not in body
-    assert page.count("<a ") == 2  # Teams and Settings
+    assert page.count("<a ") == 3  # Teams, Needs you and Settings
     script = (KIT / "dashboard_teams.js").read_text()
     assert script.count("method:") == 1 and 'method: "POST"' in script  # one POST helper
     valid = {"team": "dev", "to": {"pool": "dev"}, "text": "hi", "client_key": "k1"}
@@ -620,3 +620,26 @@ console.log(items.map((d) => d.open).join(","), global.focused, global.scrolled.
     )
     out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "false,false,true,false b 0,120"
+
+
+@pytest.mark.loopback
+def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> None:
+    module = teams()
+    b = module.fixture_backend([("dev", KIT / "dashboard.fixture.json")])
+    status, found = call(b, "GET", "/api/needs")
+    assert status == 200 and found["count"] == 2
+    first = found["teams"][0]["items"][0]
+    assert first["needed"] == "Approve mock v1: member page redesign"
+    body = {"team": "dev", "record_id": first["record_id"], "decision": "approve", "comment": ""}
+    status, done = call(b, "POST", "/api/decide", body)
+    assert status == 200 and done["recorded_as"].startswith("Mock approved: rec-31bf")
+    assert call(b, "GET", "/api/needs")[1]["count"] == 1
+    assert call(b, "POST", "/api/decide", body)[0] == 409
+    ask = found["teams"][0]["items"][1]["record_id"]
+    empty = {"team": "dev", "record_id": ask, "decision": "answer", "comment": " "}
+    assert call(b, "POST", "/api/decide", empty)[1] == {"code": "comment_required"}
+    assert call(b, "POST", "/api/decide", {**empty, "team": "nope"})[0] == 404
+    assert call(b, "POST", "/api/decide", {"team": "dev"})[1] == {"code": "invalid_decision"}
+    assert call(b, "GET", "/needs")[0] == 200
+    page = (KIT / "dashboard_needs.js").read_text()
+    assert "innerHTML" not in page

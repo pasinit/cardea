@@ -260,5 +260,29 @@
       }
     ],
     "truncated": 0
+  },
+  "fixture": {
+    "needs": [
+      {
+        "record_id": "rec-31bf0000000000000000000000000001",
+        "kind": "mock",
+        "needed": "Approve mock v1: member page redesign",
+        "title": "member page redesign",
+        "mock_version": 1,
+        "mock_url": "https://example.com/mocks/member-page-v1.html",
+        "waiting_since": "2026-11-21T06:00:00+00:00",
+        "state": "open"
+      },
+      {
+        "record_id": "rec-1a2b0000000000000000000000000002",
+        "kind": "question",
+        "needed": "Answer: which colour for paused items?",
+        "title": "which colour for paused items?",
+        "mock_version": null,
+        "mock_url": null,
+        "waiting_since": "2026-11-21T08:00:00+00:00",
+        "state": "in_progress"
+      }
+    ]
   }
 }

@@ -214,6 +214,7 @@ class FixtureBackend:
         self.view = {k: v for k, v in view.items() if k != EXTRAS}
         self.recorded = replies or list(self.extras.get("replies", []))
         self.sent: dict[str, dict[str, Any]] = {}
+        self.decided: set[str] = set()
 
     def overview(self) -> dict[str, Any]:
         return self.view
@@ -239,6 +240,28 @@ class FixtureBackend:
 
     def replies(self) -> list[dict[str, Any]]:
         return self.recorded[:MAX_REPLIES]
+
+    def needs(self) -> dict[str, Any]:
+        """What waits on the owner, as the fixture recorded it (`fixture.needs`), less the
+        items decided since."""
+        recorded = self.extras.get("needs")
+        items = recorded if isinstance(recorded, list) else []
+        left = [i for i in items if i["record_id"] not in self.decided]
+        return {**{k: self.view[k] for k in ("schema_version", "group", "namespace", "as_of")},
+                "items": left, "truncated": 0}
+
+    def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
+        """Recorded here only: the fixture's item leaves the list."""
+        found = next((i for i in self.needs()["items"] if i["record_id"] == record_id), None)
+        if found is None:
+            raise DashboardError("not_waiting_on_owner", 409)
+        self.decided.add(record_id)
+        title = (
+            f"Mock approved: {record_id} v{found['mock_version']}"
+            if decision == "approve"
+            else f"Recorded: {decision} {record_id}"
+        )
+        return {"record_id": record_id, "decision": decision, "recorded_as": title}
 
     def send(self, role: str, text: str, client_key: str) -> dict[str, Any]:
         group = self.view["group"]
@@ -484,6 +507,23 @@ class KernelBackend:
         )
         return page
 
+    def needs(self) -> dict[str, Any]:
+        """The work items waiting on the owner, from the kernel's own view."""
+        view: dict[str, Any] = self.request(
+            "GET", f"/groups/{self.group}/needs-owner", params={"namespace": self.namespace}
+        )
+        return view
+
+    def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
+        """The owner's decision on one item, recorded by the kernel as the supervisor."""
+        done: dict[str, Any] = self.request(
+            "POST",
+            f"/groups/{self.group}/needs-owner/{record_id}/decision",
+            params={"namespace": self.namespace},
+            json={"decision": decision, "comment": comment},
+        )
+        return done
+
     def release(self, collection: str, record_id: str, reason: str) -> dict[str, Any]:
         """Take a stuck claim back as the supervisor; the kernel checks the grant live and
         records who released it and why."""
@@ -582,6 +622,8 @@ def handler(
                 if url.path in ("/api/member", "/api/calls") and hasattr(backend, "detail"):
                     found = cast(Any, backend).detail(url.path[5:], detail_query(url.query))
                     return self.json(HTTPStatus.OK, found)
+                if url.path == "/api/needs" and hasattr(backend, "needs"):
+                    return self.json(HTTPStatus.OK, cast(Any, backend).needs())
                 if url.path == "/api/team-replies" and hasattr(backend, "team_replies"):
                     found = cast(Any, backend).team_replies(mail_query(url.query))
                     return self.json(HTTPStatus.OK, found)
@@ -606,6 +648,7 @@ def handler(
                 own = {
                     "/api/control": ("control", HTTPStatus.OK),
                     "/api/release": ("release_claim", HTTPStatus.OK),
+                    "/api/decide": ("decide", HTTPStatus.OK),
                     "/api/team-message": ("team_message", HTTPStatus.CREATED),
                 }.get(self.path)
                 if settings or (own and hasattr(backend, own[0])):
