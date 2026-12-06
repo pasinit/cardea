@@ -30,19 +30,27 @@ def http(kernel: Kernel, method: str, path: str, who: str = "sup-eng", **body: A
     client = TestClient(create_app(kernel))
     headers = {"Authorization": f"Bearer {who}", "X-Cardea-Auth": "spiffe"}
     return client.request(
-        method, f"/v0.2/groups/eng-team/needs-owner{path}",
-        params={"namespace": "eng"}, headers=headers, json=body or None,
-    )  # fmt: skip
+        method,
+        f"/v0.2/groups/eng-team/needs-owner{path}",
+        params={"namespace": "eng"},
+        headers=headers,
+        json=body or None,
+    )
 
 
 def planted(kernel: Kernel) -> None:
-    plant(kernel, ASK, {"title": "Which colour?", "waiting_on": "owner",
-                        "waiting_since": "2026-12-02T09:00:00+00:00"})  # fmt: skip
-    plant(kernel, MOCK, {"title": "member page", "mock_version": 2,
-                         "mock_url": "https://example.com/m.html", "waiting_on": "owner",
-                         "waiting_since": "2026-12-01T09:00:00+00:00"})  # fmt: skip
-    plant(kernel, LATER, {"title": "other", "waiting_on": "tl",
-                          "waiting_since": "2026-12-01T09:00:00+00:00"})  # fmt: skip
+    since = "2026-12-01T09:00:00+00:00"
+    later = "2026-12-02T09:00:00+00:00"
+    plant(kernel, ASK, {"title": "Which colour?", "waiting_on": "owner", "waiting_since": later})
+    mock = {
+        "title": "member page",
+        "mock_version": 2,
+        "mock_url": "https://example.com/m.html",
+        "waiting_on": "owner",
+        "waiting_since": since,
+    }
+    plant(kernel, MOCK, mock)
+    plant(kernel, LATER, {"title": "other", "waiting_on": "tl", "waiting_since": since})
 
 
 def test_the_view_lists_only_what_waits_on_the_owner_longest_first(
@@ -82,10 +90,10 @@ def test_approving_a_mock_records_the_decision_and_hands_the_turn_on(
                 "SELECT data_json FROM records WHERE collection='decisions'"
             )
         ]
-        work = json.loads(
-            conn.exec_driver_sql("SELECT data_json FROM records WHERE record_id=?", (MOCK,))
-            .scalar_one()
-        )
+        stored = conn.exec_driver_sql(
+            "SELECT data_json FROM records WHERE record_id=?", (MOCK,)
+        ).scalar_one()
+        work = json.loads(stored)
     assert titles == [f"Mock approved: {MOCK} v2"]
     assert work["waiting_on"] == "tl" and work["owner_decision"]["decision"] == "approve"
     assert [i["record_id"] for i in http(kernel, "GET", "").json()["items"]] == [ASK]
