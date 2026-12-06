@@ -1,1 +1,5 @@
 /member?team=busy&member=web-team.dev.0
+/?team=paused
+/?team=running
+/?team=stalled
+/?view=paused&wait=states
