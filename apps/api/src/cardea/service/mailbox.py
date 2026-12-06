@@ -124,6 +124,7 @@ class SendMessage(Wire):
     )
     record: RecordRef | None = None
     max_deliveries: Annotated[int, Field(strict=True, ge=1, le=10)] = DEFAULT_MAX_DELIVERIES
+    kind: Literal["question", "update"] = "update"
 
 
 def _tool(name: str, description: str, inputs: dict[str, Any], outputs: dict[str, Any]) -> Any:
@@ -177,6 +178,11 @@ SEND_TOOL = _tool(
                 "properties": {"collection": _ID, "record_id": _ID},
             },
             "max_deliveries": {"type": "integer", "minimum": 1, "maximum": 10},
+            "kind": {
+                "enum": ["question", "update"],
+                "description": "To the owner: a question needs an answer and shows in "
+                "'Needs you'; an update (the default) goes to the Updates feed.",
+            },
         },
     },
     {
@@ -477,6 +483,7 @@ def send(
     sender_receipt_id: str | None = None,
     about_message_id: str | None = None,
     from_kernel: bool = False,
+    owner_kind: str = "update",
 ) -> dict[str, JsonValue]:
     """Commit one message and its delivery rows in the caller's transaction.
 
@@ -495,6 +502,7 @@ def send(
         parts=json.loads(body),
         record=record.model_dump(mode="json") if record else None,
         max_deliveries=max_deliveries,
+        **({"owner_kind": owner_kind} if owner_kind != "update" else {}),
     )
     if client_key is not None:
         existing = (
@@ -516,8 +524,8 @@ def send(
     conn.exec_driver_sql(
         "INSERT INTO mailbox_messages(message_id,namespace,kind,sender_id,sender_task_id,"
         "sender_receipt_id,supervisor_id,client_key,request_sha256,to_kind,to_address,"
-        "record_json,parts_json,body_bytes,max_deliveries,about_message_id,created_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "record_json,parts_json,body_bytes,max_deliveries,about_message_id,created_at,"
+        "owner_kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             message_id,
             namespace,
@@ -536,6 +544,7 @@ def send(
             max_deliveries,
             about_message_id,
             at.isoformat(),
+            owner_kind,
         ),
     )
     for recipient, pool in rows:
@@ -632,6 +641,9 @@ def agent_send(
     assert isinstance(parts, list)
     max_deliveries = arguments.get("max_deliveries", DEFAULT_MAX_DELIVERIES)
     assert isinstance(max_deliveries, int)
+    owner_kind = arguments.get("kind", "update")
+    if owner_kind not in ("question", "update"):
+        raise Fault("invalid_arguments", "kind is question or update", 422)
     return send(
         conn,
         tx,
@@ -646,6 +658,7 @@ def agent_send(
         max_deliveries=max_deliveries,
         sender_task_id=task.task_id,
         sender_receipt_id=context.receipt_id,
+        owner_kind=owner_kind,
     )
 
 

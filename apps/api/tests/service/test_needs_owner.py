@@ -118,3 +118,29 @@ def test_changes_and_answers_need_a_comment_and_fit_the_item(
     assert http(kernel, "GET", "").json()["items"] == []
     missing = http(kernel, "POST", f"/rec-{'d' * 32}/decision", decision="answer", comment="x")
     assert missing.status_code == 404
+
+
+def mail(kernel: Kernel, sender: str, to: str, text: str, kind: str, at: str, key: str) -> None:
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO mailbox_messages(message_id,namespace,kind,sender_id,supervisor_id,"
+            "client_key,request_sha256,to_kind,to_address,parts_json,body_bytes,"
+            "max_deliveries,created_at,owner_kind) VALUES "
+            "(?,'eng','message',?,'sup-eng',?,'x','instance',?,?,10,3,?,?)",
+            (key, sender, key, to, json.dumps([{"text": text}]), at, kind),
+        )
+
+
+def test_questions_wait_on_the_owner_and_updates_go_to_a_feed(
+    team: tuple[Kernel, str, str],
+) -> None:
+    kernel = team[0]
+    lead, dev = "eng-team.lead.0", "eng-team.dev.0"
+    mail(kernel, lead, "sup-eng", "Budget?", "question", "2026-12-03T09:00:00+00:00", "q1")
+    mail(kernel, dev, "sup-eng", "Which port?", "question", "2026-12-03T10:00:00+00:00", "q2")
+    mail(kernel, lead, "sup-eng", "Merged 3 PRs", "update", "2026-12-03T11:00:00+00:00", "u1")
+    mail(kernel, "sup-eng", dev, "Port 80", "update", "2026-12-03T12:00:00+00:00", "a1")
+    body = http(kernel, "GET", "").json()
+    assert [q["title"] for q in body["questions"]] == ["Budget?"]
+    assert [u["title"] for u in body["updates"]] == ["Merged 3 PRs"]
+    assert body["waiting_count"] == 1
