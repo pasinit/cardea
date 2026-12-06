@@ -26,11 +26,15 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 import sqlalchemy as sa
+from pydantic import JsonValue
+
+from cardea.service.records import append_history, journal, record_view
 
 log = logging.getLogger("cardea.owner_notice")
 
 FIELD = "owner_notice"
 REMINDER_AFTER = timedelta(hours=24)
+ACTOR = "kernel"
 LIVE = ("in_progress", "in_review", "approved")
 
 
@@ -146,8 +150,20 @@ def notify(database: Store, sender: Sender, clock: Callable[[], datetime]) -> in
 
 
 def _record(conn: sa.Connection, seq: int, kind: str, since: str, at: datetime) -> None:
-    row = conn.exec_driver_sql("SELECT data_json FROM records WHERE seq=?", (seq,)).first()
+    """Write the notice to the item like any record change: version, history and journal."""
+    row = conn.exec_driver_sql("SELECT * FROM records WHERE seq=?", (seq,)).mappings().first()
     if row is None:
         return
-    new = recorded(json.loads(row[0]), kind, since, at)
-    conn.exec_driver_sql("UPDATE records SET data_json=? WHERE seq=?", (json.dumps(new), seq))
+    old = record_view(row)
+    data = recorded(json.loads(row["data_json"]), kind, since, at)
+    version = int(row["version"]) + 1
+    stamp = at.isoformat()
+    conn.exec_driver_sql(
+        "UPDATE records SET data_json=?,version=?,updated_at=? WHERE seq=? AND version=?",
+        (json.dumps(data), version, stamp, seq, row["version"]),
+    )
+    new = {**old, "data": data, "version": version, "updated_at": stamp}
+    detail: dict[str, JsonValue] = {"owner_notice": kind}
+    namespace = str(row["namespace"])
+    append_history(conn, namespace, "updated", ACTOR, None, None, old, new, detail)
+    journal(conn, namespace, "updated", new, ACTOR, None, at, detail)
