@@ -458,11 +458,16 @@ def registry() -> Registry:
 
 
 @pytest.fixture
-def team(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Kernel, FakeSession]]:
+def team(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> Iterator[tuple[Kernel, FakeSession]]:
+    """The example team; parametrized indirectly with "email", with its email component."""
     monkeypatch.setattr(handlers, "DBOSClient", FakeClient)
     monkeypatch.setattr(agent_run_runtime, "POLL_SECONDS", 0.05)
     module = kit()
     document = host()
+    if getattr(request, "param", None) == "email":
+        document["email"] = example()["email"]
     base = {
         "principals": [
             {
@@ -1443,11 +1448,12 @@ async def start(client: ClientSession, record_id: str) -> tuple[str, dict[str, A
 def test_a_developer_starts_the_next_item_after_submitting(
     team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """With two items per developer, one run submits an item and starts the next; another
-    developer's lost starts are refused one by one and it claims what is left."""
+    """With two items in progress per developer, one run submits an item and starts the
+    next two: the item in review does not count (2026-12-06). Another developer's lost starts
+    are refused one by one and it claims what is left."""
     kernel, session = team
     fake_open_change(kernel, monkeypatch)
-    items = [ready_item(kernel, session, title) for title in ("A", "B", "C")]
+    items = [ready_item(kernel, session, title) for title in ("A", "B", "C", "D")]
     refused: list[str] = []
 
     async def first(client: ClientSession, request: SessionRequest) -> SessionResult:
@@ -1474,8 +1480,9 @@ def test_a_developer_starts_the_next_item_after_submitting(
         )
         assert not moved.is_error, moved.content
         assert (await start(client, items[1]))[0] == ""  # the run goes on to the next item
-        refused.append((await start(client, items[2]))[0])  # two items is the limit
-        return SessionResult(text="Submitted A, started B.", is_error=False)
+        assert (await start(client, items[2]))[0] == ""  # A, in review, does not count
+        refused.append((await start(client, items[3]))[0])  # two in progress is the limit
+        return SessionResult(text="Submitted A, started B and C.", is_error=False)
 
     session.scripts = [first]
     assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.dev.0")) == "succeeded"
@@ -1487,13 +1494,14 @@ def test_a_developer_starts_the_next_item_after_submitting(
             refused.append(started)
             if not started:
                 break
-        return SessionResult(text="Started C.", is_error=False)
+        return SessionResult(text="Started D.", is_error=False)
 
     session.scripts = [second]
     assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.dev.1")) == "succeeded"
     assert "transition_not_allowed" in refused[1]  # A is in review
     assert "record_claimed" in refused[2]  # B is in progress, held by the first developer
-    assert refused[3] == ""
+    assert "record_claimed" in refused[3]  # so is C
+    assert refused[4] == ""
     with kernel.database.read() as conn:
         held = {
             str(record): str(holder)
@@ -1504,7 +1512,8 @@ def test_a_developer_starts_the_next_item_after_submitting(
     assert held == {
         items[0]: "dev-team.dev.0",
         items[1]: "dev-team.dev.0",
-        items[2]: "dev-team.dev.1",
+        items[2]: "dev-team.dev.0",
+        items[3]: "dev-team.dev.1",
     }
 
 
@@ -1910,6 +1919,65 @@ def test_the_team_lead_repoints_an_item_in_progress(
 
 
 @pytest.mark.loopback
+@pytest.mark.parametrize("team", ["email"], indirect=True)
+def test_the_team_lead_finishes_an_approved_mock_item(
+    team: tuple[Kernel, FakeSession], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mock item's pull request is not merged: once the owner approved it, the team lead
+    closes the pull request and finishes the item, citing the close, which frees the
+    developer's claim. Without a close in the run, the kernel refuses."""
+    kernel, session = team
+    fake_open_change(kernel, monkeypatch)
+
+    async def closed(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
+        return {"number": arguments["number"], "state": "closed"}
+
+    handler = kernel.operations.get("vcs.close_change").cardea.handler
+    monkeypatch.setitem(kernel.operations.handlers, str(handler), closed)
+    record_id = ready_item(kernel, session, "Mock: a page")
+
+    async def dev_submits(client: ClientSession, request: SessionRequest) -> SessionResult:
+        started, output = await start(client, record_id)
+        assert started == "", started
+        epoch = output["claim"]["claim_epoch"]
+        made = await call(
+            client,
+            "vcs-open_change",
+            repository="cardea",
+            head=f"agent/dev-team/{record_id}-{epoch}",
+            base="main",
+            title="Mock v1",
+            record_id=record_id,
+        )
+        assert not made.is_error, made.content
+        assert await transition(client, record_id, "submit", claim_epoch=epoch) == ""
+        return SessionResult(text="Mock submitted.", is_error=False)
+
+    as_member(kernel, session, "dev-team.dev.0", dev_submits)
+    assert item(kernel, record_id)[:2] == ("in_review", "dev-team.dev.0")
+    moved: list[str] = []
+
+    async def lead(client: ClientSession, request: SessionRequest) -> SessionResult:
+        moved.append(await transition(client, record_id, "finish_mock"))
+        made = await call(
+            client,
+            "vcs-close_change",
+            repository="cardea",
+            number=item(kernel, record_id)[3],
+            reason="Mock approved; it stays on its branch as the reference.",
+            client_key="close-mock",
+            record_id=record_id,
+        )
+        assert not made.is_error, made.content
+        moved.append(await transition(client, record_id, "finish_mock"))
+        return SessionResult(text="Finished the mock.", is_error=False)
+
+    as_member(kernel, session, "dev-team.tl.0", lead)
+    assert moved[0] != "" and moved[1] == "", moved
+    assert item(kernel, record_id)[:2] == ("done", None)
+
+
+@pytest.mark.loopback
 def test_an_item_waiting_on_the_team_lead_reminds_it_hourly(
     team: tuple[Kernel, FakeSession],
 ) -> None:
@@ -1972,7 +2040,14 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         granted = {g.removeprefix("record:work/") for g in pool["grants"]} & names
         assert granted <= named, (name, granted - named)
         named_by[name] = named
-    assert named_by["tl"] == {"triage", "cancel", "approve", "request_changes", "repoint"}
+    assert named_by["tl"] == {
+        "triage",
+        "cancel",
+        "approve",
+        "request_changes",
+        "repoint",
+        "finish_mock",
+    }
     assert named_by["dev"] == {
         "start",
         "submit",
@@ -2123,6 +2198,7 @@ EXPECTED_GRANTS = {
         "record:work/approve",
         "record:work/request_changes",
         "record:work/repoint",
+        "record:work/finish_mock",
         "record:decisions/create",
         "record:decisions/read",
         "vcs.read_change",

@@ -487,6 +487,30 @@ def opened_change(kernel: Kernel, record_id: str, agent: str = "a1") -> str:
         return tx.get_operation(task_id, "execute").receipt_id
 
 
+def test_the_claim_limit_counts_only_the_limit_states(kernel: Kernel) -> None:
+    """`claims.limit_states`: a held record in review does not count toward
+    `max_per_holder`, so its holder can start the next; one in a counted state does."""
+    spec = {**WORK_SPEC, "claims": {"lease_seconds": 3600, "limit_states": ["doing"]}}
+    assert apply(kernel, "work", spec).status_code == 200
+    first = ready(kernel)
+    _, started, _ = move(kernel, first, "start")
+    assert started is not None
+    receipt = opened_change(kernel, first["record_id"])
+    epoch = started["claim"]["claim_epoch"]
+    assert move(kernel, first, "submit", receipt_id=receipt, claim_epoch=epoch)[2] is None
+    assert stored(kernel, first["record_id"])["holder"] == "a1"  # still held, in review
+    second = ready(kernel, "k2")
+    assert move(kernel, second, "start")[2] is None
+    third = ready(kernel, "k3")
+    assert move(kernel, third, "start")[2] == "claim_limit"
+
+
+def test_limit_states_must_be_states(kernel: Kernel) -> None:
+    spec = {**WORK_SPEC, "claims": {"lease_seconds": 3600, "limit_states": ["nope"]}}
+    response = apply(kernel, "work", spec)
+    assert response.status_code == 422
+
+
 def test_acquire_holder_and_release_effects(work: Kernel) -> None:
     record = ready(work)
     _, started, _ = move(work, record, "start")

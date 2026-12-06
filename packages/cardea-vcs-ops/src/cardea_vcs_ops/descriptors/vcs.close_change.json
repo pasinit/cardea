@@ -24,6 +24,11 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "record_id": {
+          "type": "string",
+          "pattern": "^rec-[0-9a-f]{32}$",
+          "description": "The work record this pull request is for: cite this call in the record's finish_mock transition. Recorded in the receipt only; never sent to the host."
         }
       },
       "required": [

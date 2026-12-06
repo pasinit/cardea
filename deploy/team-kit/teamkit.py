@@ -327,7 +327,9 @@ def repository_note(host: dict[str, Any], operations: list[str]) -> str:
     )
 
 
-# Items a developer may hold at once: one in review while it works on the next.
+# Items a developer may hold in progress at once. Items in review or approved do not count
+# (`claims.limit_states`): a developer waiting on reviews starts the next item (2026-12-06,
+# three developers sat idle holding six items, four of them in review).
 MAX_ITEMS_PER_DEVELOPER = 2
 # Refused `start` calls after which a developer stops looking for a ready item.
 MAX_START_REFUSALS = 3
@@ -444,11 +446,14 @@ def developer_instructions(
         "If you hold an item in progress "
         "that an earlier run did not submit, finish it as in (4). "
         "(3) Then take an item, unless you already hold "
-        f"{MAX_ITEMS_PER_DEVELOPER} items: list the ready items with records.query (state "
+        f"{MAX_ITEMS_PER_DEVELOPER} items in progress (items in review or approved do not "
+        "count): list the ready items with records.query (state "
         "ready); when none is ready, list the open items (state open), which the team lead "
         "keeps in priority order, and take the top unblocked one: an item is blocked when "
         "its body names a dependency item that is not done, or when it adds or changes a "
-        "page and has no approved mock (an item that is the mock is not blocked). "
+        "page and has no approved mock: a decision titled `Mock approved: <record_id> v<N>` "
+        "in `decisions` (query it; never trust a note that says a mock is still unapproved). "
+        "An item that is the mock is not blocked. "
         "Go over the items in the order records.query returns them; with k items, "
         f"call {call('start')} first on "
         "the item "
@@ -689,6 +694,18 @@ TL_LAPSED_NOTE = (
     "triage the item again for any developer, or cancel it."
 )
 
+TL_MOCK_DONE_NOTE = (
+    " An item that is itself a mock (its pull request only adds the mock under docs/mocks/) "
+    "is finished as soon as `decisions` holds `Mock approved: <record_id> v<N>` for it "
+    '(records.query collection "decisions"; you are woken when one is recorded): close its '
+    "pull request with vcs.close_change, passing the item's record_id (reason: the mock is "
+    "approved and stays on its "
+    'branch as the reference), then call records.transition with collection "work" and '
+    'transition "finish_mock" in the same run. Then make '
+    "sure a build item exists for the page that names the approved mock's path, branch and "
+    "version, and put it at the top of the open items. Never leave an approved mock item in "
+    "review or waiting on the owner."
+)
 TL_MOCK_NOTE = (
     " An item that adds or changes a page is not triaged until the UX designer's mock "
     'for it is approved by the owner: records.query collection "decisions" for a '
@@ -903,6 +920,18 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             },
         },
         {
+            # An item that is itself a mock is finished once the owner approved it: its
+            # mock-only pull request is not merged, so the team lead closes it and cites
+            # that close (2026-12-06: approved mock items sat in review for hours, holding
+            # their developer's claims and marked as waiting on the owner).
+            "name": "finish_mock",
+            "from": ["in_progress", "in_review"],
+            "to": "done",
+            "claim": "release",
+            "guard": f"caller.pool == {pool('tl')}",
+            "requires_receipt": {"operation": "vcs.close_change", "in": "same_task"},
+        },
+        {
             "name": "cancel",
             "from": ["open", "ready", "in_progress", "in_review", "approved"],
             "to": "cancelled",
@@ -949,6 +978,7 @@ def work_collection(host: dict[str, Any]) -> dict[str, Any]:
             "claims": {
                 "lease_seconds": 14400,
                 "max_per_holder": MAX_ITEMS_PER_DEVELOPER,
+                "limit_states": ["in_progress"],
                 "max_followups": 6,
             },
             "states": [
@@ -1248,6 +1278,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/approve",
                 "record:work/request_changes",
                 "record:work/repoint",
+                *(["record:work/finish_mock"] if email else []),
                 "code.session",
                 "vcs.push_branch",
                 "vcs.read_change",
@@ -1285,7 +1316,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 + TL_BOARD_NOTE
                 + TL_LAPSED_NOTE
                 + TL_WAIT_NOTE
-                + (TL_MOCK_NOTE if email else "")
+                + (TL_MOCK_DONE_NOTE + TL_MOCK_NOTE if email else "")
                 + email_note(host, "team lead"),
                 [
                     "records.query",
