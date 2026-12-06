@@ -824,7 +824,30 @@ def busy(seed: int) -> Json:
         events=team.events(48213, kinds, 180), events_total=48213 - 120,
         answered={answered["message_id"]},
     )
-    return {**view, "fixture": team.extras(grants_for("web-team", ["pm", "tl", "dev", "pe", "ux"]))}
+    extras = team.extras(grants_for("web-team", ["pm", "tl", "dev", "pe", "ux"]))
+    extras["needs"] = [
+        {
+            "record_id": "rec-31bf0000000000000000000000000001",
+            "kind": "mock",
+            "needed": "Approve mock v1: member page redesign",
+            "title": "member page redesign",
+            "mock_version": 1,
+            "mock_url": "https://example.com/mocks/member-page-v1.html",
+            "waiting_since": stamp(50 * 60),
+            "state": "open",
+        },
+        {
+            "record_id": "rec-1a2b0000000000000000000000000002",
+            "kind": "question",
+            "needed": "Answer: which colour for paused items?",
+            "title": "which colour for paused items?",
+            "mock_version": None,
+            "mock_url": None,
+            "waiting_since": stamp(3 * 60),
+            "state": "in_progress",
+        },
+    ]
+    return {**view, "fixture": extras}
 
 
 def stalled(seed: int) -> Json:

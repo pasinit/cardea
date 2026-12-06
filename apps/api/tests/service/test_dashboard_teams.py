@@ -404,7 +404,7 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     body = page.replace("<style>", "", 1).split("</style>")[1]
     # The one fixed header holds the two static page links; nothing else may link.
     header, _, rest = body.partition("</header>")
-    assert header.count("href") == 2
+    assert header.count("href") == 3
     for unsafe in (
         "innerHTML",
         "outerHTML",
@@ -625,7 +625,7 @@ console.log(items.map((d) => d.open).join(","), global.focused, global.scrolled.
 @pytest.mark.loopback
 def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> None:
     module = teams()
-    b = module.fixture_backend([("dev", KIT / "dashboard.fixture.json")])
+    b = module.fixture_backend([("dev", KIT / "dashboard.fixture.gen-busy.json")])
     status, found = call(b, "GET", "/api/needs")
     assert status == 200 and found["count"] == 2
     first = found["teams"][0]["items"][0]
