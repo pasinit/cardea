@@ -170,7 +170,7 @@ async function refresh(first) {
   for (const t of found.teams) for (const item of t.items || []) cards.push([t, item]);
   cards.sort((a, b) => (a[1].waiting_since || "￿").localeCompare(b[1].waiting_since || "￿"));
   const n = cards.length;
-  document.getElementById("heading").textContent =
+  document.getElementById("count").textContent =
     n === 1 ? "1 item waiting on you" : `${n} items waiting on you`;
   document.title = "Needs you (" + n + ")";
   badge(n);

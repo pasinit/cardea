@@ -839,7 +839,7 @@ def busy(seed: int) -> Json:
         {
             "record_id": "rec-1a2b0000000000000000000000000002",
             "kind": "question",
-            "needed": "Answer: which colour for paused items?",
+            "needed": "Answer a question: which colour for paused items?",
             "title": "which colour for paused items?",
             "mock_version": None,
             "mock_url": None,
