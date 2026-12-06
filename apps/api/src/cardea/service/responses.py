@@ -1194,10 +1194,25 @@ class NeedsOwnerItem(Record):
     state: str | None
 
 
+class NeedsOwnerMail(Record):
+    message_id: str
+    sender: str
+    title: str = Field(description="The first text of the message, shortened.")
+    created_at: str
+
+
 class NeedsOwner(StatusSection):
     """`GET /v0.2/groups/{name}/needs-owner`: the work items whose turn is the owner's."""
 
     items: list[NeedsOwnerItem] = Field(description="Longest wait first.")
+    questions: list[NeedsOwnerMail] = Field(
+        description="Unanswered messages to the owner sent as `kind: question`, newest first."
+    )
+    updates: list[NeedsOwnerMail] = Field(
+        description="Messages to the owner sent as updates (the default), newest first; "
+        "they never count as waiting."
+    )
+    waiting_count: int = Field(description="Items plus questions: the badge count.")
     truncated: int
 
 

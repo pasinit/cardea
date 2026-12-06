@@ -89,15 +89,65 @@ def _items(conn: sa.Connection, namespace: str) -> list[sa.RowMapping]:
     )
 
 
+def _preview(parts_json: str) -> str:
+    try:
+        parts = json.loads(parts_json)
+    except ValueError:
+        return ""
+    for part in parts if isinstance(parts, list) else []:
+        text = part.get("text") if isinstance(part, dict) else None
+        if isinstance(text, str) and text.strip():
+            return text.strip()[:MAX_TITLE]
+    return ""
+
+
+def _mail(conn: sa.Connection, namespace: str, owner: str) -> tuple[list[dict[str, Any]], ...]:
+    """The owner's mail: unanswered questions (they wait on the owner) and the updates feed.
+
+    A question is answered once the owner sent its sender a later message. Messages the
+    owner sent, and kernel notices, are neither.
+    """
+    rows = conn.exec_driver_sql(
+        "SELECT m.message_id,m.sender_id,m.owner_kind,m.parts_json,m.created_at,"
+        "EXISTS(SELECT 1 FROM mailbox_messages a WHERE a.namespace=m.namespace AND "
+        "a.sender_id=? AND a.to_kind='instance' AND a.to_address=m.sender_id AND "
+        "a.created_at>m.created_at) AS answered "
+        "FROM mailbox_messages m WHERE m.namespace=? AND m.kind='message' AND "
+        "m.to_kind='instance' AND m.to_address=? AND m.sender_id<>? "
+        "ORDER BY m.created_at DESC,m.message_id LIMIT ?",
+        (owner, namespace, owner, owner, 4 * MAX_ITEMS),
+    ).mappings()
+    questions: list[dict[str, Any]] = []
+    updates: list[dict[str, Any]] = []
+    for row in rows:
+        entry = {
+            "message_id": row["message_id"],
+            "sender": row["sender_id"],
+            "title": _preview(row["parts_json"]) or "(no text)",
+            "created_at": row["created_at"],
+        }
+        if row["owner_kind"] == "question":
+            if not row["answered"]:
+                questions.append(entry)
+        else:
+            updates.append(entry)
+    return questions[:MAX_ITEMS], updates[:MAX_ITEMS]
+
+
 def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[str, Any]:
     from cardea.service.team_status import _check, _envelope
 
     with kernel.database.read() as conn:
-        _check(conn, proof, namespace, name)
+        owner, _ = _check(conn, proof, namespace, name)
         rows = _items(conn, namespace)
+        questions, updates = _mail(conn, namespace, owner)
+        shown = rows[:MAX_ITEMS]
         return {
             **_envelope(name, namespace, now()),
-            "items": [_view(r) for r in rows[:MAX_ITEMS]],
+            "items": [_view(r) for r in shown],
+            "questions": questions,
+            "updates": updates,
+            "waiting_count": len(shown) + len(questions),
             "truncated": max(0, len(rows) - MAX_ITEMS),
         }
 
