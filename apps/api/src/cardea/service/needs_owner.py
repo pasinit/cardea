@@ -107,28 +107,23 @@ def _mail(conn: sa.Connection, namespace: str, owner: str) -> tuple[list[dict[st
     A question is answered once the owner sent its sender a later message. Messages the
     owner sent, and kernel notices, are neither.
     """
-    def fetch(only_questions: bool) -> list[sa.RowMapping]:
+    base = (
+        "SELECT m.message_id,m.sender_id,m.owner_kind,m.parts_json,m.created_at "
+        "FROM mailbox_messages m WHERE m.namespace=? AND m.kind='message' AND "
+        "m.to_kind='instance' AND m.to_address=? AND m.sender_id<>? AND "
+    )
+    unanswered = (
+        "m.owner_kind='question' AND NOT EXISTS(SELECT 1 FROM mailbox_messages a "
+        "WHERE a.namespace=m.namespace AND a.sender_id=? AND a.to_kind='instance' AND "
+        "a.to_address=m.sender_id AND a.created_at>m.created_at) "
+    )
+    others = "m.owner_kind<>'question' "
+    order = "ORDER BY m.created_at DESC,m.message_id LIMIT ?"
+
+    def fetch(sql: str, args: tuple[Any, ...]) -> list[sa.RowMapping]:
         # Separate queries, each with its own limit, so a burst of updates or of answered
         # questions never pushes an unanswered question out of the window.
-        return list(
-            conn.exec_driver_sql(
-                "SELECT m.message_id,m.sender_id,m.owner_kind,m.parts_json,m.created_at "
-                "FROM mailbox_messages m WHERE m.namespace=? AND m.kind='message' AND "
-                "m.to_kind='instance' AND m.to_address=? AND m.sender_id<>? AND "
-                + (
-                    "m.owner_kind='question' AND NOT EXISTS(SELECT 1 FROM mailbox_messages a "
-                    "WHERE a.namespace=m.namespace AND a.sender_id=? AND "
-                    "a.to_kind='instance' AND a.to_address=m.sender_id AND "
-                    "a.created_at>m.created_at) "
-                    if only_questions
-                    else "m.owner_kind<>'question' "
-                )
-                + "ORDER BY m.created_at DESC,m.message_id LIMIT ?",
-                (namespace, owner, owner)
-                + ((owner,) if only_questions else ())
-                + (MAX_ITEMS,),
-            ).mappings()
-        )
+        return list(conn.exec_driver_sql(base + sql + order, args).mappings())
 
     def entry(row: sa.RowMapping) -> dict[str, Any]:
         return {
@@ -138,7 +133,9 @@ def _mail(conn: sa.Connection, namespace: str, owner: str) -> tuple[list[dict[st
             "created_at": row["created_at"],
         }
 
-    return [entry(r) for r in fetch(True)], [entry(r) for r in fetch(False)]
+    found = fetch(unanswered, (namespace, owner, owner, owner, MAX_ITEMS))
+    rest = fetch(others, (namespace, owner, owner, MAX_ITEMS))
+    return [entry(r) for r in found], [entry(r) for r in rest]
 
 
 def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[str, Any]:
