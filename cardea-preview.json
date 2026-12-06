@@ -18,6 +18,7 @@
         "/?team=stalled",
         "/?team=aerarium",
         "/?view=paused&wait=states",
+        "/needs",
         "/settings",
         "/member?team=running&member=dev-team.dev.0",
         "/?team=gen-busy",

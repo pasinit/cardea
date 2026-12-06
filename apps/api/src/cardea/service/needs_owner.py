@@ -1,0 +1,216 @@
+"""What waits on the owner, and the owner's decision (ADR-034 amendment, 2026-12-06).
+
+`GET /v0.2/groups/{name}/needs-owner` lists the group's work items whose turn is the owner's
+(`waiting_on` = `owner`), longest wait first, each saying what is needed: a mock to approve
+(`kind` `mock`, its `mock_version` and, when the item names one, `mock_url`) or a question.
+`POST /v0.2/groups/{name}/needs-owner/{record_id}/decision` records the owner's answer in
+the `decisions` collection in the same transaction, as the UX designer records it today
+(`Mock approved: <record_id> v<N>`), and hands the item's turn to the team lead.
+
+The rights are the supervisor's, as for the overview; a write also refuses a disabled
+supervisor. A decision on an item that no longer waits on the owner is refused
+(`not_waiting_on_owner`), so a repeated submit records nothing twice.
+"""
+
+import json
+import re
+from typing import TYPE_CHECKING, Any, Literal
+from uuid import uuid4
+
+import sqlalchemy as sa
+from pydantic import BaseModel, ConfigDict, Field
+
+from cardea.service import records, waiting
+from cardea.service.database import Fault
+from cardea.service.models import now
+from cardea.service.policy import Policy
+
+if TYPE_CHECKING:
+    from cardea.service.auth import Proof
+    from cardea.service.kernel import Kernel
+
+MAX_ITEMS = 50
+MAX_TITLE = 200
+MAX_COMMENT = 4000
+MAX_URL = 500
+MOCK_TITLE = re.compile(r"\bmock v(\d+)\b", re.IGNORECASE)
+URL = re.compile(r"^(https://|/)[^\s<>\"']+$")
+DECISIONS = "decisions"
+
+
+class OwnerDecision(BaseModel):
+    """`POST /v0.2/groups/{name}/needs-owner/{record_id}/decision`: what the owner decides."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["approve", "request_changes", "answer"]
+    comment: str = Field(default="", max_length=MAX_COMMENT)
+
+
+def _mock_version(data: dict[str, Any]) -> int | None:
+    found = data.get("mock_version")
+    if isinstance(found, int) and not isinstance(found, bool) and found > 0:
+        return found
+    title = data.get("title")
+    match = MOCK_TITLE.search(title) if isinstance(title, str) else None
+    return int(match.group(1)) if match else None
+
+
+def _view(row: sa.RowMapping) -> dict[str, Any]:
+    data = json.loads(row["data_json"])
+    title = str(data.get("title") or row["record_id"])[:MAX_TITLE]
+    version = _mock_version(data)
+    url = data.get("mock_url")
+    since = data.get("waiting_since")
+    return {
+        "record_id": row["record_id"],
+        "kind": "mock" if version is not None else "question",
+        "needed": (
+            f"Approve mock v{version}: {title}" if version else f"Answer a question: {title}"
+        ),
+        "title": title,
+        "mock_version": version,
+        "mock_url": url if version and isinstance(url, str) and URL.match(url) else None,
+        "waiting_since": since if isinstance(since, str) else None,
+        "state": row["state"],
+    }
+
+
+def _items(conn: sa.Connection, namespace: str) -> list[sa.RowMapping]:
+    return list(
+        conn.exec_driver_sql(
+            "SELECT record_id,state,data_json FROM records WHERE namespace=? AND "
+            "collection='work' AND json_extract(data_json,'$.waiting_on')='owner' "
+            "AND state NOT IN ('done','cancelled') "
+            "ORDER BY json_extract(data_json,'$.waiting_since') IS NULL,"
+            "json_extract(data_json,'$.waiting_since'),seq LIMIT ?",
+            (namespace, MAX_ITEMS + 1),
+        ).mappings()
+    )
+
+
+def view(kernel: "Kernel", proof: "Proof", namespace: str, name: str) -> dict[str, Any]:
+    from cardea.service.team_status import _check, _envelope
+
+    with kernel.database.read() as conn:
+        _check(conn, proof, namespace, name)
+        rows = _items(conn, namespace)
+        return {
+            **_envelope(name, namespace, now()),
+            "items": [_view(r) for r in rows[:MAX_ITEMS]],
+            "truncated": max(0, len(rows) - MAX_ITEMS),
+        }
+
+
+def _title(item: dict[str, Any], decision: str) -> str:
+    version = item["mock_version"]
+    if item["kind"] == "mock":
+        if decision == "approve":
+            return f"Mock approved: {item['record_id']} v{version}"
+        return f"Mock changes requested: {item['record_id']} v{version}"
+    return f"Owner answer: {item['record_id']}"
+
+
+def decide(
+    kernel: "Kernel",
+    proof: "Proof",
+    namespace: str,
+    name: str,
+    record_id: str,
+    body: OwnerDecision,
+) -> dict[str, Any]:
+    from cardea.service.groups import _owned
+
+    comment = body.comment.strip()
+    with kernel.database.engine.begin() as conn:
+        principal = proof.resolve(conn)
+        _owned(conn, principal, namespace, name)
+        policy = Policy(conn)
+        policy.principal(principal)
+        policy.require(principal, namespace, "groups.manage")
+        spec_json = conn.exec_driver_sql(
+            "SELECT spec_json FROM agent_groups WHERE namespace=? AND name=?", (namespace, name)
+        ).scalar_one()
+        if DECISIONS not in json.loads(spec_json).get("collections", []):
+            raise Fault("collection_not_found", "No accessible collection", 404)
+        row = (
+            conn.exec_driver_sql(
+                "SELECT * FROM records WHERE namespace=? AND collection='work' AND record_id=?",
+                (namespace, record_id),
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise Fault("record_not_found", "No such record", 404)
+        data = json.loads(row["data_json"])
+        if data.get("waiting_on") != "owner" or row["state"] in ("done", "cancelled"):
+            raise Fault("not_waiting_on_owner", "The item does not wait on the owner", 409)
+        item = _view(row)
+        if (item["kind"] == "mock") == (body.decision == "answer"):
+            raise Fault("decision_invalid", "That decision does not fit this item", 400)
+        if body.decision != "approve" and not comment:
+            raise Fault("comment_required", "A comment is needed with this decision", 400)
+        at = now()
+        title = _title(item, body.decision)
+        text = comment or "Approved by the owner."
+        collection = records._row(conn, namespace, DECISIONS)
+        if collection is None:
+            raise Fault("collection_not_found", "No accessible collection", 404)
+        cspec = records.CollectionSpec.model_validate_json(collection["spec_json"])
+        stamp = at.isoformat()
+        created: dict[str, Any] = {
+            "collection": DECISIONS,
+            "record_id": "rec-" + uuid4().hex,
+            "data": {"title": title, "decision": f"{text}\n(Owner, from the dashboard.)"},
+            "labels": [],
+            "links": [],
+            "state": cspec.initial,
+            "holder": None,
+            "claim_epoch": 0,
+            "lease_expires_at": None,
+            "version": 1,
+            "created_by": principal,
+            "created_at": stamp,
+            "updated_at": stamp,
+        }
+        conn.exec_driver_sql(
+            "INSERT INTO records(namespace,collection,record_id,data_json,labels_json,"
+            "links_json,state,version,created_by,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,?,1,?,?,?)",
+            (
+                namespace,
+                DECISIONS,
+                created["record_id"],
+                json.dumps(created["data"]),
+                "[]",
+                "[]",
+                created["state"],
+                principal,
+                stamp,
+                stamp,
+            ),
+        )
+        records.append_history(conn, namespace, "created", principal, None, None, None, created)
+        records.journal(conn, namespace, "created", created, principal, None, at, {})
+        old = records.record_view(row)
+        new_data = waiting.apply(data, "tl", at)
+        new_data["owner_decision"] = {"decision": body.decision, "at": stamp}
+        conn.exec_driver_sql(
+            "UPDATE records SET data_json=?,version=version+1,updated_at=? WHERE seq=?",
+            (json.dumps(new_data), stamp, row["seq"]),
+        )
+        updated = {**old, "data": new_data, "version": int(row["version"]) + 1, "updated_at": stamp}
+        detail = {"decision": body.decision, "decision_record": created["record_id"]}
+        records.append_history(
+            conn, namespace, "updated", principal, None, None, old, updated, detail
+        )
+        records.journal(conn, namespace, "updated", updated, principal, None, at, {})
+    return {
+        "schema_version": "0.2",
+        "record_id": record_id,
+        "decision": body.decision,
+        "recorded_as": title,
+        "decision_record_id": created["record_id"],
+        "recorded_at": stamp,
+    }

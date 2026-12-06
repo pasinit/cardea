@@ -45,8 +45,9 @@ errors answer 409. A request that fails schema validation answers
 | `collection_deleted` | 409 | This collection was deleted; choose a new name | `cardea.service.records` |
 | `collection_in_use` | 409 | Groups {…} still use this collection; remove it from them first | `cardea.service.records` |
 | `collection_mismatch` | 422 | Path and body collection names differ | `cardea.service.app` |
-| `collection_not_found` | 404, 422 | Collection {…} does not exist in this namespace under this supervisor; No accessible collection | `cardea.service.groups`, `cardea.service.records`, `cardea.service.team_status` |
+| `collection_not_found` | 404, 422 | Collection {…} does not exist in this namespace under this supervisor; No accessible collection | `cardea.service.groups`, `cardea.service.needs_owner`, `cardea.service.records`, `cardea.service.team_status` |
 | `collection_supervisor` | 403 | The caller must be the collection's supervisor; The collection belongs to another supervisor; Only the collection's supervisor may do this | `cardea.service.records` |
+| `comment_required` | 400 | A comment is needed with this decision | `cardea.service.needs_owner` |
 | `confirmation_required` | 400 | Repeat the namespace to confirm the purge | `cardea.service.board` |
 | `content_gate_unavailable` | 503 | The content gate cannot run ({…}) | `cardea.service.content_gate` |
 | `context_not_read_only` | 422 | Context operations must be read-only | `cardea.service.operations` |
@@ -54,6 +55,7 @@ errors answer 409. A request that fails schema validation answers
 | `deadline_exceeded` | 403, 409 | A kernel contract rule refused the change; Execution deadline elapsed | `cardea.kernel.lifecycle`, `cardea.service.runtime` |
 | `deadline_or_terminal` | 403 | Task cannot dispatch | `cardea.service.agent_run_runtime`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `decision_conflict` | 409 | Decision ID was already used with another body | `cardea.service.approval_requests` |
+| `decision_invalid` | 400 | That decision does not fit this item | `cardea.service.needs_owner` |
 | `delegation_binding` | 403 | Caller is not the bound coordinator runtime; Only the bound coordinator runtime may delegate; Message does not match the admitted objective (and 6 more) | `cardea.runtime.a2a`, `cardea.service.delegation`, `cardea.service.kernel` |
 | `demo_not_ready` | 409 | Demo needs a saved checkpoint before resumption. | `cardea.kernel.demo` |
 | `effect_in_doubt` | 409 | An earlier invocation of this effect is unresolved | `cardea.service.invocation` |
@@ -132,6 +134,7 @@ errors answer 409. A request that fails schema validation answers
 | `not_pending` | 409 | Only mail still waiting can be deferred | `cardea.service.mailbox` |
 | `not_refused` | 409 | Only a refused call can be redacted. | `cardea.kernel.store` |
 | `not_uncertain` | 409 | Only uncertain operations can be reconciled.; Only uncertain operations can be reconciled | `cardea.kernel.store`, `cardea.service.operation_runtime` |
+| `not_waiting_on_owner` | 409 | The item does not wait on the owner | `cardea.service.needs_owner` |
 | `object_corrupt` | 409 | Stored content does not match its version digest. | `cardea.kernel.store` |
 | `object_not_found` | 409 | Object does not exist.; Object version does not exist. | `cardea.kernel.store` |
 | `object_too_large` | 409 | Objects must be bytes of at most one MiB. | `cardea.kernel.store` |
@@ -156,7 +159,7 @@ errors answer 409. A request that fails schema validation answers
 | `receipt_unavailable` | 409 | Task has not admitted an operation | `cardea.service.app` |
 | `reconciler_missing` | 409 | Operation declares no reconciler | `cardea.service.operation_runtime` |
 | `reconciliation_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
-| `record_not_found` | 404 | No such record | `cardea.service.records` |
+| `record_not_found` | 404 | No such record | `cardea.service.needs_owner`, `cardea.service.records` |
 | `recovery_clock_regressed` | 409 | Restore requires a non-regressing clock | `cardea.service.admin` |
 | `recovery_lease_live` | 409 | Wait for copied worker leases to expire | `cardea.service.admin` |
 | `repositories_disagree` | 403 | {…} and {…} disagree about: {…} | `cardea.service.repositories` |
