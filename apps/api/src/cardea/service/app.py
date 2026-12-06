@@ -865,6 +865,7 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
     ) -> dict[str, Any]:
         """The owner retries or discards undeliverable mail; each leaves a receipt."""
         return needs_owner.act_on_dead_mail(kernel, proof, namespace, name, delivery_id, body)
+
     @app.get("/v0.2/groups/{name}/board", response_model=BoardOwnerView)
     def board_owner_view(
         name: GroupPath, namespace: Namespace, proof: Credential
