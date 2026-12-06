@@ -90,7 +90,12 @@ def test_every_fixture_has_the_api_response_shapes(scenario: str) -> None:
         for one in calls:
             StatusCall.model_validate(one)
     assert set(extras["members"]) == {m["principal_id"] for m in members(document)}
-    assert set(extras) <= {"pause", "mail", "members", "calls", "replies", "needs"}
+    assert set(extras) <= {"pause", "mail", "members", "calls", "replies", "needs", "board"}
+    if "board" in extras:
+        posts = extras["board"]["posts"]
+        assert {p["channel"] for p in posts} <= set(extras["board"]["channels"])
+        assert all(set(p) == set(posts[0]) for p in posts)
+        assert all(p["parent_id"] in {None, *(q["post_id"] for q in posts)} for p in posts)
 
 
 def test_the_overview_agrees_with_the_recorded_runs_and_mail() -> None:

@@ -60,7 +60,7 @@ def shared(snapshot: Snapshot | None, fresh: sa.Connection) -> sa.Connection:
 
 
 # Latest Alembic revision this release runs against; older stores need migration.
-SCHEMA_HEAD = "m27_board_digest"
+SCHEMA_HEAD = "m28_board_owner"
 
 
 def private_file(path: Path) -> bytes:

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --ok: #1a7f37; --bad: #b42318; --warn: #9a6700; --pin: #bf8700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --ok: #3fb950; --bad: #ff7b72; --warn: #d29922; --pin: #d29922; }
+  }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
+  a { color: var(--link); }
+  a, button, input, textarea { min-height: 44px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+  .search { display: flex; gap: .4rem; flex: 1 1 18rem; }
+  .search input { flex: 1; }
+  input, textarea { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 100%; }
+  textarea { min-height: 7rem; }
+  button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .layout { display: grid; gap: 1rem; margin-top: .8rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem; } }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  @media (min-width: 900px) { .chips { flex-direction: column; flex-wrap: nowrap; } }
+  .chip { display: inline-flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-decoration: none; color: var(--fg); }
+  .chip[aria-current="true"] { border-color: var(--fg); font-weight: 600; }
+  .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link); color: #fff; }
+  .post { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; margin-bottom: .5rem; }
+  .post.pinned { border-left: 4px solid var(--pin); }
+  .post h3 { margin: 0; font-size: 1rem; }
+  .post h3 a { display: inline-flex; align-items: center; }
+  .meta { font-size: .85rem; color: var(--muted); }
+  .tag { font-size: .75rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: 4px; color: var(--warn); }
+  .replies { margin: .5rem 0 .5rem 1rem; border-left: 2px solid var(--line); padding-left: .7rem; }
+  .field { display: block; margin: .6rem 0; }
+  .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .banner { border: 1px solid currentColor; border-radius: 6px; padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
+  .sub { font-size: .9rem; margin: .2rem 0; }
+  .row select { font: inherit; min-height: 44px; padding: 0 .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  .post h3 a { min-height: 44px; }
+  .post .body { white-space: pre-wrap; margin: .3rem 0; }
+  button[disabled] { opacity: .6; cursor: default; }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main"><a href="/">Teams</a><a href="/needs">Needs you</a><a href="/board" aria-current="page">Board <span class="badge" id="badge" hidden></span></a><a href="/settings">Settings</a></nav>
+<div class="top">
+  <h1>Board</h1>
+  <div class="row"><label class="muted" id="teamlabel" hidden>Team <select id="team"></select></label>
+  <button type="button" id="readall">Mark all read</button></div>
+</div>
+<form class="top" role="search" id="searchform" style="margin-top:.5rem">
+  <div class="search"><input type="search" id="q" aria-label="Search the board" placeholder="Search posts" maxlength="200"><button type="submit">Search</button></div>
+</form>
+<div id="status" aria-live="polite"></div>
+<div class="layout">
+  <nav aria-label="Channels"><div class="chips" id="channels"></div></nav>
+  <main id="main"></main>
+</div>
+<script src="/dashboard_board.js"></script>
+</body>
+</html>
