@@ -722,9 +722,8 @@ function crossNeedsBox() {
   });
   const more = items.length - 5;
   if (more > 0) {
-    const link = el("a", `Show all ${items.length} on the Needs you page`);
-    link.href = "/needs";
-    link.className = "more";
+    const link = el("button", `Show all ${items.length} on the Needs you page`, "more");
+    link.addEventListener("click", () => location.assign("/needs"));
     box.append(link);
   }
   return box;
