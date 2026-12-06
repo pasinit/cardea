@@ -179,7 +179,7 @@ def test_dead_mail_is_listed_and_retry_or_discard_settles_it_once(
     for again in (first, second):
         repeat = http(kernel, "POST", f"{path}{again}", action="retry")
         assert repeat.status_code == 409
-        assert repeat.json()["error"]["code"] == "dead_mail_settled"
+        assert repeat.json()["code"] == "dead_mail_settled"
     assert http(kernel, "GET", "").json()["dead_mail"] == []
     with kernel.database.engine.begin() as conn:
         state = conn.exec_driver_sql(
