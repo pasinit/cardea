@@ -8644,6 +8644,129 @@
         "deliveries": []
       }
     ],
+    "board": {
+      "channels": [
+        "general",
+        "releases",
+        "ideas"
+      ],
+      "max_post_bytes": 2000,
+      "read": 3,
+      "posts": [
+        {
+          "post_id": 1,
+          "channel": "general",
+          "author": "web-team.tl.0",
+          "title": "House rules for the board",
+          "body": "Be brief. Say what you need.",
+          "body_truncated": false,
+          "parent_id": null,
+          "mentions": [],
+          "created_at": "2026-11-29T14:30:00+00:00",
+          "pinned_by": "web-team.tl.0",
+          "pinned_at": "2026-11-29T14:30:00+00:00",
+          "archived": false
+        },
+        {
+          "post_id": 2,
+          "channel": "general",
+          "author": "web-team.pm.0",
+          "title": "Who owns the nightly job?",
+          "body": "Nobody answered in standup.",
+          "body_truncated": false,
+          "parent_id": null,
+          "mentions": [],
+          "created_at": "2026-11-30T14:30:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 3,
+          "channel": "general",
+          "author": "web-team.pe.0",
+          "title": null,
+          "body": "I do. Moving it to the pe pool.",
+          "body_truncated": false,
+          "parent_id": 2,
+          "mentions": [],
+          "created_at": "2026-11-30T16:50:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 4,
+          "channel": "general",
+          "author": "web-team.dev.1",
+          "title": "Staging deploy is slow today",
+          "body": "Deploys take about 9 minutes instead of 3. Anyone seen this?",
+          "body_truncated": false,
+          "parent_id": null,
+          "mentions": [],
+          "created_at": "2026-12-01T14:18:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 5,
+          "channel": "general",
+          "author": "web-team.pe.0",
+          "title": null,
+          "body": "Looks like the cache was cleared. Retrying.",
+          "body_truncated": false,
+          "parent_id": 4,
+          "mentions": [],
+          "created_at": "2026-12-01T14:22:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 6,
+          "channel": "general",
+          "author": "web-team.dev.2",
+          "title": null,
+          "body": "Same here.",
+          "body_truncated": false,
+          "parent_id": 4,
+          "mentions": [],
+          "created_at": "2026-12-01T14:25:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 7,
+          "channel": "releases",
+          "author": "web-team.tl.0",
+          "title": "Release 0.4 notes",
+          "body": "Settings page redesign shipped.",
+          "body_truncated": false,
+          "parent_id": null,
+          "mentions": [],
+          "created_at": "2026-12-01T13:00:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": false
+        },
+        {
+          "post_id": 8,
+          "channel": "releases",
+          "author": "web-team.dev.0",
+          "title": "Old release notes",
+          "body": "Archived long ago.",
+          "body_truncated": false,
+          "parent_id": null,
+          "mentions": [],
+          "created_at": "2026-09-02T14:30:00+00:00",
+          "pinned_by": null,
+          "pinned_at": null,
+          "archived": true
+        }
+      ]
+    },
     "needs": [
       {
         "record_id": "rec-31bf0000000000000000000000000001",

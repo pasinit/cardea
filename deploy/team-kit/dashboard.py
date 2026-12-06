@@ -107,6 +107,41 @@ def mail_query(raw: str) -> dict[str, Any]:
     return query
 
 
+BOARD_NAV = b"<!--board-nav-->"
+BOARD_FILTERS = {"team", "view", "channel", "post_id", "before", "query"}
+
+
+def board_query(raw: str) -> dict[str, Any]:
+    """A board read's filters, checked. Without `team`, the teams that have a board."""
+    try:
+        found = parse_qs(raw, keep_blank_values=True, strict_parsing=bool(raw))
+    except ValueError:
+        raise DashboardError("invalid_query") from None
+    if set(found) - BOARD_FILTERS or any(len(v) != 1 for v in found.values()):
+        raise DashboardError("invalid_query")
+    query: dict[str, Any] = {k: v[0] for k, v in found.items() if v[0]}
+    if "team" in query and not TEAM.match(query["team"]):
+        raise DashboardError("invalid_query")
+    if "team" in query:
+        query.setdefault("view", "overview")
+        if query["view"] not in ("overview", "posts", "thread", "search"):
+            raise DashboardError("invalid_query")
+        for key in ("post_id", "before"):
+            if key in query:
+                value = query[key]
+                if not (value.isascii() and value.isdigit() and 1 <= int(value) < 2**62):
+                    raise DashboardError("invalid_query")
+                query[key] = int(value)
+        need = {"posts": "channel", "thread": "post_id", "search": "query"}.get(query["view"])
+        if need and need not in query:
+            raise DashboardError("invalid_query")
+        if len(query.get("query", "")) > 200 or not re.fullmatch(
+            r"[a-z][a-z0-9-]{0,31}", query.get("channel", "general")
+        ):
+            raise DashboardError("invalid_query")
+    return query
+
+
 def detail_query(raw: str) -> dict[str, Any]:
     """A member-page request's filters, checked: `team`, `member`, `task`, `after`, `limit`."""
     try:
@@ -578,6 +613,11 @@ def handler(
 ) -> type[BaseHTTPRequestHandler]:
     hosts = {f"{LOOPBACK}:{port}", f"localhost:{port}"}
 
+    def board_on() -> bool:
+        """The board page and its nav entry exist only while a team has a board."""
+        enabled = getattr(backend, "board_enabled", None)
+        return bool(enabled()) if enabled else False
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "cardea-dashboard"
 
@@ -622,6 +662,9 @@ def handler(
                 if url.path in ("/api/member", "/api/calls") and hasattr(backend, "detail"):
                     found = cast(Any, backend).detail(url.path[5:], detail_query(url.query))
                     return self.json(HTTPStatus.OK, found)
+                if url.path == "/api/board" and hasattr(backend, "board"):
+                    found = cast(Any, backend).board(board_query(url.query))
+                    return self.json(HTTPStatus.OK, found)
                 if url.path == "/api/needs" and hasattr(backend, "needs"):
                     return self.json(HTTPStatus.OK, cast(Any, backend).needs())
                 if url.path == "/api/team-replies" and hasattr(backend, "team_replies"):
@@ -632,7 +675,13 @@ def handler(
                     return self.json(HTTPStatus.OK, current)
                 if url.path in static:
                     name, kind = static[url.path]
-                    return self.reply(HTTPStatus.OK, (HERE / name).read_bytes(), kind)
+                    page = (HERE / name).read_bytes()
+                    if url.path == "/board" and not board_on():
+                        return self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
+                    if kind.startswith("text/html"):
+                        link = b'<a href="/board">Board</a>' if board_on() else b""
+                        page = page.replace(BOARD_NAV, link)
+                    return self.reply(HTTPStatus.OK, page, kind)
                 if self.path == "/api/status":
                     return self.json(HTTPStatus.OK, backend.status())
                 if self.path == "/api/replies":
@@ -649,6 +698,7 @@ def handler(
                     "/api/control": ("control", HTTPStatus.OK),
                     "/api/release": ("release_claim", HTTPStatus.OK),
                     "/api/decide": ("decide", HTTPStatus.OK),
+                    "/api/board": ("board_write", HTTPStatus.OK),
                     "/api/team-message": ("team_message", HTTPStatus.CREATED),
                 }.get(self.path)
                 if settings or (own and hasattr(backend, own[0])):

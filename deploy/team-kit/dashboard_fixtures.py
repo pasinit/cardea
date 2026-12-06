@@ -110,7 +110,11 @@ class Team:
                 outcome, code = spec["last"]
             elif self.rng.random() < 0.12:
                 outcome, code = self.rng.choice(
-                    [("failed", "attempt_timeout"), ("failed", "check_failed"), ("cancelled", None)]
+                    [
+                        ("failed", "attempt_timeout"),
+                        ("failed", "check_failed"),
+                        ("cancelled", None),
+                    ]
                 )
             length = self.rng.randint(3, 42)
             runs.append(self.run(principal, spec["pool"], cursor + length, cursor, outcome, code))
@@ -392,7 +396,10 @@ class Team:
                 "expectations": expectations,
                 "expectations_truncated": 0,
             },
-            "journal": {"events": events, "truncated": max(0, events_total - len(events))},
+            "journal": {
+                "events": events,
+                "truncated": max(0, events_total - len(events)),
+            },
         }
 
     def extras(self, grants: dict[str, list[tuple[str, str]]], pause: Json | None = None) -> Json:
@@ -427,7 +434,12 @@ class Team:
 
     def memory(self, spec: Json) -> Json:
         if not self.runs.get(self.member(f"{spec['pool']}.{spec['ordinal']}")):
-            return {"version": None, "archive_bytes": 0, "limit_bytes": LIMIT_BYTES, "files": []}
+            return {
+                "version": None,
+                "archive_bytes": 0,
+                "limit_bytes": LIMIT_BYTES,
+                "files": [],
+            }
         notes = NOTES.get(spec["pool"], NOTES["dev"])
         files: list[Json] = []
         for index, (name, text) in enumerate(notes):
@@ -542,7 +554,12 @@ def expectation(pool: str, days_ago: int, outcome: str, observed: int) -> Json:
 
 
 def approval(
-    team: Team, member: str, operation: str, resource: str, minutes: float, state: str = "pending"
+    team: Team,
+    member: str,
+    operation: str,
+    resource: str,
+    minutes: float,
+    state: str = "pending",
 ) -> Json:
     runs = team.runs[team.member(member)]
     return {
@@ -559,12 +576,18 @@ def approval(
 # Text banks. Everything is invented; nothing names a real person, host or customer.
 
 CALL_TEXT = {
-    "records.claim": ('{"collection": "work", "record_id": "rec-…"}', "claimed, epoch 2"),
+    "records.claim": (
+        '{"collection": "work", "record_id": "rec-…"}',
+        "claimed, epoch 2",
+    ),
     "records.transition": ('{"transition": "submit", "waiting_on": "pe"}', "in_review"),
     "vcs.read_file": ('{"path": "src/checkout/payment.py"}', "212 lines"),
     "vcs.write_file": ('{"path": "src/checkout/payment.py", "bytes": 8123}', "written"),
     "vcs.push_branch": ('{"branch": "fix/webhook-retry"}', "pushed 3 commits"),
-    "vcs.open_change": ('{"title": "Retry the payment webhook", "base": "main"}', "change #418"),
+    "vcs.open_change": (
+        '{"title": "Retry the payment webhook", "base": "main"}',
+        "change #418",
+    ),
     "vcs.review": ('{"change": 412, "verdict": "REQUEST_CHANGES"}', "review posted"),
     "vcs.merge": ('{"change": 409}', "merged as 3f9c2e1"),
     "env.try": ('{"scenario": "check"}', "make check: 1,284 passed in 6 min 12 s"),
@@ -572,7 +595,10 @@ CALL_TEXT = {
     "memory.save": ('{"files": ["notes.md"]}', "version 14"),
     "web.fetch": ('{"url": "https://example.com/changelog"}', "200, 18 KB"),
     "market.quote": ('{"symbol": "EXMPL", "venue": "SIM"}', "bid 101.20 / ask 101.24"),
-    "orders.preview": ('{"symbol": "EXMPL", "side": "buy", "qty": 400}', "notional 40,496"),
+    "orders.preview": (
+        '{"symbol": "EXMPL", "side": "buy", "qty": 400}',
+        "notional 40,496",
+    ),
     "risk.var": ('{"book": "macro", "horizon_days": 1}', "VaR 95%: 18,400"),
 }
 FAILURES = {
@@ -595,8 +621,20 @@ DEV_TOOLS = [
     "mailbox.send",
     "memory.save",
 ]
-REVIEW_TOOLS = ["vcs.read_file", "vcs.review", "vcs.review", "mailbox.send", "records.transition"]
-LEAD_TOOLS = ["records.claim", "records.transition", "mailbox.send", "vcs.merge", "vcs.review"]
+REVIEW_TOOLS = [
+    "vcs.read_file",
+    "vcs.review",
+    "vcs.review",
+    "mailbox.send",
+    "records.transition",
+]
+LEAD_TOOLS = [
+    "records.claim",
+    "records.transition",
+    "mailbox.send",
+    "vcs.merge",
+    "vcs.review",
+]
 DESK_TOOLS = ["market.quote", "web.fetch", "orders.preview", "risk.var", "mailbox.send"]
 NOTES = {
     "dev": [
@@ -623,13 +661,26 @@ NOTES = {
         )
     ],
     "pe": [("review-checklist.md", "- Tests for every new branch\n- No new global state\n")],
-    "ux": [("style.md", "Buttons: sentence case. Errors: say what happened and what to do.\n")],
+    "ux": [
+        (
+            "style.md",
+            "Buttons: sentence case. Errors: say what happened and what to do.\n",
+        )
+    ],
     "research": [("theses.md", "Each idea needs: thesis, catalyst, falsifier, size, stop.\n")],
     "trader": [
-        ("execution.md", "Work orders over 5% of ADV in slices; never cross at the open.\n")
+        (
+            "execution.md",
+            "Work orders over 5% of ADV in slices; never cross at the open.\n",
+        )
     ],
     "risk": [("limits.md", "Desk VaR limit 25k; single-name limit 10% of book.\n")],
-    "ops": [("eod.md", "End of day: reconcile fills with the simulator, then post the P&L.\n")],
+    "ops": [
+        (
+            "eod.md",
+            "End of day: reconcile fills with the simulator, then post the P&L.\n",
+        )
+    ],
 }
 DEV_GRANTS = [
     ("repo:web", "allow"),
@@ -684,6 +735,45 @@ LONG_TITLE = (
 # fmt: off
 
 H, D = 60, 24 * 60  # minutes in an hour, a day
+
+
+def board_post(
+    post_id: int,
+    channel: str,
+    author: str,
+    title: str | None,
+    body: str,
+    minutes_ago: float,
+    *,
+    parent: int | None = None,
+    pinned: bool = False,
+    archived: bool = False,
+) -> Json:
+    """A board post as the kernel's board view gives it."""
+    return {
+        "post_id": post_id,
+        "channel": channel,
+        "author": author,
+        "title": title,
+        "body": body,
+        "body_truncated": False,
+        "parent_id": parent,
+        "mentions": [],
+        "created_at": stamp(minutes_ago),
+        "pinned_by": author if pinned else None,
+        "pinned_at": stamp(minutes_ago) if pinned else None,
+        "archived": archived,
+    }
+
+
+def board(posts: list[Json], read: int) -> Json:
+    """What the fixture's board holds: channels, posts and the owner's read marker."""
+    return {
+        "channels": ["general", "releases", "ideas"],
+        "max_post_bytes": 2000,
+        "read": read,
+        "posts": posts,
+    }
 
 
 def busy(seed: int) -> Json:
@@ -825,6 +915,19 @@ def busy(seed: int) -> Json:
         answered={answered["message_id"]},
     )
     extras = team.extras(grants_for("web-team", ["pm", "tl", "dev", "pe", "ux"]))
+    extras["board"] = board(
+        [
+            board_post(1, "general", "web-team.tl.0", "House rules for the board", "Be brief. Say what you need.", 2880, pinned=True),
+            board_post(2, "general", "web-team.pm.0", "Who owns the nightly job?", "Nobody answered in standup.", 1440),
+            board_post(3, "general", "web-team.pe.0", None, "I do. Moving it to the pe pool.", 1300, parent=2),
+            board_post(4, "general", "web-team.dev.1", "Staging deploy is slow today", "Deploys take about 9 minutes instead of 3. Anyone seen this?", 12),
+            board_post(5, "general", "web-team.pe.0", None, "Looks like the cache was cleared. Retrying.", 8, parent=4),
+            board_post(6, "general", "web-team.dev.2", None, "Same here.", 5, parent=4),
+            board_post(7, "releases", "web-team.tl.0", "Release 0.4 notes", "Settings page redesign shipped.", 90),
+            board_post(8, "releases", "web-team.dev.0", "Old release notes", "Archived long ago.", 129600, archived=True),
+        ],
+        read=3,
+    )
     extras["needs"] = [
         {
             "record_id": "rec-31bf0000000000000000000000000001",
@@ -908,7 +1011,9 @@ def quiet(seed: int) -> Json:
         expectations=[],
         events=team.events(14, kinds, 10)[:3], events_total=3,
     )
-    return {**view, "fixture": team.extras(grants_for("docs-team", ["pm", "tl", "dev"]))}
+    extras = team.extras(grants_for("docs-team", ["pm", "tl", "dev"]))
+    extras["board"] = board([], read=0)
+    return {**view, "fixture": extras}
 
 
 def paused(seed: int) -> Json:

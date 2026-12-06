@@ -39,12 +39,13 @@ import importlib.util
 import json
 import re
 import sys
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_PORT = 8766
@@ -56,6 +57,8 @@ STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
     "/": ("dashboard_teams.html", "text/html; charset=utf-8"),
+    "/board": ("dashboard_board.html", "text/html; charset=utf-8"),
+    "/dashboard_board.js": ("dashboard_board.js", "text/javascript; charset=utf-8"),
     "/needs": ("dashboard_needs.html", "text/html; charset=utf-8"),
     "/dashboard_needs.js": ("dashboard_needs.js", "text/javascript; charset=utf-8"),
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
@@ -74,6 +77,7 @@ def load(name: str) -> ModuleType:
 
 
 base = load("dashboard")
+boardlib = load("dashboard_board")
 DashboardError = base.DashboardError
 
 
@@ -112,7 +116,10 @@ class TeamsBackend:
         messengers: dict[str, Any] | None = None,
         needs: dict[str, Callable[[], dict[str, Any]]] | None = None,
         deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
+        boards: dict[str, tuple[Any, Any]] | None = None,
     ) -> None:
+        self.boards = boards or {}
+        self.board_seen: tuple[float, bool] = (0.0, False)
         self.needers, self.deciders = needs or {}, deciders or {}
         self.messengers = messengers or {}
         self.sources, self.mails = sources, mails or {}
@@ -263,6 +270,66 @@ class TeamsBackend:
         if decide is None:
             raise DashboardError("decision_unavailable", 404)
         return decide(record_id, decision, comment.strip())
+
+    def _board_of(self, team: str) -> dict[str, Any]:
+        try:
+            found = self.boards[team][0]({"view": "overview"})
+            return {"team": team, "enabled": True, "new": found["new"]}
+        except Exception as error:
+            code = error_code(error)
+            if code == "board_disabled":
+                return {"team": team, "enabled": False}
+            return {"team": team, "enabled": True, "error": code}
+
+    def board_enabled(self) -> bool:
+        """Whether any team has a board (looked up at most every 30 seconds)."""
+        at, found = self.board_seen
+        if time.monotonic() - at > 30:
+            with ThreadPoolExecutor(max_workers=max(1, len(self.boards))) as pool:
+                found = any(t["enabled"] for t in pool.map(self._board_of, self.boards))
+            self.board_seen = (time.monotonic(), found)
+        return found
+
+    def board(self, query: dict[str, Any]) -> dict[str, Any]:
+        """Without `team`: `{teams: [{team, enabled, new}]}`. With one, the kernel's board
+        view of it (`view` overview, posts, thread or search), nothing derived here."""
+        if "team" not in query:
+            with ThreadPoolExecutor(max_workers=max(1, len(self.boards))) as pool:
+                teams = list(pool.map(self._board_of, self.boards))
+            return {"teams": teams}
+        team = query["team"]
+        if team not in self.boards:
+            raise DashboardError("unknown_team", 404)
+        return cast(dict[str, Any], self.boards[team][0](query))
+
+    def board_write(self, body: object) -> dict[str, Any]:
+        """The owner's post, reply, pin or read mark, as `{team, action, ...}`; the kernel
+        sets the author and refuses anyone but the team's supervisor."""
+        if not isinstance(body, dict) or not isinstance(body.get("team"), str):
+            raise DashboardError("invalid_board_request")
+        team, action = body["team"], body.get("action")
+        if team not in self.boards:
+            raise DashboardError("unknown_team", 404)
+        shape = {
+            "post": {"team", "action", "channel", "title", "body", "client_key"},
+            "reply": {"team", "action", "post_id", "body", "client_key"},
+            "pin": {"team", "action", "post_id", "pinned"},
+            "read": {"team", "action"},
+        }.get(str(action))
+        if shape is None or set(body) != shape:
+            raise DashboardError("invalid_board_request")
+        for key, ok in (
+            ("channel", lambda v: isinstance(v, str) and boardlib.CHANNEL.match(v)),
+            ("title", lambda v: isinstance(v, str) and 0 < len(v.strip()) <= boardlib.MAX_TITLE),
+            ("body", lambda v: isinstance(v, str) and 0 < len(v) <= boardlib.MAX_TEXT),
+            ("client_key", lambda v: isinstance(v, str) and boardlib.KEY.match(v)),
+            ("post_id", lambda v: type(v) is int and 0 < v < 2**62),
+            ("pinned", lambda v: type(v) is bool),
+        ):
+            if key in body and not ok(body[key]):
+                raise DashboardError("invalid_board_request")
+        self.board_seen = (0.0, False)
+        return cast(dict[str, Any], self.boards[team][1](body))
 
     def release_claim(self, body: object) -> dict[str, Any]:
         """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
@@ -606,6 +673,9 @@ def fixture_backend(
     for name, path in pairs:
         document = json.loads(path.read_text(encoding="utf-8"))
         fixtures[name] = base.FixtureBackend(base.rebase(document, now) if now else document)
+    boards = {
+        n: boardlib.FixtureBoard(base, f.view, f.extras.get("board")) for n, f in fixtures.items()
+    }
     return TeamsBackend(
         {n: f.overview for n, f in fixtures.items()},
         mails={n: f.mail for n, f in fixtures.items()},
@@ -615,6 +685,7 @@ def fixture_backend(
         messengers={n: FixtureMessenger(f.recorded) for n, f in fixtures.items()},
         needs={n: f.needs for n, f in fixtures.items()},
         deciders={n: f.decide for n, f in fixtures.items()},
+        boards={n: (b.read, b.write) for n, b in boards.items()},
     )
 
 
@@ -655,6 +726,7 @@ def main(argv: list[str]) -> int:
                 messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
                 needs={n: read for n, (read, _) in owner.items()},
                 deciders={n: decide for n, (_, decide) in owner.items()},
+                boards={n: boardlib.kernel_board(load, h) for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [(n, Path(f)) for n, _, f in (item.partition("=") for item in args.fixtures)]

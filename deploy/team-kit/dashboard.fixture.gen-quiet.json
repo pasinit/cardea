@@ -308,6 +308,16 @@
       }
     },
     "calls": {},
-    "replies": []
+    "replies": [],
+    "board": {
+      "channels": [
+        "general",
+        "releases",
+        "ideas"
+      ],
+      "max_post_bytes": 2000,
+      "read": 0,
+      "posts": []
+    }
   }
 }

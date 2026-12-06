@@ -643,3 +643,70 @@ def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> Non
     assert call(b, "GET", "/needs")[0] == 200
     page = (KIT / "dashboard_needs.js").read_text()
     assert "innerHTML" not in page
+
+
+@pytest.mark.loopback
+def test_the_board_page_reads_and_writes_through_the_kernel_view() -> None:
+    module = teams()
+    pairs = [("dev", KIT / "dashboard.fixture.gen-busy.json")]
+    pairs += [("docs", KIT / "dashboard.fixture.gen-quiet.json")]
+    pairs += [("desk", KIT / "dashboard.fixture.gen-desk.json")]
+    b = module.fixture_backend(pairs)
+    status, found = call(b, "GET", "/api/board")
+    assert status == 200
+    assert {t["team"]: t["enabled"] for t in found["teams"]} == {
+        "dev": True,
+        "docs": True,
+        "desk": False,
+    }
+    assert call(b, "GET", "/api/board?team=desk")[1] == {"code": "board_disabled"}
+    status, over = call(b, "GET", "/api/board?team=dev")
+    assert status == 200 and over["new"] > 0
+    first = next(c for c in over["channels"] if c["name"] == "general")
+    assert first["new"] >= 1
+    status, listed = call(b, "GET", "/api/board?team=dev&view=posts&channel=general")
+    assert [p["title"] for p in listed["posts"]][-1] == "House rules for the board"
+    status, thread = call(b, "GET", "/api/board?team=dev&view=thread&post_id=4")
+    assert status == 200 and len(thread["replies"]) == 2
+    assert call(b, "GET", "/api/board?team=dev&view=posts")[1] == {"code": "invalid_query"}
+    assert call(b, "GET", "/api/board?team=dev&view=posts&channel=nope")[0] == 404
+    status, found = call(b, "GET", "/api/board?team=dev&view=search&query=cache")
+    assert [p["post_id"] for p in found["posts"]] == [5]
+    # Posting: the author is set by the backend, never by the caller.
+    post = {
+        "team": "dev",
+        "action": "post",
+        "channel": "general",
+        "title": "Hi",
+        "body": "From the owner",
+        "client_key": "k1",
+    }
+    status, made = call(b, "POST", "/api/board", post)
+    assert status == 200 and made["post"]["author"] == "owner" and made["receipt_id"]
+    assert call(b, "POST", "/api/board", post)[1]["post"]["post_id"] == made["post"]["post_id"]
+    assert call(b, "POST", "/api/board", {**post, "author": "x"})[1] == {
+        "code": "invalid_board_request"
+    }
+    reply = {"team": "dev", "action": "reply", "post_id": 4, "body": "ok", "client_key": "k2"}
+    assert call(b, "POST", "/api/board", reply)[1]["post"]["parent_id"] == 4
+    pin = {"team": "dev", "action": "pin", "post_id": 4, "pinned": True}
+    assert call(b, "POST", "/api/board", pin)[1]["post"]["pinned_by"] == "owner"
+    assert call(b, "POST", "/api/board", {"team": "dev", "action": "read"})[0] == 200
+    assert call(b, "GET", "/api/board?team=dev")[1]["new"] == 0
+    assert call(b, "POST", "/api/board", {**post, "team": "desk"})[1] == {"code": "board_disabled"}
+    assert call(b, "POST", "/api/board", {**post, "team": "zzz"})[0] == 404
+
+
+@pytest.mark.loopback
+def test_the_board_page_and_its_nav_entry_exist_only_when_a_board_is_on() -> None:
+    module = teams()
+    on = module.fixture_backend([("dev", KIT / "dashboard.fixture.gen-busy.json")])
+    status, page = call(on, "GET", "/")
+    assert status == 200 and '<a href="/board">Board</a>' in page
+    assert call(on, "GET", "/board")[0] == 200
+    off = module.fixture_backend([("desk", KIT / "dashboard.fixture.gen-desk.json")])
+    status, page = call(off, "GET", "/")
+    assert status == 200 and "/board" not in page and "board-nav" not in page
+    assert call(off, "GET", "/board")[0] == 404
+    script = (KIT / "dashboard_board.js").read_text()
+    assert "innerHTML" not in script and "author:" not in script

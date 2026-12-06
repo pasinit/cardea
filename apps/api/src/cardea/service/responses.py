@@ -1224,3 +1224,50 @@ class OwnerDecided(Wire):
     recorded_as: str = Field(description="The title of the decision record.")
     decision_record_id: str
     recorded_at: str
+
+
+class BoardOwnerChannel(Record):
+    name: str
+    new: int = Field(description="Posts by others after the owner's read marker.")
+
+
+class BoardOwnerView(StatusSection):
+    """`GET /v0.2/groups/{name}/board`: the board's channels and what is new to the owner."""
+
+    channels: list[BoardOwnerChannel]
+    new: int
+    max_post_bytes: int
+
+
+class BoardOwnerPosts(StatusSection):
+    """`GET /v0.2/groups/{name}/board/posts`: a channel's top-level posts, newest first."""
+
+    channel: str
+    posts: list[dict[str, JsonValue]]
+    next: int | None = Field(description="Pass as `before` for the next page.")
+
+
+class BoardOwnerThread(StatusSection):
+    """`GET /v0.2/groups/{name}/board/posts/{post_id}`: a post and its replies."""
+
+    post: dict[str, JsonValue]
+    replies: list[dict[str, JsonValue]]
+
+
+class BoardOwnerPostList(StatusSection):
+    """`GET /v0.2/groups/{name}/board/search`: matching posts, newest first."""
+
+    posts: list[dict[str, JsonValue]]
+
+
+class BoardOwnerWrote(StatusSection):
+    """A post or reply by the owner (author `owner`), with its receipt, or a changed pin."""
+
+    post: dict[str, JsonValue]
+    receipt_id: str | None = None
+
+
+class BoardOwnerRead(StatusSection):
+    """`POST /v0.2/groups/{name}/board/read`: the owner's read marker after the call."""
+
+    last_read_post_id: int
