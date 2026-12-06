@@ -97,9 +97,7 @@ def sent_within(rows: list[Mapping[str, Any]], at: datetime, window: timedelta) 
     return count
 
 
-def notify(
-    database: Database, sender: Sender, clock: Callable[[], datetime]
-) -> int:
+def notify(database: Database, sender: Sender, clock: Callable[[], datetime]) -> int:
     """One pass: send what is due, within the rate limit. Returns the notices sent."""
     at = clock()
     with database.read() as conn:

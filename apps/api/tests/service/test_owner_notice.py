@@ -43,7 +43,8 @@ class Store:
             row = conn.exec_driver_sql(
                 "SELECT data_json FROM records WHERE record_id=?", (record_id,)
             ).one()
-        return json.loads(row[0])
+        found: dict[str, Any] = json.loads(row[0])
+        return found
 
 
 class Sender:
