@@ -177,40 +177,108 @@ function history() {
 }
 
 // What the grants mean in plain words; a grant not listed here is shown as the kernel names it.
+const KINDS = {
+  repo: "Work in the repository",
+  read: "Read",
+};
+const RECORD_ACTIONS = {
+  create: "Create", update: "Update", transition: "Change the state of", read: "Read", attach: "Attach to",
+};
+const POOLS = {
+  tl: "the team lead", pe: "the principal engineer", pm: "the product manager", ux: "the UX designer",
+};
+const OPERATIONS = {
+  "env.try": "Run tests in a throwaway environment",
+  "email.send": "Send email to the client",
+};
+
 function describe(operation) {
+  if (OPERATIONS[operation]) return OPERATIONS[operation];
   const colon = operation.indexOf(":");
   const kind = colon < 0 ? operation : operation.slice(0, colon);
   const scope = colon < 0 ? "" : operation.slice(colon + 1);
-  const words = {
-    mail: ["Send mail", "to"],
-    repo: ["Work in the repository", ""],
-    record: ["Change work items", "in"],
-    read: ["Read", ""],
-    env: ["Run tests", "in"],
-    vcs: ["Change pull requests", "in"],
-  };
-  const w = words[kind];
-  if (!w) return [`Other permission: ${operation}`, "Everything it covers"];
-  return [w[0], scope ? (w[1] ? `${w[1]} ${scope}` : scope) : "Everything"];
+  if (kind === "mail" && scope) {
+    const pool = scope.split(".").pop();
+    return `Send mail to ${POOLS[pool] || scope}`;
+  }
+  if (kind === "record" && scope.includes("/")) {
+    const [collection, action] = scope.split("/");
+    return `${RECORD_ACTIONS[action] || action} ${collection} items`;
+  }
+  if (KINDS[kind]) return scope ? `${KINDS[kind]} ${scope}` : KINDS[kind];
+  return `Other permission: ${operation}`;
 }
 
 // The kernel's reasons, in plain words; the page shows what the kernel says and computes nothing.
 const WHY_NOT = {
-  paused: "Not allowed: the team is paused",
-  not_granted: "Not allowed: not granted",
-  expired: "Not allowed: expired",
+  paused: "The team is paused",
+  not_granted: "Not granted",
+  expired: "Expired",
 };
+
+let permFilter = "all";
+
+function statusOf(p) {
+  return el("span", p.allowed ? "\u2713 Allowed" : "\u2717 Not allowed", p.allowed ? "b ok" : "b no");
+}
+
+function whyOf(p) {
+  return p.allowed ? "" : WHY_NOT[p.reason] || "";
+}
 
 function capabilities() {
   const target = document.getElementById("cap-body");
+  keepOpen([target], () => drawCapabilities(target));
+}
+
+function drawCapabilities(target) {
   const list = detail.permissions;
-  if (!list.length) return target.replaceChildren(note("This member has no permissions."));
-  const rows = list.map((p) => {
-    const [action, scope] = describe(p.operation);
-    const status = p.allowed ? "Allowed" : WHY_NOT[p.reason] || "Not allowed";
-    return [action, scope, el("span", status, p.allowed ? "ok" : "no")];
+  if (!list.length) return target.replaceChildren(note("This member has no permissions yet."));
+  const allowed = list.filter((p) => p.allowed).length;
+  const filters = [["all", `All ${list.length}`], ["yes", `Allowed ${allowed}`], ["no", `Not allowed ${list.length - allowed}`]];
+  const bar = el("div", null, "filter");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Filter permissions");
+  filters.forEach(([key, label]) => {
+    const button = el("button", label);
+    button.dataset.key = `perm-${key}`;
+    button.setAttribute("aria-pressed", String(permFilter === key));
+    button.addEventListener("click", () => {
+      permFilter = key;
+      capabilities();
+    });
+    bar.append(button);
   });
-  target.replaceChildren(table(["Action", "Scope", "Status"], rows));
+  const shown = list.filter((p) => permFilter === "all" || (permFilter === "yes") === p.allowed);
+  const name = (p) => {
+    const box = el("div");
+    box.append(el("b", describe(p.operation)), el("br"), el("code", p.operation));
+    return box;
+  };
+  const cards = el("ul", null, "pcards");
+  shown.forEach((p) => {
+    const li = el("li");
+    li.append(name(p), statusOf(p));
+    if (whyOf(p)) li.append(el("div", whyOf(p), "muted"));
+    cards.append(li);
+  });
+  const wrap = el("div", null, "ptable");
+  const t = el("table");
+  const head = el("tr");
+  ["Permission", "Status", "Why"].forEach((h) => head.append(el("th", h)));
+  t.append(head);
+  shown.forEach((p) => {
+    const r = el("tr");
+    const a = el("td");
+    a.append(name(p));
+    const b = el("td");
+    b.append(statusOf(p));
+    r.append(a, b, el("td", whyOf(p) || "\u2014", "muted"));
+    t.append(r);
+  });
+  wrap.append(t);
+  target.replaceChildren(bar, cards, wrap);
+  if (!shown.length) target.append(note("No permissions match this filter."));
   if (detail.permissions_truncated) target.append(note(`${detail.permissions_truncated} more not shown.`));
   target.append(note("What a run of this member could do now, as the kernel decides it. The kernel checks every call again as it happens."));
 }
