@@ -1994,6 +1994,78 @@
         "title": "ContextCall",
         "type": "object"
       },
+      "DeadMailActed": {
+        "additionalProperties": false,
+        "description": "`POST /v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}`: what was recorded.",
+        "properties": {
+          "action": {
+            "enum": [
+              "retry",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "delivery_id": {
+            "title": "Delivery Id",
+            "type": "integer"
+          },
+          "receipt_id": {
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "retry_delivery_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The fresh delivery a retry queued.",
+            "title": "Retry Delivery Id"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "action",
+          "retry_delivery_id",
+          "receipt_id",
+          "recorded_at"
+        ],
+        "title": "DeadMailActed",
+        "type": "object"
+      },
+      "DeadMailAction": {
+        "additionalProperties": false,
+        "description": "`POST /v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}`: retry or discard.",
+        "properties": {
+          "action": {
+            "enum": [
+              "retry",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "DeadMailAction",
+        "type": "object"
+      },
       "DecisionRequest": {
         "additionalProperties": false,
         "description": "`POST /v0.2/approvals/{request_id}/decision`. `decision_id` is the idempotency key.",
@@ -4626,6 +4698,14 @@
             "title": "As Of",
             "type": "string"
           },
+          "dead_mail": {
+            "description": "Undeliverable mail not yet retried or discarded, oldest first. Team health, not waiting: it never counts in `waiting_count`.",
+            "items": {
+              "$ref": "#/components/schemas/NeedsOwnerDeadMail"
+            },
+            "title": "Dead Mail",
+            "type": "array"
+          },
           "group": {
             "title": "Group",
             "type": "string"
@@ -4682,9 +4762,51 @@
           "questions",
           "updates",
           "waiting_count",
+          "dead_mail",
           "truncated"
         ],
         "title": "NeedsOwner",
+        "type": "object"
+      },
+      "NeedsOwnerDeadMail": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "description": "How many runs received it without succeeding.",
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "delivery_id": {
+            "title": "Delivery Id",
+            "type": "integer"
+          },
+          "failed_at": {
+            "title": "Failed At",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "recipient": {
+            "title": "Recipient",
+            "type": "string"
+          },
+          "title": {
+            "description": "The first text of the message, shortened.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery_id",
+          "message_id",
+          "recipient",
+          "attempts",
+          "title",
+          "failed_at"
+        ],
+        "title": "NeedsOwnerDeadMail",
         "type": "object"
       },
       "NeedsOwnerItem": {
@@ -13202,6 +13324,202 @@
           }
         ],
         "summary": "Needs Owner View"
+      }
+    },
+    "/v0.2/groups/{name}/needs-owner/dead-mail/{delivery_id}": {
+      "post": {
+        "description": "The owner retries or discards undeliverable mail; each leaves a receipt.",
+        "operationId": "needs_owner_dead_mail_v0_2_groups__name__needs_owner_dead_mail__delivery_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Delivery Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeadMailAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeadMailActed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Needs Owner Dead Mail"
       }
     },
     "/v0.2/groups/{name}/needs-owner/{record_id}/decision": {
