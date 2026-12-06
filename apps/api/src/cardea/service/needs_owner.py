@@ -65,7 +65,9 @@ def _view(row: sa.RowMapping) -> dict[str, Any]:
     return {
         "record_id": row["record_id"],
         "kind": "mock" if version is not None else "question",
-        "needed": (f"Approve mock v{version}: {title}" if version else f"Answer a question: {title}"),
+        "needed": (
+            f"Approve mock v{version}: {title}" if version else f"Answer a question: {title}"
+        ),
         "title": title,
         "mock_version": version,
         "mock_url": url if version and isinstance(url, str) and URL.match(url) else None,
