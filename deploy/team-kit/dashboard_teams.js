@@ -656,14 +656,44 @@ function selectTeam(name) {
   draw();
 }
 
+// One card per team: its state, how many members work, and the work in flight.
+function teamCard(team) {
+  const state = team.state || "stalled";
+  const card = el("article", null, `tcard state-${state}`);
+  const head = el("h3", team.name);
+  head.append(el("span", team.state || "unreadable", `state state-${state}`));
+  card.append(head);
+  const view = team.view;
+  if (!view) return card.append(el("p", "Could not be read.", "bad")), card;
+  const members = allMembers(view);
+  const working = members.filter(({ m }) => m.active_task_id).length;
+  let open = 0;
+  let review = 0;
+  view.collections.filter((c) => c.status === "ok").forEach((c) => {
+    const by = c.by_state || {};
+    review += by.in_review || 0;
+    open += (by.open || 0) + (by.ready || 0) + (by.in_progress || 0) + (by.in_review || 0);
+  });
+  card.append(el("p", `${working} of ${members.length} members working`));
+  card.append(el("p", `${open} work items open, ${review} in review`));
+  return card;
+}
+
+function overviewCards() {
+  const box = document.getElementById("overview");
+  if (box) box.replaceChildren(...teams.map(teamCard));
+}
+
 function tabs() {
+  overviewCards();
   const bar = document.getElementById("tabs");
   bar.replaceChildren(
     ...teams.map((team) => {
-      const tab = el("button", team.name);
+      const tab = el("button");
       tab.setAttribute("role", "tab");
       tab.setAttribute("aria-selected", String(team.name === selected));
       const state = team.state || "unreadable";
+      tab.append(el("i", null, `dot state-${team.state || "stalled"}`), document.createTextNode(team.name));
       tab.append(el("span", state, `state state-${team.state || "stalled"}`));
       tab.addEventListener("click", () => selectTeam(team.name));
       return tab;
