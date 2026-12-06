@@ -1181,3 +1181,31 @@ class MailboxMessage(Wire):
     """`GET /v0.2/mailbox/{message_id}`: one message with its delivery history."""
 
     message: MailMessage
+
+
+class NeedsOwnerItem(Record):
+    record_id: str
+    kind: Literal["mock", "question"]
+    needed: str = Field(description="What is needed, e.g. `Approve mock v1: <title>`.")
+    title: str
+    mock_version: int | None
+    mock_url: str | None = Field(description="Where the item says its mock can be opened.")
+    waiting_since: str | None
+    state: str | None
+
+
+class NeedsOwner(StatusSection):
+    """`GET /v0.2/groups/{name}/needs-owner`: the work items whose turn is the owner's."""
+
+    items: list[NeedsOwnerItem] = Field(description="Longest wait first.")
+    truncated: int
+
+
+class OwnerDecided(Wire):
+    """`POST /v0.2/groups/{name}/needs-owner/{record_id}/decision`: what was recorded."""
+
+    record_id: str
+    decision: Literal["approve", "request_changes", "answer"]
+    recorded_as: str = Field(description="The title of the decision record.")
+    decision_record_id: str
+    recorded_at: str

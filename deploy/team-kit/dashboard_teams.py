@@ -56,6 +56,8 @@ STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
     "/": ("dashboard_teams.html", "text/html; charset=utf-8"),
+    "/needs": ("dashboard_needs.html", "text/html; charset=utf-8"),
+    "/dashboard_needs.js": ("dashboard_needs.js", "text/javascript; charset=utf-8"),
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
     "/dashboard_settings.js": ("dashboard_settings.js", "text/javascript; charset=utf-8"),
     "/dashboard_teams.js": ("dashboard_teams.js", "text/javascript; charset=utf-8"),
@@ -86,6 +88,10 @@ def error_code(error: Exception) -> str:
     return code if isinstance(code, str) and NAME.match(code) else "unreachable"
 
 
+DECISIONS = ("approve", "request_changes", "answer")
+MAX_COMMENT = 4000
+
+
 class TeamsBackend:
     """Reads every team's overview; `sources` maps a team name to a function returning its view.
 
@@ -104,7 +110,10 @@ class TeamsBackend:
         preview_controls: bool = False,
         releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
         messengers: dict[str, Any] | None = None,
+        needs: dict[str, Callable[[], dict[str, Any]]] | None = None,
+        deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
     ) -> None:
+        self.needers, self.deciders = needs or {}, deciders or {}
         self.messengers = messengers or {}
         self.sources, self.mails = sources, mails or {}
         self.releases = releases or {}
@@ -215,6 +224,45 @@ class TeamsBackend:
             raise DashboardError("unknown_team", 404)
         read = self.mails.get(team)
         return read(query) if read else {"total": 0, "items": [], "next": None}
+
+    def _needs_of(self, name: str) -> dict[str, Any]:
+        try:
+            read = self.needers[name]
+            return {"team": name, "items": read()["items"]}
+        except Exception as error:  # one unreachable team must not hide the others
+            return {"team": name, "error": error_code(error)}
+
+    def needs(self) -> dict[str, Any]:
+        """Every team's work items waiting on the owner, as the kernel's view of each says:
+        `{teams: [{team, items | error}], count}`, nothing derived here."""
+        with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
+            teams = list(pool.map(self._needs_of, self.sources))
+        return {"teams": teams, "count": sum(len(t.get("items", [])) for t in teams)}
+
+    def decide(self, body: object) -> dict[str, Any]:
+        """The owner's decision on one item, `{team, record_id, decision, comment}`; the
+        kernel records it and refuses anyone but the team's supervisor."""
+        wanted = {"team", "record_id", "decision", "comment"}
+        if not isinstance(body, dict) or set(body) != wanted:
+            raise DashboardError("invalid_decision")
+        team, record_id = body["team"], body["record_id"]
+        decision, comment = body["decision"], body["comment"]
+        if not isinstance(team, str) or team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(record_id, str)
+            and RECORD.fullmatch(record_id)
+            and decision in DECISIONS
+            and isinstance(comment, str)
+            and len(comment) <= MAX_COMMENT
+        ):
+            raise DashboardError("invalid_decision")
+        if decision != "approve" and not comment.strip():
+            raise DashboardError("comment_required")
+        decide = self.deciders.get(team)
+        if decide is None:
+            raise DashboardError("decision_unavailable", 404)
+        return decide(record_id, decision, comment.strip())
 
     def release_claim(self, body: object) -> dict[str, Any]:
         """Release one stuck claim as the team's supervisor; the kernel refuses anyone else."""
@@ -521,6 +569,27 @@ def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]
     return release
 
 
+def kernel_needs(
+    host_file: Path,
+) -> tuple[Callable[[], dict[str, Any]], Callable[[str, str, str], dict[str, Any]]]:
+    """One team's waiting-on-owner view, and the owner's decision, as its supervisor."""
+    kit = load("teamkit")
+    host = kit.load_host(host_file)
+    namespace, group, _, _ = kit._names(host)
+
+    def call(action: Callable[[Any], dict[str, Any]]) -> dict[str, Any]:
+        kernel = kit.client(host)
+        try:
+            return action(base.KernelBackend(kernel.request, namespace, group))
+        finally:
+            kernel.close()
+
+    return (
+        lambda: call(lambda b: b.needs()),
+        lambda record_id, decision, comment: call(lambda b: b.decide(record_id, decision, comment)),
+    )
+
+
 def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
     """A recorded overview, without the fixture's own data (`dashboard.EXTRAS`)."""
     view = base.FixtureBackend(json.loads(path.read_text())).overview()
@@ -544,6 +613,8 @@ def fixture_backend(
         details={n: f.detail for n, f in fixtures.items()},
         preview_controls=preview_controls,
         messengers={n: FixtureMessenger(f.recorded) for n, f in fixtures.items()},
+        needs={n: f.needs for n, f in fixtures.items()},
+        deciders={n: f.decide for n, f in fixtures.items()},
     )
 
 
@@ -572,6 +643,7 @@ def main(argv: list[str]) -> int:
     try:
         if args.teams:
             kernels = {n: kernel_source(h) for n, h in read_teams(args.teams)}
+            owner = {n: kernel_needs(h) for n, h in read_teams(args.teams)}
             backend = TeamsBackend(
                 {n: read for n, (read, _) in kernels.items()},
                 {n: mail for n, (_, mail) in kernels.items()},
@@ -581,6 +653,8 @@ def main(argv: list[str]) -> int:
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
                 releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
                 messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
+                needs={n: read for n, (read, _) in owner.items()},
+                deciders={n: decide for n, (_, decide) in owner.items()},
             )
         else:
             pairs = [(n, Path(f)) for n, _, f in (item.partition("=") for item in args.fixtures)]
