@@ -53,6 +53,11 @@
   .row select { font: inherit; min-height: 44px; padding: 0 .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
   .post h3 a { min-height: 44px; }
   .post .body { white-space: pre-wrap; margin: .3rem 0; }
+  html, body { overflow-x: hidden; }
+  .search input, .row select, .row, .top, .search, main, .post, .replies, .banner, .chip { min-width: 0; max-width: 100%; }
+  .row select { max-width: 100%; text-overflow: ellipsis; }
+  .post .body, .meta, .post h3 { overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+  .replies { margin-left: .4rem; }
   button[disabled] { opacity: .6; cursor: default; }
 </style>
 </head>
