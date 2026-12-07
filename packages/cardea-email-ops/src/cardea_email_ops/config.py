@@ -157,6 +157,21 @@ class InboundConfig(Record):
     window_days: Annotated[int, Field(strict=True, ge=1, le=30)] = 7
 
 
+class OwnerNoticeConfig(Record):
+    """The kernel's own mail to the owner when a work item waits on the owner: one notice
+    when the wait starts and one reminder `reminder_hours` later if it still waits. `to`
+    is a recipient alias; the notices share `rate_limit` (a pass sends no more than it
+    allows per window). `dashboard_url` is the page the mail links to. `mock_dir` (optional)
+    holds the item's mocks as `<record_id>*.png` or `<record_id>*.html`, attached within
+    the attachment limits."""
+
+    to: Alias
+    dashboard_url: Annotated[str, Field(strict=True, pattern=r"^https://[^\s]{1,300}$")]
+    rate_limit: RateLimit
+    reminder_hours: Annotated[int, Field(strict=True, ge=1, le=720)] = 24
+    mock_dir: Path | None = None
+
+
 class EmailConfig(Record):
     transport: Annotated[AgentMailTransport | SmtpImapTransport, Field(discriminator="kind")]
     recipients: Annotated[dict[Alias, Address], Field(min_length=1, max_length=64)]
@@ -165,6 +180,7 @@ class EmailConfig(Record):
     max_reply_bytes: Annotated[int, Field(strict=True, ge=256, le=12288)] = 8192
     attachments: AttachmentLimits = AttachmentLimits()
     inbound: InboundConfig | None = None
+    owner_notice: OwnerNoticeConfig | None = None
 
     @model_validator(mode="after")
     def known_aliases(self) -> Self:
@@ -176,6 +192,8 @@ class EmailConfig(Record):
                 raise ValueError(f"role {role} names unknown recipients {sorted(unknown)}")
         if self.inbound is not None and set(self.inbound.senders) - set(self.recipients):
             raise ValueError("inbound names unknown recipients")
+        if self.owner_notice is not None and self.owner_notice.to not in self.recipients:
+            raise ValueError("owner_notice names an unknown recipient")
         return self
 
     def address(self, alias: str) -> str | None:

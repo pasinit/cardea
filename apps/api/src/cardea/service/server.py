@@ -7,7 +7,7 @@ import socket
 import ssl
 import stat
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import version
 from uuid import uuid4
 
@@ -20,11 +20,12 @@ from cardea.hosts.debian import DebianHost
 from cardea.runtime.agent_session import ClaudeAgentSession
 from cardea.runtime.harness import Harness
 from cardea.runtime.opencode import OpenCodeHarness, Price
-from cardea.service import board, journal, mailbox, repositories
+from cardea.service import board, journal, mailbox, owner_notice, repositories
 from cardea.service import harnesses as registry
 from cardea.service.app import create_app
 from cardea.service.auth import Authentication, IdentityProvider
 from cardea.service.confined import ConfinedAgentSession, Workers
+from cardea.service.content_gate import Gate
 from cardea.service.database import Database, Fault, borrow, private_file, service_lock
 from cardea.service.host_runtime import HostRuntime
 from cardea.service.kernel import Kernel
@@ -36,6 +37,35 @@ from cardea.service.replies import ReplyPoller
 from cardea.service.runtime import Runtime
 
 log = logging.getLogger(__name__)
+
+
+def start_owner_notices(kernel: Kernel) -> None:
+    """The owner-notice job (off without the optional email component and its
+    `owner_notice` configuration): the kernel mails the owner when an item waits on them."""
+    try:
+        from cardea_email_ops.owner_notice import build
+    except ImportError:
+        return
+    gate_config = kernel.content_gate
+
+    def allowed(texts: Mapping[str, str]) -> bool:
+        # Fails closed: without a content gate nothing leaves the host.
+        return gate_config is not None and not Gate.load(gate_config).check(texts=texts)
+
+    sender = build(allowed)
+    if sender is None:
+        return
+
+    def run() -> None:
+        timer = threading.Event()
+        while True:
+            try:
+                owner_notice.notify(kernel.database, sender, now)
+            except Exception:
+                log.exception("periodic owner notice failed")
+            timer.wait(60)
+
+    threading.Thread(target=run, name="cardea-owner-notice", daemon=True).start()
 
 
 def api_config(app: ASGIApp) -> uvicorn.Config:
@@ -314,6 +344,7 @@ def serve(
                         timer.wait(30)
 
                 threading.Thread(target=reconcile, name="cardea-reconcile", daemon=True).start()
+            start_owner_notices(kernel)
             poller = ReplyPoller(kernel)
             if poller.names():
 
