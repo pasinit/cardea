@@ -47,8 +47,9 @@
   .release input { margin: .2rem 0; }
   .release button { margin-right: .3rem; }
   caption { text-align: left; }
+  th, td { border-bottom: 1px solid var(--sunken); }
   .who { display: inline-block; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 4px; font-size: .85rem; font-weight: 600; }
-  .who-dev { color: var(--accent); } .who-ux { color: #8250df; } .who-pe { color: var(--ok); }
+  .who-dev { color: var(--accent); } .who-ux { color: var(--accent); } .who-pe { color: var(--ok); }
   .who-tl { color: var(--warn); } .who-owner { color: var(--bad); } .who-merger { color: var(--text); }
   .wait-table { min-width: 36rem; }
   .wait-table th, .wait-table td { white-space: nowrap; padding-right: 1rem; }
@@ -62,6 +63,11 @@
   #messagebox .bad { margin: .5rem 0 0; }
   #messagebox .reply { border-left: 3px solid var(--line); padding-left: .6rem; margin: 0 0 .5rem; }
   #messagebox .reply pre { margin: .1rem 0 0; font: inherit; }
+  #messagebox label { display: block; font-weight: 600; margin: .5rem 0 .25rem; }
+  #messagebox .send:disabled, #messagebox select:disabled, #messagebox textarea:disabled { opacity: .55; cursor: not-allowed; }
+  #messagebox textarea:focus-visible, #messagebox .send:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #messagebox .ok { margin: .5rem 0 0; }
+  #messagebox .reply pre { margin: .1rem 0 0; font: inherit; white-space: pre-wrap; }
   @media (max-width: 600px) {
     #messagebox .composer { max-width: none; }
     #messagebox .send { width: 100%; }
@@ -72,6 +78,18 @@
     .filters > * { flex: 1 1 100%; }
     .wait-filter { flex-direction: column; align-items: stretch; }
     .wait-filter select { width: 100%; }
+  }
+  .scroll { overflow-x: visible; }
+  .state, .who { font-weight: 600; }
+  table.stack td { border-top: 1px solid var(--line); }
+  @media (max-width: 600px) {
+    table.stack thead, table.stack tr:first-child:has(th) { display: none; }
+    table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+    table.stack tr { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; padding: 8px 12px; }
+    table.stack td { border: 0; padding: 2px 0; }
+    table.stack td::before { content: attr(data-l) ": "; color: var(--muted); font-weight: 600; }
+    .wait-table { min-width: 0; }
+    table.stack caption { display: block; width: 100%; margin-bottom: 8px; }
   }
 </style>
 </head>
