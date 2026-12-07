@@ -1,0 +1,7 @@
+/* The dashboard's one stylesheet, linked by every page before its own <style>.
+
+   Shared design tokens (colours light and dark, type scale, spacing), the navigation and
+   the components every page uses live here, once. A page's own <style> keeps only what is
+   specific to that page. */
+
+* { box-sizing: border-box; }

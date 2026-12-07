@@ -66,6 +66,19 @@ def test_two_teams_render_side_by_side() -> None:
     assert "display: flex" in (KIT / "dashboard_teams.html").read_text()
 
 
+@pytest.mark.loopback
+def test_every_page_links_the_one_shared_stylesheet() -> None:
+    status, css = call(backend(), "GET", "/dashboard.css")
+    assert status == 200 and "box-sizing" in str(css)
+    pages = sorted(KIT.glob("dashboard_*.html"))
+    assert len(pages) >= 5
+    for path in pages:
+        page = path.read_text()
+        # Linked before the page's own <style>, so a page can still refine it.
+        link = page.index('<link rel="stylesheet" href="/dashboard.css">')
+        assert link < page.index("<style>"), path.name
+
+
 def raising(error: Exception) -> Any:
     def read() -> dict[str, Any]:
         raise error
