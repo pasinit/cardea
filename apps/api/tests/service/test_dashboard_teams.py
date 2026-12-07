@@ -719,6 +719,7 @@ def test_the_board_page_and_its_nav_entry_exist_only_when_a_board_is_on() -> Non
     assert "innerHTML" not in script and "author:" not in script
 
 
+@pytest.mark.loopback
 def test_shared_stylesheet_is_served_and_linked_by_every_page() -> None:
     assert ".nav a" in (KIT / "dashboard.css").read_text()
     for name in ("teams", "needs", "board", "settings", "member"):
