@@ -270,8 +270,13 @@ const UNREACHABLE = [
 ];
 
 // A plain-words alert for a failed read: headline, cause, next step, the raw code in small text, and a retry.
+function showForm(on) {
+  document.querySelectorAll("nav.jump, #form, #actions, #pvbox").forEach((node) => (node.hidden = !on));
+}
+
 function explain(error) {
   const code = String(error.message || "");
+  showForm(code !== "settings_unavailable");
   const known = REFUSALS[code] || (/^(kernel|forbidden|denied|refused)/.test(code) ? REFUSALS.not_supervisor : null);
   const [headline, cause, todo] = known || UNREACHABLE;
   const box = el("div", null, "alert");
@@ -293,6 +298,7 @@ async function load() {
   setBusy(true);
   try {
     current = (await call("GET", `/api/settings?team=${encodeURIComponent(team())}`)).settings;
+    showForm(true);
     fill(current);
     document.getElementById("status").replaceChildren();
     document.getElementById("preview").textContent = "No preview yet.";

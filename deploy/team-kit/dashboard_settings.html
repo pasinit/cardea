@@ -51,6 +51,7 @@
   #actions.actions { margin-top: 0; }
   .alert .headline { font-weight: 700; color: var(--bad); }
   .alert .code { color: var(--muted); font-size: .8rem; }
+  [hidden] { display: none !important; }
   .retry { margin-top: .5rem; }
   @media (max-width: 600px) { .retry { width: 100%; } }
   .back:focus-visible { outline-offset: -3px; }
@@ -70,7 +71,7 @@
 </nav>
 <form id="form" autocomplete="off"></form>
 <div id="actions" class="actions"></div>
-<section aria-labelledby="pv">
+<section id="pvbox" aria-labelledby="pv">
 <h2 id="pv">Preview</h2>
 <pre id="preview">No preview yet.</pre>
 </section>
