@@ -269,7 +269,7 @@ const UNREACHABLE = [
   "try again in a minute; if it keeps failing, tell the owner.",
 ];
 
-// A plain-words alert for a failed read: headline, cause, next step, the raw code in small text, and a retry.
+// Hide the form and its controls unless settings loaded. A plain-words alert for a failed read: headline, cause, next step, the raw code in small text, and a retry.
 function showForm(on) {
   document.querySelectorAll("nav.jump, #form, #actions, #pvbox").forEach((node) => (node.hidden = !on));
 }
