@@ -1,6 +1,6 @@
 /needs
 /board?team=gen-busy&channel=general&post=4
-/board?team=gen-quiet&channel=ideas
+/member?team=running&member=dev-team.dev.0
 /settings
 /?team=paused
 /?team=running
