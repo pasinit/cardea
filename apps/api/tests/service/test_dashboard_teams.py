@@ -328,7 +328,8 @@ def test_the_page_has_the_paused_banner_states_and_phone_layout() -> None:
     assert "Checking team status…" in page and 'role="status"' in page
     assert 'setAttribute("role", "status")' in script and 'el("time"' in script
     assert "innerHTML" not in script and "Cannot read this team's" not in script
-    assert "min-height: 44px" in (page + CSS) and ":focus-visible" in (page + CSS) and "padding: 16px" in (page + CSS)
+    both = page + CSS
+    assert "min-height: 44px" in both and ":focus-visible" in both and "padding: 16px" in both
 
 
 @pytest.mark.loopback
