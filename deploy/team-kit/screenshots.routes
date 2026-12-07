@@ -4,5 +4,4 @@
 /settings
 /?team=paused
 /?team=running
-/?team=stalled
 /member?team=running&member=dev-team.dev.0
