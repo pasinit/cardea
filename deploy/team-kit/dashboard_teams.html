@@ -84,12 +84,6 @@
   .wait-table th, .wait-table td { white-space: nowrap; padding-right: 1rem; }
   .wait-filter { display: flex; align-items: center; gap: .5rem; }
   .stale { color: #b42318; font-weight: 600; }
-  .top { background: #fff; border-bottom: 1px solid #d8dee4; margin: -1rem -1rem 1rem; }
-  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .brand { font-weight: 700; padding: .7rem 0; }
-  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: #57606a; text-decoration: none; border-bottom: 3px solid transparent; }
-  .top a[aria-current] { color: #1f2328; border-color: #0969da; font-weight: 600; }
-  .top a:focus-visible { outline: 3px solid #0969da; outline-offset: -3px; }
   #messagebox .composer { background: #fff; border: 1px solid #d8dee4; border-radius: 10px; padding: .75rem 1rem; max-width: 28rem; }
   #messagebox label { display: block; font-weight: 600; margin: .5rem 0 .25rem; }
   #messagebox select, #messagebox textarea { font: inherit; width: 100%; padding: .4rem .5rem; border: 1px solid #d0d7de; border-radius: 6px; }
@@ -105,8 +99,7 @@
   @media (max-width: 600px) {
     #messagebox .composer { max-width: none; }
     #messagebox .send { width: 100%; }
-    .top { margin: -16px -16px 16px; }
-    .hide-sm { display: none; }
+      .hide-sm { display: none; }
     .wait-table { min-width: 0; }
     .wait-table th, .wait-table td { white-space: normal; padding-right: .5rem; }
     body { margin: 0; padding: 16px; font-size: 15px; }
@@ -116,10 +109,15 @@
     .wait-filter { flex-direction: column; align-items: stretch; }
     .wait-filter select { width: 100%; min-height: 44px; }
   }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+  .nav a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--link, #0969da); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg, #1b1f24); color: var(--fg, #1b1f24); font-weight: 600; }
+  .nav a:focus-visible { outline: 3px solid var(--link, #0969da); outline-offset: 2px; }
+  .nav .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link, #0969da); color: #fff; }
 </style>
 </head>
 <body>
-<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/" aria-current="page">Teams</a><a href="/needs">Needs you</a><!--board-nav--><a href="/settings">Settings</a></nav></div></header>
+<nav class="nav" aria-label="Main"><a href="/" aria-current="page">Teams</a><a href="/needs">Needs you</a><!--board-nav--><a href="/settings">Settings</a></nav>
 <h1>Teams</h1>
 <div id="tabs" role="tablist">Loading…</div>
 <div id="controls"></div>

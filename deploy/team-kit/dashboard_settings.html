@@ -11,11 +11,6 @@
   html, body { overflow-x: hidden; max-width: 100%; }
   body { font: 14px/1.4 system-ui, sans-serif; margin: 0; color: var(--text); background: var(--bg); overflow-wrap: anywhere; }
   @media (max-width: 600px) { body { font-size: 15px; } }
-  .top { background: var(--card); border-bottom: 1px solid var(--line); }
-  .top div { max-width: 64rem; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-  .brand { font-weight: 700; padding: .7rem 0; }
-  .top a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
-  .top a[aria-current] { color: var(--text); border-color: var(--link); font-weight: 600; }
   main { max-width: 64rem; margin: 0 auto; padding: 16px; }
   h1 { font-size: 1.3rem; margin: .5rem 0; }
   h2 { font-size: 1rem; margin: 0 0 .2rem; }
@@ -54,10 +49,15 @@
   .retry { margin-top: .5rem; }
   @media (max-width: 600px) { .retry { width: 100%; } }
   .back:focus-visible { outline-offset: -3px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+  .nav a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--link, #0969da); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg, #1b1f24); color: var(--fg, #1b1f24); font-weight: 600; }
+  .nav a:focus-visible { outline: 3px solid var(--link, #0969da); outline-offset: 2px; }
+  .nav .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link, #0969da); color: #fff; }
 </style>
 </head>
 <body>
-<header class="top"><div><span class="brand">Team console</span><nav aria-label="Main"><a href="/">Teams</a><a href="/needs">Needs you</a><!--board-nav--><a href="/settings" aria-current="page">Settings</a></nav></div></header>
+<nav class="nav" aria-label="Main"><a href="/">Teams</a><a href="/needs">Needs you</a><!--board-nav--><a href="/settings" aria-current="page">Settings</a></nav>
 <main>
 <a class="back" href="/">← Back to teams</a>
 <h1>Team settings</h1>
