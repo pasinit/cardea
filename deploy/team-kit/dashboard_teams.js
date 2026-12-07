@@ -9,14 +9,15 @@ function el(tag, text, className) {
 }
 
 function table(head, rows) {
-  const t = el("table");
+  const t = el("table", null, "stack");
   const tr = el("tr");
   head.forEach((h) => tr.append(el("th", h)));
   t.append(tr);
   rows.forEach((row) => {
     const r = el("tr");
-    row.forEach((cell) => {
+    row.forEach((cell, i) => {
       const td = el("td", cell instanceof Node || cell === null || cell === undefined ? null : cell);
+      td.dataset.l = head[i];
       if (cell instanceof Node) td.append(cell);
       else if (cell === null || cell === undefined) td.textContent = "-";
       r.append(td);
