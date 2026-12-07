@@ -25,6 +25,7 @@ from cardea.service.responses import GroupOverview
 __all__ = ["kernel", "session"]  # the fixtures the tests below ask for
 
 KIT = Path(__file__).resolve().parents[4] / "deploy" / "team-kit"
+CSS = (KIT / "dashboard.css").read_text()
 SECTIONS = ("members", "collections", "mailbox", "approvals", "spend", "journal")
 
 
@@ -349,8 +350,8 @@ def test_the_page_shows_a_paused_team_in_plain_words_in_reading_order() -> None:
         "Try again",
     ):
         assert text in script
-    assert "min-height: 44px" in page and ":focus-visible" in page
-    assert "max-width: 600px" in page and "padding: 16px" in page
+    assert "min-height: 44px" in (page + CSS) and ":focus-visible" in (page + CSS)
+    assert "max-width: 600px" in page and "padding: 16px" in (page + CSS)
     assert "innerHTML" not in script and "principal_disabled" not in script
     # The only unconditional tab stop before Work and Mail is the retry button, made on demand.
     assert page.index("<button") > page.index('id="mailbox"')
