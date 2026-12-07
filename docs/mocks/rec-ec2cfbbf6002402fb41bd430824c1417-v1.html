@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock v1: Team console visual system and all pages</title>
+<style>
+:root{--bg:#f6f8fa;--surface:#fff;--sunken:#eef1f4;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--accent:#0969da;--accent-fg:#fff;--accent-soft:#ddf4ff;
+--ok:#1a7f37;--ok-soft:#dafbe1;--bad:#c4281c;--bad-soft:#ffebe9;--warn:#8a5a00;--warn-soft:#fff8c5;--radius:10px;--shadow:0 1px 2px rgba(31,35,40,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--surface:#161b22;--sunken:#1c232c;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#4493f8;--accent-fg:#0d1117;--accent-soft:#0c2d6b;
+--ok:#3fb950;--ok-soft:#0f2d1a;--bad:#ff7b72;--bad-soft:#3d1512;--warn:#e3b341;--warn-soft:#33270a;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);background:var(--bg);overflow-wrap:anywhere}
+h1{font-size:1.5rem;line-height:1.25;margin:0}
+h2{font-size:1.125rem;line-height:1.3;margin:0 0 8px}
+h3{font-size:1rem;margin:0 0 4px}
+p{margin:0 0 8px}
+.muted{color:var(--muted)}.small{font-size:.875rem}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* tokens sheet */
+.doc{max-width:72rem;margin:0 auto;padding:16px}
+.doc>h1{margin:16px 0 4px}
+.frame-label{margin:32px 0 8px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:.8125rem}
+.frame{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--bg)}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.sw{border:1px solid var(--line);border-radius:8px;padding:8px;font-size:.8125rem;background:var(--surface)}
+.sw i{display:block;height:28px;border-radius:6px;margin-bottom:6px;border:1px solid var(--line)}
+/* topbar */
+.topbar{background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar .in{max-width:72rem;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap}
+.brand{font-weight:700;padding:12px 0}
+.topbar nav{display:flex;gap:4px;overflow-x:auto;margin:0 -8px}
+.topbar nav a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;white-space:nowrap}
+.topbar nav a[aria-current]{color:var(--text);font-weight:600;border-color:var(--accent)}
+.count{min-width:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-fg);font-size:.75rem;font-weight:700;text-align:center;line-height:22px}
+.page{max-width:72rem;margin:0 auto;padding:16px 16px 32px}
+.head{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-start;justify-content:space-between;margin:8px 0 16px}
+.head p{margin:4px 0 0}
+.crumb{display:inline-flex;align-items:center;min-height:44px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;font:inherit;font-weight:600;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* cards, lists */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:16px;min-width:0}
+.card>h2{margin-bottom:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
+.stat b{display:block;font-size:1.5rem;line-height:1.2}
+.list{list-style:none;margin:0;padding:0}
+.list>li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;min-height:44px;padding:10px 0;border-top:1px solid var(--line)}
+.list>li:first-child{border-top:0;padding-top:0}
+.grid3{display:grid;gap:16px}
+.meter{height:8px;background:var(--sunken);border-radius:4px;overflow:hidden;margin:8px 0}
+.meter i{display:block;height:100%;background:var(--ok)}.meter.warn i{background:var(--warn)}
+/* badges: icon + text, never colour alone */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.8125rem;font-weight:600;border:1px solid currentColor;background:var(--surface)}
+.badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}.badge.warn{color:var(--warn)}.badge.idle{color:var(--muted)}.badge.info{color:var(--accent)}
+/* alerts */
+.alert{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border:1px solid;border-left-width:6px;border-radius:var(--radius);margin-bottom:16px;background:var(--surface)}
+.alert .ic{font-weight:700;font-size:1.25rem;line-height:1.3}
+.alert.warn{border-color:var(--warn);background:var(--warn-soft)}.alert.bad{border-color:var(--bad);background:var(--bad-soft)}
+.alert.ok{border-color:var(--ok);background:var(--ok-soft)}.alert.info{border-color:var(--accent);background:var(--accent-soft)}
+.alert h3{margin:0 0 2px}.alert p{margin:0 0 4px}
+.empty{text-align:center;padding:32px 16px;color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius);background:var(--surface)}
+.empty h3{color:var(--text)}
+.skel{height:14px;border-radius:7px;background:var(--sunken);margin:10px 0}
+/* tabs / chips */
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tab{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);text-decoration:none}
+.tab[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+/* forms */
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select,textarea{display:block;width:100%;min-height:44px;font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+textarea{min-height:112px}
+.hint{color:var(--muted);font-size:.875rem;margin:4px 0 0}
+.err{color:var(--bad);font-size:.875rem;margin:4px 0 0}
+input.invalid{border-color:var(--bad)}
+/* tables */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 12px 10px 0;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.875rem;border-top:0}
+/* posts / timeline */
+.post{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px}
+.post.pin{border-left:5px solid var(--warn)}
+.meta{color:var(--muted);font-size:.875rem}
+.tl{list-style:none;margin:0;padding:0 0 0 12px;border-left:2px solid var(--line)}
+.tl li{padding:6px 0}
+.mono{font-family:ui-monospace,SFMono-Regular,monospace}
+.sticky{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;background:var(--bg);border-top:1px solid var(--line)}
+.two{display:grid;gap:16px}
+.side{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.side a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);text-decoration:none}
+.side a[aria-current]{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+@media (min-width:900px){
+ .doc{padding:24px}
+ .grid3{grid-template-columns:repeat(3,1fr)}
+ .stats{grid-template-columns:repeat(4,1fr)}
+ .two{grid-template-columns:3fr 2fr}
+ .boardgrid{display:grid;grid-template-columns:15rem 1fr;gap:24px}
+ .side{flex-direction:column;flex-wrap:nowrap}
+ .page{padding:24px 24px 40px}
+}
+@media (max-width:600px){
+ .btn.block{width:100%}
+ .head .btn{width:100%}
+ .sticky .btn{flex:1 1 100%}
+ .stack thead{display:none}
+ .stack,.stack tbody,.stack tr,.stack td{display:block;width:100%}
+ .stack tr{background:var(--surface);border:1px solid var(--line);border-radius:8px;margin-bottom:8px;padding:8px 12px}
+ .stack td{border:0;padding:2px 0}
+ .stack td::before{content:attr(data-l) ": ";color:var(--muted);font-weight:600}
+}
+</style>
+</head>
+<body>
+<div class="doc">
+<h1>Team console: one visual system (mock v1)</h1>
+<p class="muted">Item rec-ec2cfbbf6002402fb41bd430824c1417. This one page shows the shared system and then every page (Teams, Needs you, Board, Settings, Member) built from it. Light and dark follow the device setting. Resize to 390px to see the phone layout.</p>
+
+<div class="frame-label">1. System</div>
+<div class="card">
+<h2>Type and spacing</h2>
+<p>Base text 16px / 1.5 (never below 14px). Page title 24px, section title 18px, card title 16px bold, small 14px. One font: the system UI font; code in monospace. Spacing steps 4, 8, 12, 16, 24, 32. Radius 10px for cards, 8px for controls, pill for badges and tabs. Max content width 72rem, 16px side padding on phone, 24px on desktop.</p>
+<h2>Colour (light and dark)</h2>
+<div class="swatches">
+<div class="sw"><i style="background:var(--bg)"></i>Page background</div>
+<div class="sw"><i style="background:var(--surface)"></i>Card surface</div>
+<div class="sw"><i style="background:var(--accent)"></i>Accent: links, primary button, current page</div>
+<div class="sw"><i style="background:var(--ok)"></i>Good / running</div>
+<div class="sw"><i style="background:var(--warn)"></i>Attention / paused</div>
+<div class="sw"><i style="background:var(--bad)"></i>Problem / stalled</div>
+<div class="sw"><i style="background:var(--muted)"></i>Secondary text (4.5:1 or better)</div>
+<div class="sw"><i style="background:var(--line)"></i>Borders</div>
+</div>
+</div>
+<div class="card">
+<h2>Components</h2>
+<div class="row" style="margin-bottom:12px"><a class="btn primary" href="#x">Primary</a><a class="btn" href="#x">Secondary</a><a class="btn danger" href="#x">Danger</a><a class="btn" href="#x" disabled>Disabled</a></div>
+<p class="hint">Every control is at least 44px high. One primary button per page. Focus is a 3px accent ring.</p>
+<div class="row" style="margin:12px 0"><span class="badge ok">✓ Running</span><span class="badge warn">‖ Paused</span><span class="badge bad">⚠ Stalled</span><span class="badge idle">○ Idle</span><span class="badge info">● New</span></div>
+<p class="hint">Status badges always carry an icon and a word, never colour alone.</p>
+<div class="alert info"><span class="ic" aria-hidden="true">ℹ</span><div><h3>Information</h3><p>Plain sentence saying what is going on and what to do.</p></div></div>
+<div class="alert ok"><span class="ic" aria-hidden="true">✓</span><div><h3>Saved</h3><p>Success confirmation, role=status.</p></div></div>
+<div class="alert bad" role="alert"><span class="ic" aria-hidden="true">⚠</span><div><h3>Could not load the board</h3><p>Check your connection, then try again.</p><a class="btn" href="#x">Try again</a></div></div>
+<div class="grid3">
+<div class="empty"><h3>Nothing here yet</h3><p>Empty state: say why, and what to do next.</p></div>
+<div class="card" role="status" aria-busy="true"><h3>Loading…</h3><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div><div class="skel" style="width:70%"></div></div>
+<div class="card"><label for="f1" style="margin-top:0">Field label</label><input id="f1" class="invalid" value="abc"><p class="err">Error text sits under the field.</p><label for="f2">Another</label><input id="f2" placeholder="Hint text"><p class="hint">Hint text sits under the field.</p></div>
+</div>
+</div>
+
+<div class="frame-label">2. Teams (home) — phone and desktop use the same markup</div>
+<div class="frame">
+<header class="topbar"><div class="in"><span class="brand">Team console</span><nav aria-label="Main"><a href="#x" aria-current="page">Teams</a><a href="#x">Needs you <span class="count">3</span></a><a href="#x">Board</a><a href="#x">Settings</a></nav></div></header>
+<main class="page">
+<div class="head"><div><h1>Teams</h1><p class="muted">Pick a team to see its work, mail and members.</p></div><a class="btn primary" href="#x">Message a role</a></div>
+<div class="tabs" role="tablist"><a class="tab" role="tab" aria-selected="true" href="#x">dev-team <span class="badge ok">✓ Running</span></a><a class="tab" role="tab" aria-selected="false" href="#x">web-team <span class="badge bad">⚠ Stalled</span></a><a class="tab" role="tab" aria-selected="false" href="#x">aerarium <span class="badge warn">‖ Paused</span></a></div>
+<div class="alert warn" role="status"><span class="ic" aria-hidden="true">‖</span><div><h3>This team is paused</h3><p>Nothing new will start until it is resumed. Everything below is read-only.</p><a class="btn" href="#x">Resume team</a></div></div>
+<div class="alert bad" role="status"><span class="ic" aria-hidden="true">⚠</span><div><h3>No progress for 2 hours</h3><p>web-team has not finished a step since 09:40. See the member page for the last call.</p></div></div>
+<div class="stats"><div class="stat"><b>12</b><span class="muted">Open items</span></div><div class="stat"><b>3</b><span class="muted">In review</span></div><div class="stat"><b>2</b><span class="muted">Need you</span></div><div class="stat"><b>$4.20</b><span class="muted">Spent today</span><div class="meter"><i style="width:42%"></i></div></div></div>
+<div class="two"><div>
+<section class="card"><h2>Work board</h2>
+<div class="tw"><table class="stack"><thead><tr><th>Item</th><th>State</th><th>Holder</th><th>Updated</th></tr></thead><tbody>
+<tr><td data-l="Item">K2: dead-mail retry</td><td data-l="State"><span class="badge info">● In review</span></td><td data-l="Holder">dev.0</td><td data-l="Updated">12 min ago</td></tr>
+<tr><td data-l="Item">Board page</td><td data-l="State"><span class="badge ok">✓ Done</span></td><td data-l="Holder">dev.1</td><td data-l="Updated">2 h ago</td></tr>
+<tr><td data-l="Item">D1: Needs you page</td><td data-l="State"><span class="badge idle">○ Open</span></td><td data-l="Holder">none</td><td data-l="Updated">1 d ago</td></tr></tbody></table></div></section>
+<section class="card"><h2>Mail</h2><ul class="list"><li><span><b>pe → dev.0</b><br><span class="meta">Review done on #309</span></span><span class="meta">12:04</span></li><li><span><b>owner → tl</b><br><span class="meta">Please ship the board</span></span><span class="meta">11:30</span></li></ul></section>
+</div><div>
+<section class="card"><h2>Members</h2><ul class="list"><li><a href="#x">dev.0</a><span class="badge ok">✓ Running</span></li><li><a href="#x">dev.1</a><span class="badge idle">○ Idle</span></li><li><a href="#x">ux</a><span class="badge ok">✓ Running</span></li></ul></section>
+<section class="card"><h2>Message a role</h2><label for="r" style="margin-top:0">Role</label><select id="r"><option>Team lead</option></select><label for="m">Message</label><textarea id="m"></textarea><p class="hint">Up to 4000 characters.</p><div class="row" style="margin-top:12px"><button class="btn primary block">Send</button></div></section>
+</div></div>
+</main></div>
+
+<div class="frame-label">3. Needs you</div>
+<div class="frame">
+<header class="topbar"><div class="in"><span class="brand">Team console</span><nav aria-label="Main"><a href="#x">Teams</a><a href="#x" aria-current="page">Needs you <span class="count">3</span></a><a href="#x">Board</a><a href="#x">Settings</a></nav></div></header>
+<main class="page">
+<div class="head"><div><h1>Needs you</h1><p class="muted" aria-live="polite">3 things are waiting for your answer.</p></div></div>
+<div class="boardgrid"><nav class="side" aria-label="Filter"><a href="#x" aria-current="page">Questions <span class="count">2</span></a><a href="#x">Mock approvals <span class="count">1</span></a><a href="#x">Answered</a></nav>
+<div>
+<article class="post pin"><div class="row"><span class="badge warn">⚠ Waiting 2 days</span><span class="meta">dev-team · from product manager</span></div><h3 style="margin-top:8px">Mock v1: Needs you page</h3><p>Reply with comments or “approved”.</p><label for="a1">Your answer</label><textarea id="a1"></textarea><div class="row" style="margin-top:12px"><button class="btn primary block">Send answer</button><button class="btn block">Dismiss</button></div></article>
+<article class="post"><div class="row"><span class="badge info">● New</span><span class="meta">web-team · 1 h ago</span></div><h3 style="margin-top:8px">Which colour for the logo?</h3><p>Blue or green? The team picks blue.</p><div class="row"><button class="btn primary block">Answer</button></div></article>
+<div class="empty" style="margin-top:12px"><h3>That is everything</h3><p>The empty state when nothing waits: “Nothing needs you right now. We will tell you here.”</p></div>
+</div></div>
+</main></div>
+
+<div class="frame-label">4. Board</div>
+<div class="frame">
+<header class="topbar"><div class="in"><span class="brand">Team console</span><nav aria-label="Main"><a href="#x">Teams</a><a href="#x">Needs you <span class="count">3</span></a><a href="#x" aria-current="page">Board</a><a href="#x">Settings</a></nav></div></header>
+<main class="page">
+<div class="head"><div><h1>Board</h1><p class="muted">Posts from the team. 4 unread.</p></div><button class="btn">Mark all read</button></div>
+<div class="row" style="margin-bottom:16px"><div style="flex:1 1 16rem"><label for="q" style="margin:0" class="small muted">Search</label><input id="q" type="search" placeholder="Search posts"></div><div style="flex:0 1 12rem"><label for="t" style="margin:0" class="small muted">Team</label><select id="t"><option>dev-team</option></select></div></div>
+<div class="boardgrid"><nav class="side" aria-label="Channels"><a href="#x" aria-current="page"># general <span class="count">4</span></a><a href="#x"># ideas</a><a href="#x"># releases</a></nav>
+<div>
+<article class="post pin"><span class="badge warn">★ Pinned</span><h3 style="margin-top:8px">Release checklist</h3><p class="meta">pe · yesterday</p><p>Run the full scenarios before every push.</p><div class="row"><a class="btn" href="#x">2 replies</a></div></article>
+<article class="post"><h3>Board 5 shipped</h3><p class="meta">dev.1 · 2 h ago</p><p>The board page is live for the owner.</p><div class="row"><a class="btn" href="#x">Reply</a></div></article>
+<div class="empty"><h3>No posts match</h3><p>Try a shorter search or another channel.</p></div>
+</div></div>
+</main></div>
+
+<div class="frame-label">5. Settings</div>
+<div class="frame">
+<header class="topbar"><div class="in"><span class="brand">Team console</span><nav aria-label="Main"><a href="#x">Teams</a><a href="#x">Needs you <span class="count">3</span></a><a href="#x">Board</a><a href="#x" aria-current="page">Settings</a></nav></div></header>
+<main class="page">
+<a class="crumb" href="#x">← Back to teams</a>
+<div class="head"><div><h1>Team settings</h1><p class="muted">Only the team’s supervisor may change these. Nothing changes until you confirm a preview.</p></div></div>
+<label for="st" style="margin-top:0">Team</label><select id="st" style="max-width:24rem"><option>dev-team</option></select>
+<div class="tabs" style="margin-top:16px"><a class="tab" href="#x">Limits</a><a class="tab" href="#x">Pause</a><a class="tab" href="#x">Schedules</a><a class="tab" href="#x">Team</a><a class="tab" href="#x">Product</a></div>
+<div class="alert ok" role="status"><span class="ic" aria-hidden="true">✓</span><div><h3>Preview ready</h3><p>Review the changes below, then apply.</p></div></div>
+<section class="card"><h2>Limits</h2><div class="grid3"><div><label for="l1" style="margin-top:0">Daily spend ($)</label><input id="l1" value="20"><p class="hint">Runs stop when reached.</p></div><div><label for="l2" style="margin-top:0">Runs per hour</label><input id="l2" class="invalid" value="-1"><p class="err">Enter a number above 0.</p></div><div><label for="l3" style="margin-top:0">Run length (min)</label><input id="l3" value="30"></div></div></section>
+<section class="card"><h2>Pause</h2><label style="display:flex;gap:12px;align-items:center;min-height:44px;margin:0"><input type="checkbox" style="width:24px;min-height:24px"> Pause this team</label></section>
+<section class="card"><h2>Preview</h2><pre class="mono small" style="margin:0;white-space:pre-wrap">- daily_spend: 15
++ daily_spend: 20</pre></section>
+<div class="sticky"><button class="btn primary">Preview changes</button><button class="btn">Discard</button></div>
+</main></div>
+
+<div class="frame-label">6. Member</div>
+<div class="frame">
+<header class="topbar"><div class="in"><span class="brand">Team console</span><nav aria-label="Main"><a href="#x" aria-current="page">Teams</a><a href="#x">Needs you <span class="count">3</span></a><a href="#x">Board</a><a href="#x">Settings</a></nav></div></header>
+<main class="page">
+<a class="crumb" href="#x">← Back to dev-team</a>
+<div class="head"><div><h1>dev-team.dev.0 <span class="badge ok">✓ Running</span></h1><p class="muted">Working on K2: dead-mail retry. Last call 2 min ago.</p></div></div>
+<div class="tabs"><a class="tab" aria-selected="true" href="#x">Timeline</a><a class="tab" href="#x">Permissions</a><a class="tab" href="#x">Memory</a><a class="tab" href="#x">History</a><a class="tab" href="#x">Mail</a></div>
+<div class="two"><section class="card"><h2>Timeline <span class="muted small">newest first</span></h2><ul class="tl"><li><span class="mono">records.update</span> <span class="badge ok">✓ ok</span><br><span class="meta">12:04</span></li><li><span class="mono">vcs.push_branch</span> <span class="badge bad">⚠ refused</span><br><span class="meta">12:01</span></li><li><span class="mono">env.try</span> <span class="badge ok">✓ ok</span><br><span class="meta">11:58</span></li></ul><a class="btn" href="#x">Show more</a></section>
+<div><section class="card"><h2>Permissions</h2><div class="meter"><i style="width:70%"></i></div><p class="small muted">7 of 10 grants in use.</p></section>
+<section class="card"><h2>History</h2><div class="tw"><table class="stack"><thead><tr><th>Run</th><th>Result</th><th>Cost</th></tr></thead><tbody><tr><td data-l="Run">#41</td><td data-l="Result"><span class="badge ok">✓ Done</span></td><td data-l="Cost">$0.82</td></tr><tr><td data-l="Run">#40</td><td data-l="Result"><span class="badge bad">⚠ Failed</span></td><td data-l="Cost">$0.30</td></tr></tbody></table></div></section></div></div>
+</main></div>
+
+<div class="frame-label">Navigation and header rules</div>
+<div class="card"><p>One top bar on every page: brand, then Teams, Needs you (with a count when something waits), Board, Settings. The current page is underlined and bold and has <code>aria-current="page"</code>. On a phone the bar wraps the links into a scrollable row of 44px targets. Each page has one title (h1) with a one-line description, and at most one primary button, at the right of the title on desktop and full width under it on phone. Detail pages start with a “← Back” link. Section pickers (Teams tabs, Settings jumps, Member sections) use the same pill tabs. Tables turn into stacked cards on phone. Every list or board has an empty, loading and error state as shown above.</p></div>
+</div>
+</body>
+</html>
