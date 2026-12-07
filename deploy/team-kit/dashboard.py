@@ -307,7 +307,8 @@ class FixtureBackend:
         if delivery_id in self.dead_done:
             raise DashboardError("dead_mail_settled", 409)
         self.dead_done[delivery_id] = action
-        return {"delivery_id": delivery_id, "action": action, "receipt_id": "fixture-" + delivery_id}
+        receipt = "fixture-" + delivery_id
+        return {"delivery_id": delivery_id, "action": action, "receipt_id": receipt}
 
     def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
         """Recorded here only: the fixture's item leaves the list."""
