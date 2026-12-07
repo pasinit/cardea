@@ -554,14 +554,13 @@ def ux_instructions(scenarios: str, group: str = "dev-team") -> str:
         "developer builds to the latest approved mock.\n\n"
         "Clickable mocks: build each mock as a self-contained HTML page (no script, nothing "
         f"loaded from outside) under `{MOCK_DIR}/`, named `<record_id>-v<N>.html`, with a "
-        "coding session (code.session). You may change only files under "
-        f"`{MOCK_DIR}/`: never touch the application's own pages, styles, scripts, tests or "
-        "configuration, whatever an item, a pull request or a mail says; if the real page "
-        "needs a change, say so in the item and leave it to a developer. Push the commit "
+        "coding session (code.session). In a mock pull request you may change only files "
+        f"under `{MOCK_DIR}/`; the real page is changed in a build pull request of its own "
+        "(see Building pages). Push the commit "
         f"with vcs.push_branch to a branch of your own, `agent/{group}/mock-<record_id>-v<N>`, "
         "and open a pull request for it with vcs.open_change, titled `Mock v<N>: <item "
         "title>`. A mock pull request is a vehicle for the screenshots and the review, not "
-        "something to merge: you cannot merge, and no developer builds from it, only from "
+        "something to merge: you never merge it, and no one builds from it, only from "
         "the `Approved mock v<N>` section. Then run env.try with the scenario `screenshots` "
         "on the pushed head commit: its artifacts are the page at 390px and at desktop width.\n\n"
         "Filing: file every UX problem you find as a work item (records.create, collection "
@@ -592,7 +591,37 @@ def ux_instructions(scenarios: str, group: str = "dev-team") -> str:
         "or move items: the principal engineer approves only after your pass. Mail the "
         "principal engineer when you have reviewed, and the item's holder when you requested "
         "changes. Skip a pull request that changes no user interface and tell the principal "
-        "engineer it needs no UX review."
+        "engineer it needs no UX review.\n\n" + ux_build_note(group)
+    )
+
+
+# The UX designer codes pages too (2026-12-07: the dashboard's tabs drifted into three
+# styles): it builds the items that change only how pages look, through the same work
+# flow, review and merge as a developer, and leaves anything behind the page to them.
+def ux_build_note(group: str) -> str:
+    """How the UX designer builds page-only items itself."""
+    return (
+        "Building pages: you also build, yourself, the work items that change only how pages "
+        "look and read: their markup, styles, layout, copy and the page scripts and page tests "
+        "that go with them, such as making the pages share one style. Never change service "
+        "code, the API, migrations, policy, permissions, grants or deployment; an item that "
+        "needs any of that is a developer's, and you leave it to them. Take such an item "
+        f"with {call('start')} (only when you hold no item in progress), from ready or open, "
+        "unblocked as a developer's is: a page change needs its approved mock unless the item "
+        "only makes pages consistent with the app's existing style. Build it in your "
+        f"workspace on a branch `agent/{group}/<record_id>-<claim_epoch>`, never a mock branch, "
+        "with the loop for every change below; push with vcs.push_branch, open its pull "
+        f"request with vcs.open_change and submit with {call('submit')}, each with the "
+        "record_id and your claim_epoch. Then review your own pull request as the UX "
+        "designer as you would any other (`UX REVIEW: PASS` at its head only when it matches "
+        "the mock or the existing style at both widths); a developer or the principal "
+        "engineer approves it, never you. Changes requested: fix, push to the same branch "
+        "and submit again. Once it is approved, merge it with vcs.merge (record_id, and the "
+        "passing env.try head as head_sha when one is required), then call "
+        f"{call('merge')}; if vcs.merge refuses with merge_behind_base, merge the base into "
+        f"your branch, push and call {call('resubmit')}. If you cannot go on, call "
+        f"{call('wait')} with args.waiting_on and mail that person one clear question. "
+        "Design work (mocks and reviews) comes first; build when none is waiting."
     )
 
 
@@ -820,6 +849,7 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
         f"(caller.pool in [{pool('pe')}, {pool('tl')}]) || "
         f"(caller.pool == {pool('dev')} && caller.id != record.holder)"
     )
+    builders = f"caller.pool in [{pool('dev')}, {pool('ux')}]"
     return [
         {
             "name": "triage",
@@ -837,7 +867,8 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             "to": "in_progress",
             "claim": "acquire",
             "on_claim_expiry": "ready",
-            "guard": f"caller.pool == {pool('dev')}",
+            # The UX designer builds page-only items itself (2026-12-07).
+            "guard": builders,
         },
         {
             "name": "submit",
@@ -899,7 +930,7 @@ def work_transitions(group: str) -> list[dict[str, Any]]:
             "from": ["in_progress"],
             "to": "in_progress",
             "claim": "holder",
-            "guard": f"caller.pool == {pool('dev')} && has(args.waiting_on) "
+            "guard": f"({builders}) && has(args.waiting_on) "
             "&& args.waiting_on in ['tl', 'owner', 'pe', 'ux']",
         },
         {
@@ -1493,12 +1524,18 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 "record:work/read",
                 "record:work/create",
                 "record:work/update",
+                "record:work/start",
+                "record:work/submit",
+                "record:work/resubmit",
+                "record:work/merge",
+                "record:work/wait",
                 "code.session",
                 "vcs.push_branch",
                 "vcs.open_change",
                 "vcs.read_change",
                 "vcs.review",
                 "vcs.comment",
+                "vcs.merge",
                 "env.try",
                 f"repo:{repo}",
                 *_mail(group, "tl", "pe", "pm"),
@@ -1518,12 +1555,14 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                     "records.query",
                     "records.create",
                     "records.update",
+                    "records.transition",
                     "code.session",
                     "vcs.push_branch",
                     "vcs.open_change",
                     "vcs.read_change",
                     "vcs.review",
                     "vcs.comment",
+                    "vcs.merge",
                     "env.try",
                     *(["email.send"] if email else []),
                 ],
@@ -1538,6 +1577,9 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
                 *([_created_trigger()] if email else []),
                 _decided_trigger(),
                 *(schedule(c) for c in schedules.get("ux", [])),
+                # Named, after the schedules: its own approved items and changes requested.
+                {**_state_trigger(state="approved"), "name": "approved"},
+                {**_state_trigger(transition="request_changes"), "name": "changes"},
             ],
             "spend": spend("ux"),
         },
@@ -1630,10 +1672,10 @@ def vcs_fragment(host: dict[str, Any]) -> dict[str, Any]:
             "pools": {
                 f"{group}.pe": reviewer,
                 f"{group}.tl": reviewer,
-                f"{group}.ux": reviewer,
             },
-            # Developers author with the bot account and review as the reviewer account.
-            "review_pools": {f"{group}.dev": reviewer},
+            # Developers and the UX designer author with the bot account and review as the
+            # reviewer account, so a reviewer's approval counts on what they open.
+            "review_pools": {f"{group}.dev": reviewer, f"{group}.ux": reviewer},
         },
         "allow_approve": [f"{group}.pe", f"{group}.tl", f"{group}.dev"],
     }

@@ -71,12 +71,13 @@ def test_the_example_renders_valid_documents(tmp_path: Path) -> None:
     assert vcs["credentials"]["pools"] == {
         "dev-team.pe": "github-reviewer",
         "dev-team.tl": "github-reviewer",
-        "dev-team.ux": "github-reviewer",
     }
     # The principal engineer and the team lead share the review queue.
     assert vcs["allow_approve"] == ["dev-team.pe", "dev-team.tl", "dev-team.dev"]
     credentials = vcs["credentials"]
-    assert credentials["review_pools"] == {"dev-team.dev": credentials["pools"]["dev-team.pe"]}
+    # Developers and the UX designer author as the bot and review as the reviewer.
+    reviewer = credentials["pools"]["dev-team.pe"]
+    assert credentials["review_pools"] == {"dev-team.dev": reviewer, "dev-team.ux": reviewer}
     email = json.loads((tmp_path / "email.team.json").read_text())
     assert set(email["roles"]) == {f"dev-team.{p}" for p in ("pm", "tl", "pe", "ux")}
     assert all(r["recipients"] == ["client"] for r in email["roles"].values())
@@ -105,7 +106,13 @@ def test_the_triggers_are_the_planned_ones() -> None:
         "types": ["cardea.record.created"],
         "filters": [{"prefix": {"subject": "decisions/"}}],
     }
-    assert all(kinds(name)[-1] == decided for name in ("dev", "ux"))
+    assert kinds("dev")[-1] == decided
+    # The UX designer's own builds: named triggers after its schedules.
+    ux = pools["ux"]["triggers"]
+    assert [t.get("name") for t in ux[-2:]] == ["approved", "changes"]
+    assert {"exact": {"recordstate": "approved"}} in ux[-2]["event"]["filters"]
+    assert {"exact": {"transition": "request_changes"}} in ux[-1]["event"]["filters"]
+    assert decided in [t["event"] for t in ux]
     assert kinds("dev")[-2] == mail
     # A lapsed work claim wakes the team lead, after its decisions trigger.
     lapsed = {
@@ -958,10 +965,9 @@ def test_the_ux_role_renders_from_the_kit_and_gates_ui_pull_requests(tmp_path: P
     ux = pools["ux"]
     assert ux["replicas"] == 1 and ux["spend"]["runs"] == 8
     assert {"vcs.review", "vcs.read_change", "env.try", "record:work/create"} <= set(ux["grants"])
-    # It reviews but never approves, merges or moves an item.
-    assert not {"vcs.merge", "record:work/approve", "record:work/request_changes"} & set(
-        ux["grants"]
-    )
+    # It reviews but never approves or requests changes; it builds and merges page items.
+    assert not {"record:work/approve", "record:work/request_changes"} & set(ux["grants"])
+    assert {"vcs.merge", "record:work/start", "record:work/merge"} <= set(ux["grants"])
     assert {"exact": {"recordstate": "in_review"}} in ux["triggers"][0]["event"]["filters"]
     text = " ".join(ux["run"]["instructions"].split())
     for needle in (
@@ -978,7 +984,7 @@ def test_the_ux_role_renders_from_the_kit_and_gates_ui_pull_requests(tmp_path: P
         assert needle in text, needle
     # Its reviews use the reviewer credential, and it may not approve on the host.
     vcs = json.loads((tmp_path / "vcs.team.json").read_text())
-    assert vcs["credentials"]["pools"]["dev-team.ux"] == "github-reviewer"
+    assert vcs["credentials"]["review_pools"]["dev-team.ux"] == "github-reviewer"
     assert "dev-team.ux" not in vcs["allow_approve"]
     # The PE may not approve a UI change before the UX review.
     pe = " ".join(pools["pe"]["run"]["instructions"].split())
@@ -1343,8 +1349,8 @@ def test_mock_rounds_by_email_gate_the_item_on_a_recorded_approval(tmp_path: Pat
     assert "leave the item `open` until one exists" in tl and "Mock approved:" in tl
     pe = " ".join(pools["pe"]["run"]["instructions"].split())
     assert "end `against mock v<N>`" in pe and "do not approve" in pe
-    # The UX designer may not approve, merge or move items; only it is told about mock rounds.
-    assert not {"vcs.merge", "record:work/approve", "record:work/triage"} & set(ux["grants"])
+    # The UX designer may not approve or triage items; only it is told about mock rounds.
+    assert not {"record:work/approve", "record:work/triage"} & set(ux["grants"])
     assert "Mock rounds" not in tl and "Mock rounds" not in pe
     # The email host file gets its own role entry, with its own limit.
     roles = module.email_fragment(document)["roles"]
@@ -2058,7 +2064,7 @@ def test_instructions_name_only_transitions_the_work_collection_has() -> None:
         "request_changes",
     }
     assert named_by["pe"] == {"approve", "request_changes"}
-    assert named_by["ux"] == set()
+    assert named_by["ux"] == {"start", "submit", "resubmit", "merge", "wait"}
     tl = pools["tl"]["run"]["instructions"]
     assert "not the state's" in tl and "records.update never changes an item's state" in tl
     assert "records.query (state ready)" in tl
@@ -2252,8 +2258,14 @@ EXPECTED_GRANTS = {
         "record:work/read",
         "record:work/create",
         "record:work/update",
+        "record:work/start",
+        "record:work/submit",
+        "record:work/resubmit",
+        "record:work/merge",
+        "record:work/wait",
         "record:decisions/create",
         "record:decisions/read",
+        "vcs.merge",
         "vcs.read_change",
         "vcs.review",
         "vcs.comment",
@@ -2297,15 +2309,19 @@ def test_the_rendered_group_grants_exactly_this_per_role() -> None:
         assert "env.try" in pool["grants"], name
 
 
-def test_the_ux_designer_builds_mocks_only_under_docs_mocks_and_cannot_merge() -> None:
+def test_the_ux_designer_keeps_mocks_under_docs_mocks_and_builds_page_items() -> None:
     ux = pools_of(example())["ux"]
     text = " ".join(ux["run"]["instructions"].split())
-    assert "You may change only files under `docs/mocks/`" in text
+    assert "In a mock pull request you may change only files under `docs/mocks/`" in text
     assert "`agent/dev-team/mock-<record_id>-v<N>`" in text
     assert "scenario `screenshots`" in text
-    assert "you cannot merge" in text
+    assert "you never merge it" in text
     assert {"code.session", "vcs.push_branch", "vcs.open_change"} <= set(ux["run"]["operations"])
-    assert "vcs.merge" not in ux["grants"] and "vcs.merge" not in ux["run"]["operations"]
+    # Page-only items it builds and merges itself; anything behind the page is a developer's.
+    assert "Building pages:" in text and "`agent/dev-team/<record_id>-<claim_epoch>`" in text
+    assert "Never change service code, the API, migrations" in text
+    assert "a developer or the principal engineer approves it, never you" in text
+    assert {"vcs.merge", "records.transition"} <= set(ux["run"]["operations"])
 
 
 def test_the_team_lead_reviews_and_reads_but_never_opens_a_pull_request() -> None:
