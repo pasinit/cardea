@@ -192,6 +192,7 @@ function waitingRows(rows) {
     }
     const tr = el("tr");
     tr.append(el("td", r.title || r.record_id), el("td", r.state), el("td", r.holder), turn, age);
+    ["Item", "State", "Holder", "Waiting on", "For"].forEach((h, i) => { tr.children[i].dataset.l = h; });
     return tr;
   });
 }
@@ -233,7 +234,7 @@ function waitingBoardFor(view) {
       out.append(note(waitFilter ? `No items are waiting on ${waitFilter}.` : "No items are in progress or in review."));
       return;
     }
-    const t = el("table", null, "wait-table");
+    const t = el("table", null, "wait-table stack");
     t.append(el("caption", "In progress and in review, longest wait first", "muted"));
     const head = el("tr");
     ["Item", "State", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
