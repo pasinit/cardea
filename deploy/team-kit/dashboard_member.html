@@ -46,7 +46,7 @@
     .tablewrap { max-height: none; overflow: visible; border: 0; background: none; }
     .tablewrap table, .tablewrap tbody, .tablewrap tr, .tablewrap td { display: block; width: 100%; }
     .tablewrap tr:first-child { display: none; }
-    .tablewrap tr { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; padding: 8px 12px; }
+    .tablewrap tr { box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; padding: 8px 12px; }
     .tablewrap td { padding: 2px 0; border: 0; }
     .tablewrap td::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 600; }
     button { flex: 1 1 auto; }
