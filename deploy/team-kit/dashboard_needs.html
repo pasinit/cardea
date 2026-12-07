@@ -6,54 +6,19 @@
 <title>Needs you</title>
 <link rel="stylesheet" href="/dashboard.css">
 <style>
-  :root { --fg: #1f2328; --bg: #f6f8fa; --card: #fff; --sunken: #eef1f4; --line: #d0d7de; --muted: #59636e; --link: #0969da; --link-fg: #fff; --ok: #1a7f37; --bad: #c4281c; --bad-soft: #ffebe9; --warn: #8a5a00; --pin: #8a5a00; --radius: 10px; --shadow: 0 1px 2px rgba(31,35,40,.08); }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --sunken: #1c232c; --line: #30363d; --muted: #9da7b3; --link: #4493f8; --link-fg: #0d1117; --ok: #3fb950; --bad: #ff7b72; --bad-soft: #3d1512; --warn: #e3b341; --pin: #e3b341; --shadow: none; }
-  }
-  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 1rem auto; padding: 0 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 60rem; }
-  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
-  h2 { font-size: 1rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
-  a { color: var(--link); }
-  a, button, input, textarea { min-height: 44px; }
-  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
-  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
-  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
-  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
   .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
   .search { display: flex; gap: .4rem; flex: 1 1 18rem; }
   .search input { flex: 1; }
-  input, textarea { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 100%; }
-  textarea { min-height: 7rem; }
-  button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; }
-  button:disabled { opacity: .55; cursor: not-allowed; }
-  button.primary { background: var(--link); border-color: var(--link); color: var(--link-fg); font-weight: 600; }
-  .muted { color: var(--muted); }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
   .layout { display: grid; gap: 1rem; margin-top: .8rem; }
-  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem auto; } }
-  @media (max-width: 600px) { body { margin: .6rem auto; } button { flex: 1 1 100%; } }
-  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
-  @media (min-width: 900px) { .chips { flex-direction: column; flex-wrap: nowrap; } }
-  .chip { display: inline-flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-decoration: none; color: var(--fg); }
-  .chip[aria-current="true"] { border-color: var(--fg); font-weight: 600; }
-  .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link); color: var(--link-fg); font-weight: 700; }
-  .post { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 16px; margin-bottom: 12px; }
-  .post.pinned { border-left: 4px solid var(--pin); }
-  .post h3 { margin: 0; font-size: 1rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } .chips { flex-direction: column; flex-wrap: nowrap; } }
+  .post h3 { margin: 0; }
   .post h3 a { display: inline-flex; align-items: center; }
-  .meta { font-size: .85rem; color: var(--muted); }
   .tag { font-size: .75rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: 4px; color: var(--warn); }
   .replies { margin: .5rem 0 .5rem 1rem; border-left: 2px solid var(--line); padding-left: .7rem; }
   .field { display: block; margin: .6rem 0; }
   .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
-  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-  .banner { border: 1px solid currentColor; border-left-width: 6px; border-radius: var(--radius); padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
-  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-  html { overflow-x: hidden; }
-  body { min-width: 0; }
   main, section, .post, form, .field, .row { min-width: 0; max-width: 100%; }
-  textarea { max-width: 100%; }
-  .health-summary { flex-wrap: wrap; gap: .3rem .6rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); margin-top: 1rem; list-style: none; }
+  .health-summary { flex-wrap: wrap; gap: .3rem .6rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin-top: 1rem; list-style: none; }
   .health-summary::-webkit-details-marker { display: none; }
   .health-summary h2 { margin: 0; border: 0; }
   .health-summary .chev { margin-left: auto; transition: transform .15s; }

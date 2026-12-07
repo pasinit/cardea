@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from test_dashboard import KIT, Supervisor, fixture
+from test_dashboard import CSS, KIT, Supervisor, fixture
 from test_dashboard import call as raw_call
 from test_team_status import message as plant
 from test_team_status import setup, team
@@ -328,7 +328,8 @@ def test_the_page_has_the_paused_banner_states_and_phone_layout() -> None:
     assert "Checking team status…" in page and 'role="status"' in page
     assert 'setAttribute("role", "status")' in script and 'el("time"' in script
     assert "innerHTML" not in script and "Cannot read this team's" not in script
-    assert "min-height: 44px" in page and ":focus-visible" in page and "padding: 16px" in page
+    both = page + CSS
+    assert "min-height: 44px" in both and ":focus-visible" in both and "padding: 16px" in both
 
 
 @pytest.mark.loopback
@@ -430,7 +431,7 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     assert "createElement" in script and "textContent" in script
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page
     assert "@media (max-width: 600px)" in page and "overflow-x: auto" in page
-    assert "pre-wrap" in page and "overflow-wrap: anywhere" in page
+    assert "pre-wrap" in (page + CSS) and "overflow-wrap: anywhere" in (page + CSS)
     # Tabs show the team state, and the server sends the policy that forbids inline script.
     assert 'role", "tab"' in script and "team.state" in script
 
