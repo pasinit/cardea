@@ -107,7 +107,7 @@ def test_the_page_is_read_only() -> None:
     for method in ("POST", "PUT", "DELETE"):
         assert call(b, method, "/api/message", {"role": "dev"})[0] in (404, 501)
     page = (KIT / "dashboard_teams.html").read_text()
-    body = page.split("</header>", 1)[1]  # only the shared header has links
+    body = page.split("</nav>", 1)[1]  # only the shared nav has links
     assert "<form" not in page and "<button" not in page and "<a " not in body
     assert page.count("<a ") == 3  # Teams, Needs you and Settings
     script = (KIT / "dashboard_teams.js").read_text()
