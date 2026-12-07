@@ -468,7 +468,7 @@ function banner(team) {
   const line = el("p");
   const at = when(pause.since);
   if (at) line.append("Paused since ", at, ". ");
-  line.append(`Reason: ${pause.reason || "not given"}.`);
+  line.append(`Reason: ${(pause.reason || "not given").replace(/\.+$/, "")}.`);
   text.append(el("h2", "Team paused"), line, el("p", "Work and mail below are the last known state. Nothing is being processed."));
   box.append(icon, text);
   return box;
