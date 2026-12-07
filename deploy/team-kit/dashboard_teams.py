@@ -116,11 +116,13 @@ class TeamsBackend:
         messengers: dict[str, Any] | None = None,
         needs: dict[str, Callable[[], dict[str, Any]]] | None = None,
         deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
+        dead_mailers: dict[str, Callable[[str, str], dict[str, Any]]] | None = None,
         boards: dict[str, tuple[Any, Any]] | None = None,
     ) -> None:
         self.boards = boards or {}
         self.board_seen: tuple[float, bool] = (0.0, False)
         self.needers, self.deciders = needs or {}, deciders or {}
+        self.dead_mailers = dead_mailers or {}
         self.messengers = messengers or {}
         self.sources, self.mails = sources, mails or {}
         self.releases = releases or {}
@@ -234,8 +236,14 @@ class TeamsBackend:
 
     def _needs_of(self, name: str) -> dict[str, Any]:
         try:
-            read = self.needers[name]
-            return {"team": name, "items": read()["items"]}
+            found = self.needers[name]()
+            return {
+                "team": name,
+                "items": found["items"],
+                "questions": found.get("questions", []),
+                "updates": found.get("updates", []),
+                "dead_mail": found.get("dead_mail", []),
+            }
         except Exception as error:  # one unreachable team must not hide the others
             return {"team": name, "error": error_code(error)}
 
@@ -244,7 +252,27 @@ class TeamsBackend:
         `{teams: [{team, items | error}], count}`, nothing derived here."""
         with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
             teams = list(pool.map(self._needs_of, self.sources))
-        return {"teams": teams, "count": sum(len(t.get("items", [])) for t in teams)}
+        waiting = sum(len(t.get("items", [])) + len(t.get("questions", [])) for t in teams)
+        return {"teams": teams, "count": waiting}
+
+    def dead_mail(self, body: object) -> dict[str, Any]:
+        """The owner's retry or discard of one undeliverable message, `{team, delivery_id,
+        action}`; the kernel records it once and refuses anyone but the team's supervisor."""
+        if not isinstance(body, dict) or set(body) != {"team", "delivery_id", "action"}:
+            raise DashboardError("invalid_dead_mail")
+        team, delivery, action = body["team"], body["delivery_id"], body["action"]
+        if not isinstance(team, str) or team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(delivery, str)
+            and base.IDENTIFIER.match(delivery)
+            and action in ("retry", "discard")
+        ):
+            raise DashboardError("invalid_dead_mail")
+        act = self.dead_mailers.get(team)
+        if act is None:
+            raise DashboardError("decision_unavailable", 404)
+        return act(delivery, str(action))
 
     def decide(self, body: object) -> dict[str, Any]:
         """The owner's decision on one item, `{team, record_id, decision, comment}`; the
@@ -638,7 +666,11 @@ def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]
 
 def kernel_needs(
     host_file: Path,
-) -> tuple[Callable[[], dict[str, Any]], Callable[[str, str, str], dict[str, Any]]]:
+) -> tuple[
+    Callable[[], dict[str, Any]],
+    Callable[[str, str, str], dict[str, Any]],
+    Callable[[str, str], dict[str, Any]],
+]:
     """One team's waiting-on-owner view, and the owner's decision, as its supervisor."""
     kit = load("teamkit")
     host = kit.load_host(host_file)
@@ -654,6 +686,7 @@ def kernel_needs(
     return (
         lambda: call(lambda b: b.needs()),
         lambda record_id, decision, comment: call(lambda b: b.decide(record_id, decision, comment)),
+        lambda delivery, action: call(lambda b: b.dead_mail_action(delivery, action)),
     )
 
 
@@ -685,6 +718,7 @@ def fixture_backend(
         messengers={n: FixtureMessenger(f.recorded) for n, f in fixtures.items()},
         needs={n: f.needs for n, f in fixtures.items()},
         deciders={n: f.decide for n, f in fixtures.items()},
+        dead_mailers={n: f.dead_mail_action for n, f in fixtures.items()},
         boards={n: (b.read, b.write) for n, b in boards.items()},
     )
 
@@ -724,8 +758,9 @@ def main(argv: list[str]) -> int:
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
                 releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
                 messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
-                needs={n: read for n, (read, _) in owner.items()},
-                deciders={n: decide for n, (_, decide) in owner.items()},
+                needs={n: read for n, (read, _, _) in owner.items()},
+                deciders={n: decide for n, (_, decide, _) in owner.items()},
+                dead_mailers={n: act for n, (_, _, act) in owner.items()},
                 boards={n: boardlib.kernel_board(load, h) for n, h in read_teams(args.teams)},
             )
         else:

@@ -950,6 +950,40 @@ def busy(seed: int) -> Json:
             "state": "in_progress",
         },
     ]
+    extras["needs_mail"] = {
+        "questions": [
+            {
+                "message_id": "msg-q1",
+                "sender": "web-team.dev.2",
+                "title": "Can I spend $12 on one hour of device-lab time to reproduce the Android 12 crash?",
+                "created_at": stamp(5 * 60),
+            }
+        ],
+        "updates": [
+            {
+                "message_id": "msg-u1",
+                "sender": "web-team.tl.0",
+                "title": "Release 0.4 is merged; the settings page redesign shipped.",
+                "created_at": stamp(90),
+            },
+            {
+                "message_id": "msg-u2",
+                "sender": "web-team.pe.0",
+                "title": "Weekly review done: no open risks.",
+                "created_at": stamp(26 * 60),
+            },
+        ],
+        "dead_mail": [
+            {
+                "delivery_id": "dlv-dead1",
+                "message_id": "msg-d1",
+                "recipient": "web-team.dev.1",
+                "attempts": 3,
+                "title": "Please pick up the push-notification copy item next.",
+                "failed_at": stamp(4 * 60),
+            }
+        ],
+    }
     return {**view, "fixture": extras}
 
 
