@@ -1,0 +1,5 @@
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+  .nav a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--link, #0969da); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg, #1b1f24); color: var(--fg, #1b1f24); font-weight: 600; }
+  .nav a:focus-visible { outline: 3px solid var(--link, #0969da); outline-offset: 2px; }
+  .nav .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link, #0969da); color: #fff; }
