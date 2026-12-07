@@ -181,6 +181,8 @@ def test_a_live_process_of_an_earlier_run_blocks_a_rerun(tmp_path: Path, scripts
         {},
     )
     try:
+        # The child must have finished exec (its cmdline names the work dir) before the claim.
+        common.wait_for(lambda: common.is_ours(child.pid, work), 30, 0.05)
         with pytest.raises(SystemExit):
             common.claim(tmp_path / "w", "one")
     finally:

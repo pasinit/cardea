@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Board</title>
+<link rel="stylesheet" href="/dashboard.css">
 <style>
   :root{--bg:#f6f8fa;--surface:#fff;--sunken:#eef1f4;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--accent:#0969da;--accent-fg:#fff;--accent-soft:#ddf4ff;--ok:#1a7f37;--bad:#c4281c;--warn:#8a5a00;--warn-soft:#fff8c5;--card:var(--surface);--link:var(--accent);--fg:var(--text);--pin:var(--warn)}
   @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--surface:#161b22;--sunken:#1c232c;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#4493f8;--accent-fg:#0d1117;--accent-soft:#0c2d6b;--ok:#3fb950;--bad:#ff7b72;--warn:#e3b341;--warn-soft:#33270a}}
@@ -16,7 +17,7 @@
   a { color: var(--accent); }
   a, button, input, textarea, select { min-height: 44px; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .nav { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+  .nav { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
   .nav a { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
   .nav a[aria-current="page"] { color: var(--text); font-weight: 600; border-color: var(--accent); }
   .badge { min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--accent-fg); font-size: .75rem; font-weight: 700; text-align: center; line-height: 22px; }
@@ -56,6 +57,9 @@
   .meta, .post h3, .post .body { overflow-wrap: anywhere; max-width: 100%; }
   .row select { max-width: 100%; text-overflow: ellipsis; }
   label.muted { font-size: .875rem; }
+  .post .row { margin-top: 8px; }
+  .post > button { margin-top: 8px; }
+  main section > h2 { margin-top: 24px; }
 </style>
 </head>
 <body>
