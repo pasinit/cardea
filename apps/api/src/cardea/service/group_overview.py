@@ -186,7 +186,9 @@ def _mailbox(
 ) -> dict[str, Any]:
     rows = conn.exec_driver_sql(
         "SELECT COALESCE(recipient_id,pool) AS address,"
-        "SUM(state='pending'),SUM(state='leased'),SUM(state='dead'),SUM(state='consumed') "
+        "SUM(state='pending'),SUM(state='leased'),"
+        "SUM(state='dead' AND delivery_id NOT IN (SELECT delivery_id FROM mailbox_dead_actions)),"
+        "SUM(state='consumed') "
         f"FROM mailbox_deliveries WHERE namespace=? AND (recipient_id IN {_in(members)} "
         f"OR (recipient_id IS NULL AND pool IN {_in(pools)})) "
         "GROUP BY address ORDER BY address LIMIT ?",

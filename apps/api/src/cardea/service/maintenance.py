@@ -54,6 +54,7 @@ SCHEMAS = {
     "m26_board_retention",
     "m27_board_digest",
     "m28_mail_owner_kind",
+    "m30_mailbox_dead_actions",
     "m29_board_owner",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"

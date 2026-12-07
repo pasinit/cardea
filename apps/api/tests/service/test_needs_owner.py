@@ -144,3 +144,49 @@ def test_questions_wait_on_the_owner_and_updates_go_to_a_feed(
     assert [q["title"] for q in body["questions"]] == ["Budget?"]
     assert [u["title"] for u in body["updates"]] == ["Merged 3 PRs"]
     assert body["waiting_count"] == 1
+
+
+def dead(kernel: Kernel, key: str) -> int:
+    mail(kernel, "sup-eng", "eng-team.dev.0", "Do it", "update", "2026-12-03T09:00:00+00:00", key)
+    with kernel.database.engine.begin() as conn:
+        return int(
+            conn.exec_driver_sql(
+                "INSERT INTO mailbox_deliveries(message_id,namespace,recipient_id,state,"
+                "deliveries,updated_at) VALUES (?,'eng','eng-team.dev.0','dead',3,"
+                "'2026-12-03T10:00:00+00:00') RETURNING delivery_id",
+                (key,),
+            ).scalar_one()
+        )
+
+
+def test_dead_mail_is_listed_and_retry_or_discard_settles_it_once(
+    team: tuple[Kernel, str, str],
+) -> None:
+    kernel = team[0]
+    first, second = dead(kernel, "d1"), dead(kernel, "d2")
+    listed = http(kernel, "GET", "").json()
+    assert [d["delivery_id"] for d in listed["dead_mail"]] == [first, second]
+    assert listed["dead_mail"][0]["attempts"] == 3
+    assert listed["waiting_count"] == 0
+    path = "/dead-mail/"
+    discarded = http(kernel, "POST", f"{path}{first}", action="discard")
+    assert discarded.status_code == 200, discarded.text
+    assert discarded.json()["retry_delivery_id"] is None
+    retried = http(kernel, "POST", f"{path}{second}", action="retry")
+    assert retried.status_code == 200, retried.text
+    fresh = retried.json()["retry_delivery_id"]
+    assert fresh and fresh not in (first, second)
+    for again in (first, second):
+        repeat = http(kernel, "POST", f"{path}{again}", action="retry")
+        assert repeat.status_code == 409
+        assert repeat.json()["code"] == "dead_mail_settled"
+    assert http(kernel, "GET", "").json()["dead_mail"] == []
+    with kernel.database.engine.begin() as conn:
+        state = conn.exec_driver_sql(
+            "SELECT state,deliveries FROM mailbox_deliveries WHERE delivery_id=?", (fresh,)
+        ).one()
+        receipts = conn.exec_driver_sql("SELECT COUNT(*) FROM mailbox_dead_actions").scalar()
+    assert tuple(state) == ("pending", 0)
+    assert receipts == 2
+    assert http(kernel, "POST", f"{path}999", action="retry").status_code == 404
+    assert http(kernel, "POST", f"{path}{fresh}", action="retry").status_code == 404

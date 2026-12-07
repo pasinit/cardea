@@ -55,6 +55,8 @@ errors answer 409. A request that fails schema validation answers
 | `content_refused` | 422 | Refused by the content gate: {…} | `cardea.service.board_owner` |
 | `context_not_read_only` | 422 | Context operations must be read-only | `cardea.service.operations` |
 | `custom` | — | A pull request already exists for {…}:{…}. | `cardea_vcs_ops.fake` |
+| `dead_mail_not_found` | 404 | No such undeliverable mail | `cardea.service.needs_owner` |
+| `dead_mail_settled` | 409 | That mail was already retried or discarded | `cardea.service.needs_owner` |
 | `deadline_exceeded` | 403, 409 | A kernel contract rule refused the change; Execution deadline elapsed | `cardea.kernel.lifecycle`, `cardea.service.runtime` |
 | `deadline_or_terminal` | 403 | Task cannot dispatch | `cardea.service.agent_run_runtime`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `decision_conflict` | 409 | Decision ID was already used with another body | `cardea.service.approval_requests` |
