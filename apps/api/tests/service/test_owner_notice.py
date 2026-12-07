@@ -126,3 +126,15 @@ def test_a_failed_send_is_retried_and_the_rate_limit_holds_notices_back(tmp_path
     assert owner_notice.notify(store, one, lambda: T0 + timedelta(hours=1)) == 0
     # The window passes: the held-back item gets its notice.
     assert owner_notice.notify(store, one, lambda: T0 + DAY + timedelta(hours=1)) >= 1
+
+
+def test_the_rate_limit_counts_finished_items_and_naive_stamps_do_not_abort(
+    tmp_path: Path,
+) -> None:
+    store = Store(tmp_path / "e.db")
+    finished = waiting(T0)
+    finished["owner_notice"] = {"since": T0.isoformat(), "sent_at": "2026-12-06T09:00:00"}
+    store.add("rec-1", finished, state="done")
+    store.add("rec-2", waiting(T0))
+    sender = Sender(limit=1)
+    assert owner_notice.notify(store, sender, lambda: T0 + timedelta(hours=1)) == 0

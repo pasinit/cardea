@@ -22,7 +22,7 @@ import logging
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import sqlalchemy as sa
@@ -69,6 +69,17 @@ class Sender(Protocol):
     def send(self, notice: Notice) -> None: ...
 
 
+def parse(stamp: object) -> datetime | None:
+    """A stored timestamp as an aware datetime (naive means UTC); None when unreadable."""
+    if not isinstance(stamp, str):
+        return None
+    try:
+        value = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 def due(data: Mapping[str, Any], at: datetime, reminder_after: timedelta) -> str | None:
     """`start`, `reminder` or None for an item's data at time `at`."""
     if data.get("waiting_on") != "owner":
@@ -81,7 +92,9 @@ def due(data: Mapping[str, Any], at: datetime, reminder_after: timedelta) -> str
         return "start"
     if sent.get("reminded_at"):
         return None
-    began = datetime.fromisoformat(since)
+    began = parse(since)
+    if began is None:
+        return None
     return "reminder" if at - began >= reminder_after else None
 
 
@@ -102,8 +115,8 @@ def sent_within(rows: list[Mapping[str, Any]], at: datetime, window: timedelta) 
         if not isinstance(sent, dict):
             continue
         for key in ("sent_at", "reminded_at"):
-            stamp = sent.get(key)
-            if isinstance(stamp, str) and at - datetime.fromisoformat(stamp) < window:
+            moment = parse(sent.get(key))
+            if moment is not None and at - moment < window:
                 count += 1
     return count
 
@@ -113,12 +126,12 @@ def notify(database: Store, sender: Sender, clock: Callable[[], datetime]) -> in
     at = clock()
     with database.read() as conn:
         rows = conn.exec_driver_sql(
-            "SELECT seq,namespace,record_id,data_json FROM records WHERE collection='work' "
-            f"AND state IN ({','.join('?' * len(LIVE))})",
-            LIVE,
+            "SELECT seq,namespace,record_id,data_json,state FROM records WHERE collection='work'"
         ).all()
-    items = [(r[0], r[1], r[2], json.loads(r[3])) for r in rows]
-    used = sent_within([i[3] for i in items], at, sender.window)
+    everything = [(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]
+    # The rate limit counts notices of every item, finished ones included.
+    used = sent_within([i[3] for i in everything], at, sender.window)
+    items = [i[:4] for i in everything if i[4] in LIVE]
     sent = 0
     for seq, namespace, record_id, data in items:
         kind = due(data, at, sender.reminder_after)
@@ -150,20 +163,28 @@ def notify(database: Store, sender: Sender, clock: Callable[[], datetime]) -> in
 
 
 def _record(conn: sa.Connection, seq: int, kind: str, since: str, at: datetime) -> None:
-    """Write the notice to the item like any record change: version, history and journal."""
-    row = conn.exec_driver_sql("SELECT * FROM records WHERE seq=?", (seq,)).mappings().first()
-    if row is None:
+    """Write the notice to the item like any record change: version, history and journal.
+
+    The update is conditional on the version read; when another writer got there first
+    the row is read again (a few times), so a sent notice is never left unrecorded."""
+    for _ in range(5):
+        row = conn.exec_driver_sql("SELECT * FROM records WHERE seq=?", (seq,)).mappings().first()
+        if row is None:
+            return
+        old = record_view(row)
+        data = recorded(json.loads(row["data_json"]), kind, since, at)
+        version = int(row["version"]) + 1
+        stamp = at.isoformat()
+        done = conn.exec_driver_sql(
+            "UPDATE records SET data_json=?,version=?,updated_at=? WHERE seq=? AND version=?",
+            (json.dumps(data), version, stamp, seq, row["version"]),
+        )
+        if done.rowcount != 1:
+            continue
+        new = {**old, "data": data, "version": version, "updated_at": stamp}
+        detail: dict[str, JsonValue] = {"owner_notice": kind}
+        namespace = str(row["namespace"])
+        append_history(conn, namespace, "updated", ACTOR, None, None, old, new, detail)
+        journal(conn, namespace, "updated", new, ACTOR, None, at, detail)
         return
-    old = record_view(row)
-    data = recorded(json.loads(row["data_json"]), kind, since, at)
-    version = int(row["version"]) + 1
-    stamp = at.isoformat()
-    conn.exec_driver_sql(
-        "UPDATE records SET data_json=?,version=?,updated_at=? WHERE seq=? AND version=?",
-        (json.dumps(data), version, stamp, seq, row["version"]),
-    )
-    new = {**old, "data": data, "version": version, "updated_at": stamp}
-    detail: dict[str, JsonValue] = {"owner_notice": kind}
-    namespace = str(row["namespace"])
-    append_history(conn, namespace, "updated", ACTOR, None, None, old, new, detail)
-    journal(conn, namespace, "updated", new, ACTOR, None, at, detail)
+    log.warning("owner notice for seq %s sent but not recorded (version conflicts)", seq)
