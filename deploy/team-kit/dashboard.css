@@ -3,7 +3,7 @@
    Shared design tokens (colours light and dark, type scale, spacing), the navigation and
    the components every page uses live here, once. A page's own <style> keeps only what is
    specific to that page. Anything shared is added here, never in a page. Source: the
-   approved site redesign mock (docs/mocks/rec-ec2cfbbf6002402fb41bd430824c1417-v1.html). */
+   approved site redesign mock (docs/mocks/rec-07fb9148a4744dbc90c99a6f7f6a4085-v1.html). */
 
 :root {
   --bg: #f6f8fa; --surface: #fff; --sunken: #eef1f4; --line: #d0d7de;
