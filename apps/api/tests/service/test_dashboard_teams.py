@@ -717,13 +717,3 @@ def test_the_board_page_and_its_nav_entry_exist_only_when_a_board_is_on() -> Non
     assert call(off, "GET", "/board")[0] == 404
     script = (KIT / "dashboard_board.js").read_text()
     assert "innerHTML" not in script and "author:" not in script
-
-
-@pytest.mark.loopback
-def test_shared_stylesheet_is_served_and_linked_by_every_page() -> None:
-    assert ".nav a" in (KIT / "dashboard.css").read_text()
-    for name in ("teams", "needs", "board", "settings", "member"):
-        page = (KIT / f"dashboard_{name}.html").read_text()
-        assert '<link rel="stylesheet" href="/dashboard.css">' in page
-    status, _ = call(backend(), "GET", "/dashboard.css")
-    assert status == 200

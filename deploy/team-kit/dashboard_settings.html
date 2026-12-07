@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Team settings</title>
-<link rel="stylesheet" href="/dashboard.css">
 <style>
   * { box-sizing: border-box; }
   :root { --bg:#fafafa; --card:#fff; --line:#d0d7de; --text:#1b1f24; --muted:#57606a; --link:#0969da; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; }
@@ -51,7 +50,12 @@
   .retry { margin-top: .5rem; }
   @media (max-width: 600px) { .retry { width: 100%; } }
   .back:focus-visible { outline-offset: -3px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+  .nav a { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line, #d0d7de); border-radius: 6px; background: var(--card, #fff); color: var(--link, #0969da); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg, #1b1f24); color: var(--fg, #1b1f24); font-weight: 600; }
   body > .nav { margin: 16px 16px .75rem; }
+  .nav a:focus-visible { outline: 3px solid var(--link, #0969da); outline-offset: 2px; }
+  .nav .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link, #0969da); color: #fff; }
 </style>
 </head>
 <body>

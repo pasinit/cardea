@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Needs you</title>
-<link rel="stylesheet" href="/dashboard.css">
 <style>
   * { box-sizing: border-box; }
   :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --ok: #1a7f37; --bad: #b42318; --warn: #9a6700; --pin: #bf8700; }
@@ -17,6 +16,9 @@
   a { color: var(--link); }
   a, button, input, textarea { min-height: 44px; }
   a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
   .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
   .search { display: flex; gap: .4rem; flex: 1 1 18rem; }
   .search input { flex: 1; }
