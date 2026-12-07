@@ -627,13 +627,20 @@ def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> Non
     module = teams()
     b = module.fixture_backend([("dev", KIT / "dashboard.fixture.gen-busy.json")])
     status, found = call(b, "GET", "/api/needs")
-    assert status == 200 and found["count"] == 2
+    assert status == 200 and found["count"] == 3
+    team = found["teams"][0]
+    assert len(team["questions"]) == 1 and len(team["updates"]) == 2
+    dead = {"team": "dev", "delivery_id": team["dead_mail"][0]["delivery_id"], "action": "retry"}
+    assert call(b, "POST", "/api/dead-mail", dead)[0] == 200
+    assert call(b, "POST", "/api/dead-mail", dead)[0] == 409
+    assert call(b, "POST", "/api/dead-mail", {**dead, "action": "x"})[0] == 400
+    assert call(b, "GET", "/api/needs")[1]["teams"][0]["dead_mail"] == []
     first = found["teams"][0]["items"][0]
     assert first["needed"] == "Approve mock v1: member page redesign"
     body = {"team": "dev", "record_id": first["record_id"], "decision": "approve", "comment": ""}
     status, done = call(b, "POST", "/api/decide", body)
     assert status == 200 and done["recorded_as"].startswith("Mock approved: rec-31bf")
-    assert call(b, "GET", "/api/needs")[1]["count"] == 1
+    assert call(b, "GET", "/api/needs")[1]["count"] == 2
     assert call(b, "POST", "/api/decide", body)[0] == 409
     ask = found["teams"][0]["items"][1]["record_id"]
     empty = {"team": "dev", "record_id": ask, "decision": "answer", "comment": " "}

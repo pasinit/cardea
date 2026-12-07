@@ -146,6 +146,93 @@ function card(team, item) {
   return article;
 }
 
+function replyCard(team, q) {
+  const article = el("article", null, "post");
+  article.append(el("h3", "Question from " + q.sender));
+  article.append(el("div", `${team} · ${q.created_at ? "waiting since " + ago(q.created_at) : "waiting"}`, "meta"));
+  article.append(el("p", q.title, "sub"));
+  const form = el("form");
+  const label = el("label", null, "field");
+  label.append(el("span", "Your answer"));
+  const text = el("textarea");
+  text.maxLength = 4000;
+  label.append(text);
+  const message = el("div");
+  const send = el("button", "Send answer");
+  send.type = "button";
+  send.className = "primary";
+  const key = "needs-" + q.message_id.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100);
+  send.addEventListener("click", async () => {
+    message.replaceChildren();
+    if (!text.value.trim()) {
+      message.append(banner("Write your answer first.", "bad", "alert"));
+      text.focus();
+      return;
+    }
+    send.disabled = text.disabled = true;
+    try {
+      await call("POST", "/api/team-message", {
+        team,
+        to: { instance: q.sender },
+        text: text.value,
+        client_key: key,
+      });
+      article.replaceChildren(banner("Answer sent.", "ok", "status"));
+    } catch (error) {
+      send.disabled = text.disabled = false;
+      message.append(banner("Could not send your answer. Nothing was saved.", "bad", "alert"));
+    }
+  });
+  const row = el("div", null, "row");
+  row.append(send);
+  form.addEventListener("submit", (event) => event.preventDefault());
+  form.append(label, row, message);
+  article.append(form);
+  return article;
+}
+
+function updateCard(team, u) {
+  const article = el("article", null, "post");
+  article.append(el("h3", "From " + u.sender));
+  article.append(el("div", `${team} · ${u.created_at ? ago(u.created_at) : ""}`, "meta"));
+  article.append(el("p", u.title, "sub"));
+  return article;
+}
+
+function deadCard(team, d) {
+  const article = el("article", null, "post");
+  article.append(el("h3", "Undeliverable message to " + d.recipient));
+  const tries = d.attempts === 1 ? "1 attempt" : d.attempts + " attempts";
+  article.append(el("div", `${team} · failed ${d.failed_at ? ago(d.failed_at) : ""} · ${tries}`, "meta"));
+  article.append(el("p", d.title, "sub"));
+  const row = el("div", null, "row");
+  const message = el("div");
+  const buttons = [];
+  async function act(action) {
+    message.replaceChildren();
+    for (const b of buttons) b.disabled = true;
+    try {
+      await call("POST", "/api/dead-mail", { team, delivery_id: d.delivery_id, action });
+      article.replaceChildren(
+        banner(action === "retry" ? "Queued to be sent again." : "Discarded.", "ok", "status"),
+      );
+    } catch (error) {
+      for (const b of buttons) b.disabled = false;
+      message.append(banner("Could not record your choice. Nothing was saved.", "bad", "alert"));
+    }
+  }
+  for (const [name, action, primary] of [["Retry", "retry", true], ["Discard", "discard", false]]) {
+    const b = el("button", name);
+    b.type = "button";
+    if (primary) b.className = "primary";
+    b.addEventListener("click", () => act(action));
+    buttons.push(b);
+    row.append(b);
+  }
+  article.append(row, message);
+  return article;
+}
+
 function badge(count) {
   const node = document.getElementById("badge");
   node.hidden = count === 0;
@@ -169,7 +256,13 @@ async function refresh(first) {
   const cards = [];
   for (const t of found.teams) for (const item of t.items || []) cards.push([t, item]);
   cards.sort((a, b) => (a[1].waiting_since || "￿").localeCompare(b[1].waiting_since || "￿"));
-  const n = cards.length;
+  const questions = [];
+  for (const t of found.teams) for (const q of t.questions || []) questions.push([t.team, q]);
+  const updates = [];
+  for (const t of found.teams) for (const u of t.updates || []) updates.push([t.team, u]);
+  const dead = [];
+  for (const t of found.teams) for (const d of t.dead_mail || []) dead.push([t.team, d]);
+  const n = cards.length + questions.length;
   document.getElementById("count").textContent =
     n === 1 ? "1 item waiting on you" : `${n} items waiting on you`;
   document.title = "Needs you (" + n + ")";
@@ -191,7 +284,14 @@ async function refresh(first) {
         c.dataset.id = i.record_id;
         return c;
       }),
+      ...questions.map(([team, q]) => replyCard(team, q)),
     );
+    document.getElementById("updates").replaceChildren(...updates.map(([t, u]) => updateCard(t, u)));
+    document.getElementById("updates-box").hidden = updates.length === 0;
+    document.getElementById("health").replaceChildren(...dead.map(([t, d]) => deadCard(t, d)));
+    document.getElementById("health-box").hidden = dead.length === 0;
+    document.getElementById("health-count").textContent =
+      dead.length === 1 ? "1 undeliverable message" : dead.length + " undeliverable messages";
   }
 }
 

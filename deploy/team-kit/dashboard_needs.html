@@ -47,6 +47,16 @@
   .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
   .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   .banner { border: 1px solid currentColor; border-radius: 6px; padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
+  summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+  html { overflow-x: hidden; }
+  body { min-width: 0; }
+  main, section, .post, form, .field, .row { min-width: 0; max-width: 100%; }
+  textarea { max-width: 100%; }
+  .health-summary { flex-wrap: wrap; gap: .3rem .6rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); margin-top: 1rem; list-style: none; }
+  .health-summary::-webkit-details-marker { display: none; }
+  .health-summary h2 { margin: 0; border: 0; }
+  .health-summary .chev { margin-left: auto; transition: transform .15s; }
+  details[open] > .health-summary .chev { transform: rotate(90deg); }
   .sub { font-size: .9rem; margin: .2rem 0; }
 </style>
 </head>
@@ -56,6 +66,8 @@
 <main>
 <div id="status" aria-live="polite"></div>
 <section id="list" aria-label="Waiting on you"></section>
+<section id="updates-box" aria-label="Updates" hidden><h2>Updates</h2><div id="updates"></div></section>
+<section id="health-box" aria-label="Team health" hidden><details id="health-details"><summary class="health-summary"><h2>Team health</h2><span class="muted" id="health-count"></span><span class="chev" aria-hidden="true">▸</span></summary><div id="health"></div></details></section>
 </main>
 <script src="/dashboard_needs.js"></script>
 </body>

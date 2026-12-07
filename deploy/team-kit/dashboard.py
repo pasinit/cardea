@@ -250,6 +250,7 @@ class FixtureBackend:
         self.recorded = replies or list(self.extras.get("replies", []))
         self.sent: dict[str, dict[str, Any]] = {}
         self.decided: set[str] = set()
+        self.dead_done: dict[str, str] = {}
 
     def overview(self) -> dict[str, Any]:
         return self.view
@@ -283,7 +284,31 @@ class FixtureBackend:
         items = recorded if isinstance(recorded, list) else []
         left = [i for i in items if i["record_id"] not in self.decided]
         envelope = {k: self.view[k] for k in ("schema_version", "group", "namespace", "as_of")}
-        return {**envelope, "items": left, "truncated": 0}
+        mail = self.extras.get("needs_mail")
+        mail = mail if isinstance(mail, dict) else {}
+        dead = [d for d in mail.get("dead_mail", []) if d["delivery_id"] not in self.dead_done]
+        questions = list(mail.get("questions", []))
+        return {
+            **envelope,
+            "items": left,
+            "questions": questions,
+            "updates": list(mail.get("updates", [])),
+            "dead_mail": dead,
+            "waiting_count": len(left) + len(questions),
+            "truncated": 0,
+        }
+
+    def dead_mail_action(self, delivery_id: str, action: str) -> dict[str, Any]:
+        """Recorded here only: the fixture's undeliverable message leaves the list."""
+        mail = self.extras.get("needs_mail")
+        known = mail.get("dead_mail", []) if isinstance(mail, dict) else []
+        if not any(d["delivery_id"] == delivery_id for d in known):
+            raise DashboardError("dead_mail_not_found", 404)
+        if delivery_id in self.dead_done:
+            raise DashboardError("dead_mail_settled", 409)
+        self.dead_done[delivery_id] = action
+        receipt = "fixture-" + delivery_id
+        return {"delivery_id": delivery_id, "action": action, "receipt_id": receipt}
 
     def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
         """Recorded here only: the fixture's item leaves the list."""
@@ -559,6 +584,16 @@ class KernelBackend:
         )
         return done
 
+    def dead_mail_action(self, delivery_id: str, action: str) -> dict[str, Any]:
+        """The owner's retry or discard of one undeliverable message, recorded by the kernel."""
+        done: dict[str, Any] = self.request(
+            "POST",
+            f"/groups/{self.group}/needs-owner/dead-mail/{delivery_id}",
+            params={"namespace": self.namespace},
+            json={"action": action},
+        )
+        return done
+
     def release(self, collection: str, record_id: str, reason: str) -> dict[str, Any]:
         """Take a stuck claim back as the supervisor; the kernel checks the grant live and
         records who released it and why."""
@@ -698,6 +733,7 @@ def handler(
                     "/api/control": ("control", HTTPStatus.OK),
                     "/api/release": ("release_claim", HTTPStatus.OK),
                     "/api/decide": ("decide", HTTPStatus.OK),
+                    "/api/dead-mail": ("dead_mail", HTTPStatus.OK),
                     "/api/board": ("board_write", HTTPStatus.OK),
                     "/api/team-message": ("team_message", HTTPStatus.CREATED),
                 }.get(self.path)
