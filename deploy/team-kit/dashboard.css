@@ -90,3 +90,4 @@ th, td { text-align: left; padding: 10px 12px 10px 0; border-top: 1px solid var(
 th { color: var(--muted); font-weight: 600; font-size: .875rem; border-top: 0; }
 pre { white-space: pre-wrap; }
 summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+pre, code { overflow-wrap: anywhere; }
