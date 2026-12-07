@@ -55,9 +55,9 @@ MEMBER_STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
     "/dashboard_member.js": ("dashboard_member.js", "text/javascript; charset=utf-8"),
 }
-# The page loads its one script from this server and talks only to this server.
+# The page loads its script and the shared stylesheet from this server and talks only to it.
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
