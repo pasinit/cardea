@@ -28,7 +28,21 @@ from cardea.runtime.harness import (
 # Inherited variables a session may keep; all others are blanked (secrets included). Inside
 # a confined worker the proxy variables are the only route to the model API.
 INHERITED = frozenset(
-    {"PATH", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", *PROXY_VARIABLES}
+    {
+        "PATH",
+        "LANG",
+        "LC_ALL",
+        "TZ",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        # The profile's persistent tool cache and package-manager settings (ADR-042).
+        "XDG_CACHE_HOME",
+        "UV_CACHE_DIR",
+        "UV_PYTHON_DOWNLOADS",
+        "UV_LINK_MODE",
+        "MYPY_CACHE_DIR",
+        *PROXY_VARIABLES,
+    }
 )
 # A workspace's built-in tools; file tools only under the working directory (as in the
 # `code.session` harness, ADR-037).
@@ -156,7 +170,11 @@ class ClaudeAgentSession:
                 **({"TRACEPARENT": request.traceparent} if request.traceparent else {}),
                 **(
                     workspace.environment(
-                        workdir, space.upload_url, request.mcp_token, space.memory_url
+                        workdir,
+                        space.upload_url,
+                        request.mcp_token,
+                        space.memory_url,
+                        space.repositories,
                     )
                     if space
                     else {}

@@ -33,6 +33,9 @@ from cardea.service.database import Fault
 BASE_REF = "refs/cardea/base"
 BIN = ".cardea/bin"
 AUTHOR = ("Cardea agent", "agent@cardea.invalid")
+# Set by the host helper in a unit under the `workspace` network policy (ADR-042), where the
+# session can run the repository's own checks; absent otherwise (`launcher.NETWORK_ENV`).
+NETWORK_ENV = "CARDEA_NETWORK"
 
 
 class WorkspaceRefused(Exception):
@@ -132,14 +135,41 @@ def recall(workdir: Path, memory: bytes | None) -> Path:
     return folder
 
 
+def toolchain_path(aliases: tuple[str, ...]) -> str:
+    """The repositories' pinned toolchain images' `bin` directories, as `PATH` entries.
+
+    `env.try` runs a repository's scenarios with its toolchain image first on `PATH`; the
+    workspace's shell uses the same one, so `make test-changed` means the same thing in both
+    (ADR-042). Empty when the registry or a repository's image is not configured."""
+    try:
+        registry = repositories.load()
+    except Fault:
+        return ""
+    found: list[str] = []
+    for alias in aliases:
+        entry = registry.repositories.get(alias) if registry is not None else None
+        toolchain = entry.environment.toolchain if entry and entry.environment else None
+        if toolchain is None:
+            continue
+        root = toolchain.path.rstrip("/")
+        found += [f"{root}/usr/local/bin", f"{root}/usr/bin", f"{root}/bin"]
+    return ":".join(dict.fromkeys(found))
+
+
 def environment(
-    workdir: Path, upload_url: str, token: str, memory_url: str | None = None
+    workdir: Path,
+    upload_url: str,
+    token: str,
+    memory_url: str | None = None,
+    aliases: tuple[str, ...] = (),
 ) -> dict[str, str]:
-    """What the session's shell needs for `cardea-change`: the command on `PATH` and the
-    run's upload route with its bearer token (the same token the run's tools use, so it
-    grants nothing the session does not already hold)."""
+    """What the session's shell needs for `cardea-change`: the command on `PATH` (after the
+    repositories' toolchain images, if they pin any) and the run's upload route with its
+    bearer token (the same token the run's tools use, so it grants nothing the session does
+    not already hold)."""
+    path = [str(workdir / BIN), toolchain_path(aliases), os.environ.get("PATH", "/usr/bin:/bin")]
     return {
-        "PATH": f"{workdir / BIN}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        "PATH": ":".join(part for part in path if part),
         "CARDEA_UPLOAD_URL": upload_url,
         "CARDEA_UPLOAD_TOKEN": token,
         **({"CARDEA_MEMORY_URL": memory_url} if memory_url else {}),
@@ -158,18 +188,37 @@ def instructions(aliases: tuple[str, ...], workdir: Path | None = None) -> str:
         if index is not None and index.is_file()
         else ""
     )
+    if os.environ.get(NETWORK_ENV) == "workspace":
+        loop = (
+            "You have no repository credential, and your network is your own loopback plus the "
+            "package registries the host allows (an install from one works; any other host is "
+            "refused). Run the repository's own checks here, in your shell: its lint, its type "
+            "check, its tests (`make test-changed` where it has one) and the preview. Your own "
+            "results are your claim, not evidence: env.try is the recorded run that review and "
+            "merge rely on, so call it once on the head you push for review and once on the "
+            "head you merge, not after every edit. To push or open a pull request, run "
+            "`cardea-change` inside the repository: it bundles your commits since the clone "
+            "and prints JSON with `change`, `head` and `base`. Pass `change` and `head` to the "
+            'operations: env.try {"repo", "commit": head, "change", "scenarios"} runs the '
+            "scenarios in a separate environment and returns per-scenario results and log "
+            'tails; vcs.push_branch {"change", "head", ...} pushes it. Read every result and '
+            "fix what failed before moving on."
+        )
+    else:
+        loop = (
+            "You have no network and no repository credential. To test, push or open a pull "
+            "request, run `cardea-change` inside the repository: it bundles your commits since "
+            "the clone and prints JSON with `change`, `head` and `base`. Pass `change` and "
+            '`head` to the operations: env.try {"repo", "commit": head, "change", '
+            '"scenarios"} runs the tests in a separate environment and returns per-scenario '
+            'results and log tails; vcs.push_branch {"change", "head", ...} pushes it. Read '
+            "every result and fix what failed before moving on."
+        )
     return (
         "\n\nYour workspace: " + listed + " (fresh clones of the default branch). Edit, read and "
-        "commit there with your shell and file tools. You have no network and no repository "
-        "credential. To test, push or open a pull request, run `cardea-change` inside the "
-        "repository: it bundles your commits since the clone and prints JSON with `change`, "
-        "`head` and `base`. Pass `change` and `head` to the operations: env.try "
-        '{"repo", "commit": head, "change", "scenarios"} runs the tests in a separate '
-        'environment and returns per-scenario results and log tails; vcs.push_branch {"change", '
-        '"head", ...} pushes it. Read every result and fix what failed before moving on. To '
-        "continue an existing branch, check it out first (`git checkout -B work "
-        "origin/<branch>`): the clone holds the source's branches, and `git fetch` is "
-        "unavailable."
+        "commit there with your shell and file tools. " + loop + " To continue an existing "
+        "branch, check it out first (`git checkout -B work origin/<branch>`): the clone holds "
+        "the source's branches, and `git fetch` is unavailable."
         "\n\nAfter a tool call that returns artifacts (such as env.try screenshots), run "
         "`cardea-artifact get` to save the newest call's files under ./artifacts/<call>/ "
         "(`cardea-artifact list` shows every call's files; `get <call>` picks one). Open a "

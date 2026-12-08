@@ -69,6 +69,9 @@ class HarnessRequest(_Frozen):
     # Stable identity of this attempt (task and attempt number); a confined harness's
     # worker job derives from it so recovery can stop it (ADR-028).
     job_key: str = ""
+    # The agent principal running the attempt. A confined harness's profile may keep a cache
+    # for each principal (ADR-042); the helper is told whose, never the worker.
+    agent_id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")] | None = None
     # W3C traceparent of the attempt's span; the harness passes it as TRACEPARENT so its own
     # telemetry joins the run's trace. Diagnostic only; empty when tracing gave none.
     traceparent: str = ""

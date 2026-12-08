@@ -19,6 +19,32 @@
       "concurrency": 1,
       "credential": "/etc/cardea/credentials/claude"
     },
+    "workspace": {
+      "memory_mb": 3072,
+      "cpu_percent": 200,
+      "tasks": 512,
+      "wall_seconds": 3600,
+      "scratch_mb": 2048,
+      "cache": "workspace",
+      "cache_per_agent": true,
+      "input_kb": 2048,
+      "output_kb": 64,
+      "network": {
+        "policy": "workspace",
+        "proxy": "127.0.10.8:3128",
+        "hosts": [
+          "api.anthropic.com"
+        ],
+        "registries": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "relay": "/run/cardea-proxy/workspace.sock"
+      },
+      "jit": true,
+      "concurrency": 1,
+      "credential": "/etc/cardea/credentials/claude"
+    },
     "browser": {
       "memory_mb": 640,
       "cpu_percent": 100,
@@ -167,6 +193,31 @@
       "env": {
         "CARDEA_CREDENTIAL_KIND": "oauth_token",
         "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json"
+      }
+    },
+    "agent-workspace": {
+      "argv": [
+        "/opt/cardea/apps/api/.venv/bin/python",
+        "-I",
+        "-m",
+        "cardea.hosts.session_worker"
+      ],
+      "profiles": [
+        "workspace"
+      ],
+      "read_only": [
+        "/opt/cardea",
+        "/opt/cardea-code/repositories.json",
+        "/opt/cardea-code/repos",
+        "/opt/cardea-try/toolchain",
+        "/etc/ssl/certs"
+      ],
+      "env": {
+        "CARDEA_CREDENTIAL_KIND": "oauth_token",
+        "CARDEA_REPOSITORIES": "/opt/cardea-code/repositories.json",
+        "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
+        "UV_PYTHON_DOWNLOADS": "never",
+        "UV_LINK_MODE": "copy"
       }
     },
     "browser-open": {

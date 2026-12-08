@@ -1,0 +1,22 @@
+# The worker profiles' persistent caches get a filesystem of their own, of a fixed size (ADR-042).
+# An agent can fill a cache during a job, and a full disk under the kernel's store crash-loops the
+# kernel; here the most they can fill is this image. The helper refuses a per-agent cache job
+# unless /var/lib/cardea-host/cache is a filesystem apart from /var/lib/cardea-host (or the host
+# owner sets `allow_shared_disk_cache` in /etc/cardea-host.json, for a development host), and
+# once it is 90% full.
+#
+# The image is a sparse ext4 file made by `teamsetup` (setup.cache_size_gib, 16 by default) or by
+# hand: `truncate -s 16G /var/lib/cardea-host-cache.img && mkfs.ext4 -q -F -m 0 /var/lib/cardea-host-cache.img`.
+# The unit's name is its mount point's, as systemd requires.
+[Unit]
+Description=Cardea worker caches (fixed-size filesystem)
+Before=cardea-kernel.service
+
+[Mount]
+What=/var/lib/cardea-host-cache.img
+Where=/var/lib/cardea-host/cache
+Type=ext4
+Options=loop,nosuid,nodev,noatime
+
+[Install]
+WantedBy=local-fs.target

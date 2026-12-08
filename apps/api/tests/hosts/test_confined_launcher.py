@@ -8,9 +8,13 @@ import os
 import platform
 import pwd
 import shutil
+import socket
+import stat
 import subprocess
 import sys
+import tempfile
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -912,9 +916,9 @@ def test_registries_reach_the_proxy_rules_and_open_nothing_else(
     network = cast(dict[str, Any], REGISTRY_CODING["network"])
     rules = launcher.egress_rules("coding", network)
     assert rules == [
-        "acl coding_hosts dstdomain api.anthropic.com",
+        "acl coding_hosts dstdomain -n api.anthropic.com",
         "http_access allow coding_port coding_hosts",
-        "acl coding_registries dstdomain pypi.org files.pythonhosted.org",
+        "acl coding_registries dstdomain -n pypi.org files.pythonhosted.org",
         # Registries over TLS only: CONNECT to port 443.
         "http_access allow coding_port coding_registries CONNECT tls_port",
     ]
@@ -1435,3 +1439,822 @@ def test_a_profile_cache_is_a_private_host_directory_bound_writable(
     assert env["UV_CACHE_DIR"] == "/cache/uv" and env["MYPY_CACHE_DIR"] == "/cache/mypy"
     plain = launcher.confined_command("a" * 32, time.time() + 60, FETCHING, WORKER, False, None)
     assert "/cache" not in plain
+
+
+# The `workspace` network policy (ADR-042): a unit with its own loopback, and the egress proxy
+# and the attempt's tool endpoint reached through two Unix sockets bound into it.
+WORKSPACE_NETWORK = {
+    "policy": "workspace",
+    "proxy": "127.0.10.8:3128",
+    "hosts": ["api.anthropic.com"],
+    "registries": ["pypi.org", "files.pythonhosted.org"],
+    "relay": "/run/cardea-proxy/workspace.sock",
+}
+WORKSPACE_PROFILE = {
+    **SESSION,
+    "memory_mb": 3072,
+    "scratch_mb": 2048,
+    "network": WORKSPACE_NETWORK,
+}
+WORKSPACE_WORKER = {
+    "argv": ["/opt/cardea/bin/python3", "-I", "-m", "cardea.hosts.session_worker"],
+    "profiles": ["workspace"],
+    "read_only": ["/opt/cardea"],
+}
+
+
+class Sockets:
+    """The kernel's endpoint directory and the proxy relay's socket, in a directory of the
+    test's own, with the test's user as root and as the kernel."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # AF_UNIX paths are short: pytest's own temporary directory may not be.
+        self.root = Path(tempfile.mkdtemp(prefix="cdw-", dir="/tmp"))
+        self.endpoints = self.root / "endpoints"
+        self.endpoints.mkdir(mode=0o711)
+        self.relay = self.root / "workspace.sock"
+        self.listeners: list[socket.socket] = []
+        self.owner: dict[Path, tuple[int, int]] = {}
+        # What the kernel (or anyone) does right after the helper's chown, if anything.
+        self.after_chown: Callable[[Path], None] | None = None
+        monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", self.endpoints)
+        # The host owner's file: the kernel's uid, and what a test adds to it.
+        self.host: dict[str, Any] = {"kernel_uid": os.geteuid()}
+        monkeypatch.setattr(launcher, "host_config", lambda: self.host)
+        monkeypatch.setattr(os, "chown", self.chown)
+
+    def chown(self, path: Any, uid: int, gid: int, *, follow_symlinks: bool = True) -> None:
+        assert not follow_symlinks
+        self.owner[Path(path)] = (uid, gid)
+        if self.after_chown is not None:
+            self.after_chown(Path(path))
+
+    def listen(self, path: Path, mode: int = 0o600) -> Path:
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(str(path))
+        path.chmod(mode)
+        self.listeners.append(server)
+        return path
+
+    def network(self) -> dict[str, Any]:
+        return {**WORKSPACE_NETWORK, "relay": str(self.relay)}
+
+    def close(self) -> None:
+        for server in self.listeners:
+            server.close()
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+@pytest.fixture
+def sockets(monkeypatch: pytest.MonkeyPatch) -> Iterator[Sockets]:
+    layer = Sockets(monkeypatch)
+    yield layer
+    layer.close()
+
+
+@pytest.fixture
+def workspace_host(
+    configured: list[list[str]], sockets: Sockets, monkeypatch: pytest.MonkeyPatch
+) -> list[list[str]]:
+    """The helper with a `workspace` profile whose relay is a socket of the test's own."""
+    config = json.loads(json.dumps(CONFIG))
+    config["profiles"]["workspace"] = {**WORKSPACE_PROFILE, "network": sockets.network()}
+    # The same, with a cache of its own for each principal (ADR-042).
+    config["profiles"]["agented"] = {
+        **config["profiles"]["workspace"],
+        "cache": "agented",
+        "cache_per_agent": True,
+    }
+    config["workers"]["agent-workspace"] = {
+        **WORKSPACE_WORKER,
+        "profiles": ["workspace", "agented"],
+    }
+    monkeypatch.setattr(launcher, "worker_config", lambda: config)
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=994, pw_gid=994))
+    sockets.listen(sockets.relay, 0o660)
+    return configured
+
+
+def test_a_workspace_profile_names_its_proxy_relay() -> None:
+    assert launcher.validate_profile(WORKSPACE_PROFILE) is WORKSPACE_PROFILE
+    bare = {k: v for k, v in WORKSPACE_NETWORK.items() if k != "registries"}
+    launcher.validate_profile({**WORKSPACE_PROFILE, "network": bare})
+
+
+@pytest.mark.parametrize(
+    "network",
+    [
+        {k: v for k, v in WORKSPACE_NETWORK.items() if k != "relay"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/../x.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/tmp/workspace.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/Workspace.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/a/b.sock"},
+        {**WORKSPACE_NETWORK, "relay": 7},
+        {**WORKSPACE_NETWORK, "proxy": "127.0.0.1:3128"},
+        {**WORKSPACE_NETWORK, "hosts": []},
+        {**WORKSPACE_NETWORK, "extra": 1},
+    ],
+)
+def test_a_workspace_profile_is_refused_without_a_valid_relay_or_proxy(
+    network: dict[str, Any],
+) -> None:
+    with pytest.raises(ValueError, match="invalid_network|invalid_proxy"):
+        launcher.validate_profile({**WORKSPACE_PROFILE, "network": network})
+
+
+@pytest.mark.parametrize("policy", ["model_api_only", "allow_list", "public_web"])
+def test_only_a_workspace_profile_may_name_a_relay(policy: str) -> None:
+    network = {**WORKSPACE_NETWORK, "policy": policy}
+    if policy == "public_web":
+        network = {"policy": policy, "proxy": "127.0.10.3:3128", "relay": network["relay"]}
+    with pytest.raises(ValueError, match="invalid_network"):
+        launcher.validate_profile({**WORKSPACE_PROFILE, "network": network})
+
+
+def test_the_proxy_gets_the_same_rules_for_a_workspace_as_for_any_networked_profile() -> None:
+    assert launcher.egress_rules("workspace", WORKSPACE_NETWORK) == [
+        "acl workspace_hosts dstdomain -n api.anthropic.com",
+        "http_access allow workspace_port workspace_hosts",
+        "acl workspace_registries dstdomain -n pypi.org files.pythonhosted.org",
+        "http_access allow workspace_port workspace_registries CONNECT tls_port",
+    ]
+
+
+def test_the_workspace_unit_has_its_own_namespace_and_reaches_only_two_sockets(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "a" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    assert launcher.handle(start(job, "workspace", "agent-workspace")) == {"started": True}
+    (command,) = workspace_host
+    props, env = properties(command), environment(command)
+    # The unit's own namespace, whose only interface is its loopback; the cgroup filter then
+    # allows loopback addresses and nothing else, and no address of the host's is named.
+    assert props["PrivateNetwork"] == "yes"
+    assert props["IPAddressDeny"] == "any" and props["IPAddressAllow"] == "localhost"
+    assert props["RestrictAddressFamilies"] == "AF_UNIX AF_INET AF_INET6"
+    assert props["CapabilityBoundingSet"] == "" and props["NoNewPrivileges"] == "yes"
+    assert props["MemoryMax"] == "3072M" and props["MemoryDenyWriteExecute"] == "no"
+    assert not any("127.0.10." in v or launcher.ENDPOINT_ADDRESS in v for v in props.values())
+    # bwrap's own `--unshare-net` brings `lo` up over netlink, which the unit does not allow.
+    assert "--unshare-net" not in command and "--disable-userns" in command
+    # Two read-only socket binds: the profile's relay and this job's endpoint.
+    for source, target in (
+        (str(sockets.relay), launcher.PROXY_SOCKET),
+        # From the job's staging, which only root can write, never from the kernel's path.
+        (str(launcher.ROOT / job / launcher.ENDPOINT_NAME), launcher.ENDPOINT_SOCKET),
+    ):
+        at = command.index(source)
+        assert command[at - 1 : at + 2] == ["--ro-bind", source, target]
+    assert not any(str(sockets.endpoints) in arg for arg in command)
+    # Bridged onto the namespace's own loopback, so the session's URLs keep working.
+    assert env["HTTPS_PROXY"] == env["https_proxy"] == "http://127.0.0.1:3128"
+    assert env["NO_PROXY"] == "127.0.0.1,127.0.11.1,localhost"
+    assert env["CARDEA_REGISTRIES"] == "pypi.org,files.pythonhosted.org"
+    assert env["CARDEA_NETWORK"] == "workspace"
+    assert env["CARDEA_CREDENTIAL"] == launcher.CREDENTIAL  # ADR-043 replaces this
+    # The wrapper starts the bridges, then becomes the worker.
+    tail = command[command.index("--") + 1 :]
+    tail = tail[tail.index("--") + 1 :]
+    assert tail[:3] == ["/usr/bin/sh", "-c", launcher.BRIDGE_SCRIPT]
+    assert tail[3:] == ["cardea-bridges", *WORKSPACE_WORKER["argv"]]
+
+
+def test_the_bridge_script_is_valid_shell_that_waits_for_both_bridges() -> None:
+    script = launcher.BRIDGE_SCRIPT
+    assert "TCP-LISTEN:3128,bind=127.0.0.1" in script
+    assert "UNIX-CONNECT:/run/cardea/proxy.sock" in script
+    assert f"TCP-LISTEN:{launcher.ENDPOINT_PORT},bind={launcher.ENDPOINT_ADDRESS}" in script
+    assert "UNIX-CONNECT:/run/cardea/endpoint.sock" in script
+    # Silent bridges (the unit's stderr is the worker's result), then the worker itself.
+    assert script.count(">/dev/null 2>&1 &") == 2 and script.rstrip().endswith('exec "$@"')
+    # /proc/net/tcp prints a listener as local address, remote address and state 0A.
+    assert "'0100007F:0C38 00000000:0000 0A'" in script
+    assert "'010B007F:4723 00000000:0000 0A'" in script
+    assert launcher._listening("127.0.0.1", 3128) == "0100007F:0C38 00000000:0000 0A"
+    shell = shutil.which("sh")
+    if shell is not None:
+        subprocess.run([shell, "-n", "-c", script], check=True)
+
+
+def test_a_bridge_that_does_not_start_stops_the_unit_before_the_worker_runs(
+    tmp_path: Path,
+) -> None:
+    """The wrapper must fail closed: with no `socat` (a host without the package, or a sandbox
+    whose /usr lacks it) it exits 70 with a message, and the worker never starts, rather than
+    a session that runs with no way to its model or its tools."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("grep", "sleep"):
+        found = shutil.which(name)
+        assert found is not None
+        (tools / name).symlink_to(found)
+    assert not (tools / "socat").exists()
+    marker = tmp_path / "worker-ran"
+    done = subprocess.run(
+        [
+            shutil.which("sh") or "/bin/sh",
+            "-c",
+            launcher.BRIDGE_SCRIPT,
+            "cardea-bridges",
+            sys.executable,
+            "-c",
+            f"open({str(marker)!r}, 'w').close()",
+        ],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 70, done
+    assert "network bridges did not start" in done.stderr and done.stdout == ""
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/net/tcp")
+def test_the_bridge_script_starts_its_bridges_and_runs_the_worker(tmp_path: Path) -> None:
+    """On Linux, with socat: the script puts both Unix sockets on loopback listeners, waits
+    for them, and execs the worker, which can connect to both."""
+    if shutil.which("socat") is None or not Path("/proc/net/tcp").exists():
+        pytest.skip("needs socat")
+    short = Path(tempfile.mkdtemp(prefix="cdw-", dir="/tmp"))
+    try:
+        listeners = []
+        for name in ("proxy", "endpoint"):
+            server = socket.socket(socket.AF_UNIX)
+            server.bind(str(short / f"{name}.sock"))
+            server.listen()
+            listeners.append(server)
+        script = launcher.BRIDGE_SCRIPT.replace(launcher.PROXY_SOCKET, str(short / "proxy.sock"))
+        script = script.replace(launcher.ENDPOINT_SOCKET, str(short / "endpoint.sock"))
+        probe = (
+            "import socket;"
+            f"[socket.create_connection(a, timeout=5).close() for a in "
+            f"(('127.0.0.1', 3128), ('{launcher.ENDPOINT_ADDRESS}', {launcher.ENDPOINT_PORT}))];"
+            "print('bridged')"
+        )
+        done = subprocess.run(
+            ["sh", "-c", script, "cardea-bridges", sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert done.stdout.strip() == "bridged", done
+        for server in listeners:
+            server.close()
+    finally:
+        shutil.rmtree(short, ignore_errors=True)
+
+
+def test_a_workspace_job_is_refused_before_staging_without_its_endpoint_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "b" * 32
+    with pytest.raises(launcher.Rejected, match="^endpoint_socket_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+@pytest.mark.parametrize(
+    ("what", "reason"),
+    [
+        ("loose", "unsafe_endpoint_socket"),  # reachable by group and others
+        ("link", "unsafe_endpoint_socket"),  # a link to a socket is not the socket
+        ("file", "unsafe_endpoint_socket"),  # a regular file
+        ("writable_directory", "unsafe_endpoint_socket"),
+        ("hard_link", "unsafe_endpoint_socket"),  # another name for the same inode
+    ],
+)
+def test_a_workspace_job_needs_the_kernels_own_owner_only_socket(
+    workspace_host: list[list[str]], sockets: Sockets, what: str, reason: str
+) -> None:
+    job = "c" * 32
+    path = sockets.endpoints / f"{job}.sock"
+    if what == "loose":
+        sockets.listen(path, 0o666)
+    elif what == "link":
+        target = sockets.listen(sockets.root / "elsewhere.sock")
+        path.symlink_to(target)
+    elif what == "file":
+        path.write_text("")
+        path.chmod(0o600)
+    elif what == "hard_link":
+        os.link(sockets.listen(sockets.root / "first.sock"), path)
+    else:
+        sockets.listen(path)
+        sockets.endpoints.chmod(0o777)
+    with pytest.raises(launcher.Rejected, match=f"^{reason}$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+def test_a_workspace_job_needs_its_profiles_relay_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "d" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    sockets.relay.unlink()
+    with pytest.raises(launcher.Rejected, match="^endpoint_socket_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    sockets.listen(sockets.relay, 0o666)  # world-writable: not the relay root made
+    with pytest.raises(launcher.Rejected, match="^proxy_relay_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == []
+
+
+def test_the_endpoint_socket_moves_into_the_job_and_goes_to_the_worker_account(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "e" * 32
+    kernels = sockets.listen(sockets.endpoints / f"{job}.sock")
+    inode = kernels.stat().st_ino
+    launcher.handle(start(job, "workspace", "agent-workspace"))
+    bound = launcher.ROOT / job / launcher.ENDPOINT_NAME
+    # The same socket, now only where root can write, and nowhere the kernel can reach.
+    assert bound.stat().st_ino == inode and not os.path.lexists(kernels)
+    assert stat.S_ISSOCK(bound.lstat().st_mode) and stat.S_IMODE(bound.lstat().st_mode) == 0o600
+    # The unit's own user must own it to connect; nobody else may.
+    assert sockets.owner == {bound: (994, 994)}
+    assert len(workspace_host) == 1
+
+
+def swap(sockets: Sockets, job: str, how: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The kernel puts something else at its socket's path after the helper's early checks,
+    just as the helper renames it."""
+    path = launcher.endpoint_socket(job)
+    elsewhere = sockets.listen(sockets.root / "elsewhere.sock")
+    real = os.rename
+
+    def rename(source: Any, target: Any) -> None:
+        if Path(source) == path:
+            if how == "gone":
+                path.unlink()
+            elif how == "symlink":
+                path.unlink()
+                path.symlink_to(elsewhere)
+            elif how == "hard_link":
+                os.link(path, sockets.root / "second-name.sock")
+            elif how == "file":
+                path.unlink()
+                path.write_text("")
+                path.chmod(0o600)
+            elif how == "directory":
+                path.unlink()
+                path.mkdir()
+            else:  # a socket of someone else's (mode and owner as the kernel's would be)
+                path.unlink()
+                os.link(elsewhere, path)
+                os.link(elsewhere, sockets.root / "other-name.sock")
+        real(source, target)
+
+    monkeypatch.setattr(os, "rename", rename)
+
+
+@pytest.mark.parametrize(
+    ("how", "reason"),
+    [
+        ("symlink", "unsafe_endpoint_socket"),
+        ("hard_link", "unsafe_endpoint_socket"),
+        ("file", "unsafe_endpoint_socket"),
+        ("directory", "unsafe_endpoint_socket"),
+        ("shared_socket", "unsafe_endpoint_socket"),
+        ("gone", "endpoint_socket_missing"),
+    ],
+)
+def test_a_socket_swapped_in_before_the_helper_takes_it_is_refused_and_nothing_starts(
+    workspace_host: list[list[str]],
+    sockets: Sockets,
+    monkeypatch: pytest.MonkeyPatch,
+    how: str,
+    reason: str,
+) -> None:
+    """A link would make bubblewrap, as the worker account, bind any path it can read; a second
+    name for an inode the kernel chose would be re-owned by the helper's chown."""
+    job = "7" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    swap(sockets, job, how, monkeypatch)
+    with pytest.raises(ValueError, match=f"^{reason}$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    # No unit was started, and nothing was handed to the worker account.
+    assert workspace_host == [] and sockets.owner == {}
+
+
+@pytest.mark.parametrize("how", ["symlink", "other_socket", "file"])
+def test_a_path_changed_after_the_helper_checked_it_is_refused_before_the_unit_starts(
+    workspace_host: list[list[str]], sockets: Sockets, how: str
+) -> None:
+    """Even in the job's own directory the helper binds only the inode it checked."""
+    job = "8" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    elsewhere = sockets.listen(sockets.root / "elsewhere.sock")
+
+    def change(path: Path) -> None:
+        path.unlink()
+        if how == "symlink":
+            path.symlink_to(elsewhere)
+        elif how == "file":
+            path.write_text("")
+        else:
+            other = sockets.listen(sockets.root / "swapped.sock")
+            os.link(other, path)
+            os.unlink(other)
+
+    sockets.after_chown = change
+    with pytest.raises(ValueError, match="^unsafe_endpoint_socket$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == []
+
+
+def test_the_helper_makes_the_kernels_socket_directory_inside_its_own_spool(
+    helper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = helper / ".endpoints"
+    monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", folder)
+    owned: list[tuple[Path, int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda p, u, g, **k: owned.append((Path(p), u, g)))
+    launcher.ensure_endpoints(1234)
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700 and owned == [(folder, 1234, -1)]
+    launcher.ensure_endpoints(1234)  # idempotent
+    folder.rmdir()
+    folder.symlink_to(helper)
+    with pytest.raises(ValueError, match="unsafe_spool"):
+        launcher.ensure_endpoints(1234)
+
+
+def test_the_socket_and_cache_directories_do_not_count_as_jobs_in_the_spool(
+    configured: list[list[str]], helper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", helper / ".endpoints")
+    monkeypatch.setattr(launcher, "CACHE_ROOT", helper / "cache")
+    (helper / ".endpoints").mkdir()
+    (helper / "cache").mkdir()
+    for index in range(255):
+        (helper / f"{index:032x}").mkdir()
+    assert launcher.handle(start("b" * 32, "browser", "fetch")) == {"started": True}
+    with pytest.raises(launcher.Rejected, match="^spool_capacity$"):
+        launcher.handle(start("c" * 32, "browser", "fetch"))
+
+
+def test_other_policies_need_no_endpoint_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    launcher.handle(start("f" * 32, "session", "agent"))
+    assert launcher.endpoint_socket("f" * 32) == sockets.endpoints / ("f" * 32 + ".sock")
+    command = workspace_host[0]
+    assert not any(arg.endswith(".sock") for arg in command)
+    assert launcher.PROXY_SOCKET not in command and "CARDEA_NETWORK" not in environment(command)
+    assert sockets.owner == {}
+
+
+def test_the_session_unit_cannot_use_its_own_loopback_but_the_workspace_unit_can(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    """A session shares the host's namespace and an address filter that lists the proxy and
+    the endpoint only, so its own 127.0.0.1 (a test server, the preview) is refused. The
+    workspace unit has a namespace of its own, with the whole of its loopback allowed."""
+    launcher.handle(start("1" * 32, "session", "agent"))
+    session = properties(workspace_host[0])
+    assert "PrivateNetwork" not in session
+    assert session["IPAddressAllow"] == "127.0.10.2/32 127.0.11.1/32"
+    sockets.listen(sockets.endpoints / ("2" * 32 + ".sock"))
+    launcher.handle(start("2" * 32, "workspace", "agent-workspace"))
+    workspace = properties(workspace_host[1])
+    assert workspace["PrivateNetwork"] == "yes" and workspace["IPAddressAllow"] == "localhost"
+
+
+def test_the_profiles_report_a_workspace_relay_but_no_path_of_a_credential(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    reported = launcher.handle({"action": "profiles"})["profiles"]["workspace"]
+    assert reported["network"] == sockets.network() and reported["credential"] is True
+    assert "/etc/cardea/credentials" not in json.dumps(reported)
+
+
+# A cache for each agent principal (ADR-042): the cache is code the next job runs, and uv has no
+# read-only cache, so one agent's must not reach another's sandbox, and the gate's never.
+PER_AGENT = {**WORKSPACE_PROFILE, "cache": "workspace", "cache_per_agent": True}
+
+
+@pytest.fixture
+def cache_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[Path, int, int]]:
+    """A cache root of the test's own; returns what the helper handed to the worker account."""
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "cache")
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=994, pw_gid=994))
+    owned: list[tuple[Path, int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda p, u, g, **k: owned.append((Path(p), u, g)))
+    return owned
+
+
+def test_a_per_agent_profile_must_have_a_cache() -> None:
+    assert launcher.validate_profile(PER_AGENT) is PER_AGENT
+    for bad in (
+        {**WORKSPACE_PROFILE, "cache_per_agent": True},  # no cache to key
+        {**PER_AGENT, "cache_per_agent": "yes"},
+        {**PER_AGENT, "cache_per_agent": 1},
+    ):
+        with pytest.raises(ValueError, match="invalid_profile"):
+            launcher.validate_profile(bad)
+
+
+def test_no_profile_may_share_a_per_agent_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`try` is the gate: its cache is its own, and no other profile may name a per-agent
+    profile's cache and so share the directory of the agents' own."""
+
+    def installed(*profiles: dict[str, Any]) -> dict[str, Any]:
+        config = json.loads(json.dumps(CONFIG))
+        for index, profile in enumerate(profiles):
+            config["profiles"][f"cached-{index}"] = profile
+        path = tmp_path / f"workers-{len(profiles)}-{profiles[-1].get('cache')}.json"
+        path.write_text(json.dumps(config))
+        monkeypatch.setattr(launcher, "WORKERS_CONFIG", path)
+        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        real = Path.lstat
+
+        def owned_by_root(self: Path) -> os.stat_result:
+            info = real(self)
+            if self == path:
+                return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+            return info
+
+        monkeypatch.setattr(Path, "lstat", owned_by_root)
+        return launcher.worker_config()
+
+    try_profile = {**FETCHING, "cache": "try"}
+    assert installed(try_profile, PER_AGENT)["profiles"]["cached-1"] == PER_AGENT
+    with pytest.raises(ValueError, match="invalid_configuration"):
+        installed({**FETCHING, "cache": "workspace"}, PER_AGENT)
+    # Two per-agent profiles may share one root of per-agent directories: both are keyed.
+    assert installed(PER_AGENT, {**PER_AGENT, "memory_mb": 2048})
+
+
+def test_a_per_agent_cache_is_one_private_directory_for_each_principal(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "cache"
+    first = launcher.cache_dir("workspace", "eng.dev.0")
+    second = launcher.cache_dir("workspace", "eng.dev.1")
+    gate = launcher.cache_dir("try")
+    assert first == root / "workspace" / "eng.dev.0" and second == root / "workspace/eng.dev.1"
+    # The gate's cache is nowhere under the agents'.
+    assert gate == root / "try" and root / "workspace" not in gate.parents
+    # Each principal's is the worker account's and private; the directory above is root's, to
+    # pass through only, and nothing is shared between two principals' directories.
+    assert cache_root == [(first, 994, 994), (second, 994, 994), (gate, 994, 994)]
+    assert stat.S_IMODE(first.stat().st_mode) == 0o700
+    assert stat.S_IMODE((root / "workspace").stat().st_mode) == 0o711
+    assert first != second and first not in second.parents and second not in first.parents
+    # Past the cap one principal starts over; the other's cache stays.
+    (first / "planted.whl").write_bytes(b"x" * 64)
+    (second / "kept.whl").write_bytes(b"x" * 8)
+    monkeypatch.setattr(launcher, "CACHE_MAX_BYTES", 32)
+    assert not (launcher.cache_dir("workspace", "eng.dev.0") / "planted.whl").exists()
+    assert (launcher.cache_dir("workspace", "eng.dev.1") / "kept.whl").exists()
+
+
+def test_a_per_agent_cache_is_not_followed_through_a_link_or_a_foreign_directory(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "cache"
+    launcher.cache_dir("workspace", "a")
+    (root / "workspace" / "link").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("workspace", "link")
+    (root / "elsewhere").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("elsewhere", "a")
+    # A directory of the agents' caches that root does not own is not trusted either.
+    monkeypatch.setattr(os, "geteuid", lambda: os.getuid() + 1)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("workspace", "a")
+
+
+@pytest.mark.parametrize("agent", ["..", ".", "a/b", "../a", ".hidden", "", "a b", "a" * 129, 7])
+def test_a_per_agent_job_names_its_principal_as_one_directory_name(
+    workspace_host: list[list[str]], sockets: Sockets, agent: Any
+) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
+    job = "1" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
+        launcher.handle(start(job, "agented", "agent-workspace", agent=agent))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+def test_a_per_agent_profile_needs_a_principal_and_no_other_profile_takes_one(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
+    job = "2" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
+        launcher.handle(start(job, "agented", "agent-workspace"))
+    with pytest.raises(launcher.Rejected, match="^agent_not_allowed$"):
+        launcher.handle(start(job, "workspace", "agent-workspace", agent="eng.dev.0"))
+    with pytest.raises(launcher.Rejected, match="^agent_not_allowed$"):
+        launcher.handle(start("3" * 32, "session", "agent", agent="eng.dev.0"))
+    assert workspace_host == []
+
+
+def test_the_unit_binds_the_principals_cache_and_no_other(
+    workspace_host: list[list[str]],
+    sockets: Sockets,
+    cache_root: list[tuple[Path, int, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
+    monkeypatch.setattr(launcher, "used_fraction", lambda path: 0.1)
+    for number, agent in enumerate(("eng.dev.0", "eng.dev.1")):
+        job = f"{number}" * 32
+        sockets.listen(sockets.endpoints / f"{job}.sock")
+        assert launcher.handle(start(job, "agented", "agent-workspace", agent=agent)) == {
+            "started": True
+        }
+    first, second = workspace_host
+    for command, agent in ((first, "eng.dev.0"), (second, "eng.dev.1")):
+        source = str(tmp_path / "cache" / "agented" / agent)
+        at = command.index(source)
+        assert command[at - 1 : at + 2] == ["--bind", source, "/cache"]
+        env = environment(command)
+        assert env["UV_CACHE_DIR"] == "/cache/uv" and env["XDG_CACHE_HOME"] == "/cache"
+        # One principal's directory in each unit, never the root of them or a sibling.
+        assert sum(arg.startswith(str(tmp_path / "cache")) for arg in command) == 1
+    assert not (tmp_path / "cache" / "agented" / "eng.dev.0").samefile(
+        tmp_path / "cache" / "agented" / "eng.dev.1"
+    )
+
+
+def test_the_profiles_say_which_ones_key_their_cache_by_principal(
+    workspace_host: list[list[str]],
+) -> None:
+    reported = launcher.handle({"action": "profiles"})["profiles"]
+    assert reported["agented"]["cache_per_agent"] is True
+    assert reported["workspace"]["cache_per_agent"] is False
+    assert reported["session"]["cache_per_agent"] is False
+
+
+# The caches' own filesystem (ADR-042): agents fill their caches, and the disk the kernel's
+# store is on must not be the one they fill.
+
+
+def test_the_caches_are_on_a_filesystem_of_their_own_only_when_the_device_differs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(launcher, "ROOT", tmp_path)
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "cache")
+    assert not launcher.cache_filesystem_separate()  # absent
+    (tmp_path / "cache").mkdir()
+    assert not launcher.cache_filesystem_separate()  # a directory of the same disk
+    # /dev is a filesystem of its own on any host the helper could run on.
+    monkeypatch.setattr(launcher, "ROOT", Path("/"))
+    monkeypatch.setattr(launcher, "CACHE_ROOT", Path("/dev"))
+    assert launcher.cache_filesystem_separate()
+    (tmp_path / "link").symlink_to("/dev")
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "link")
+    assert not launcher.cache_filesystem_separate()  # a link is never trusted
+    assert 0 < launcher.used_fraction(tmp_path) < 1
+
+
+def test_the_helpers_host_file_may_allow_a_cache_on_the_shared_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "host.json"
+    monkeypatch.setattr(launcher, "HOST_CONFIG", path)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    real = Path.lstat
+
+    def owned_by_root(self: Path) -> os.stat_result:
+        info = real(self)
+        if self == path:
+            return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+        return info
+
+    monkeypatch.setattr(Path, "lstat", owned_by_root)
+    for document, valid in (
+        ({"kernel_uid": 1000}, True),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": True}, True),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": "yes"}, False),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": 1}, False),
+        ({"kernel_uid": 1000, "other": True}, False),
+    ):
+        path.write_text(json.dumps(document))
+        if valid:
+            assert launcher.host_config() == document
+        else:
+            with pytest.raises(ValueError, match="invalid_configuration"):
+                launcher.host_config()
+
+
+class Disk:
+    """The cache filesystem's fullness, set by the test, and whether it is a filesystem of its
+    own; the cache root is a directory of the test's own."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, separate: bool) -> None:
+        self.fraction = 0.1
+        self.root = tmp_path / "cache"
+        self.root.mkdir()
+        monkeypatch.setattr(launcher, "CACHE_ROOT", self.root)
+        monkeypatch.setattr(launcher, "cache_filesystem_separate", lambda: separate)
+        monkeypatch.setattr(launcher, "used_fraction", lambda path: self.fraction)
+
+
+def agent_cache(disk: Disk, agent: str, age_days: float = 0.0, size: int = 8) -> Path:
+    folder = disk.root / "workspace" / agent
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "wheel").write_bytes(b"x" * size)
+    old = time.time() - age_days * 86400
+    os.utime(folder, (old, old))
+    return folder
+
+
+def test_a_per_agent_job_is_refused_when_the_caches_share_the_kernels_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Disk(monkeypatch, tmp_path, separate=False)
+    monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": 1})
+    with pytest.raises(ValueError, match="^cache_unavailable$"):
+        launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    # The host owner may allow it, for a development host; nothing else does.
+    monkeypatch.setattr(
+        launcher, "host_config", lambda: {"kernel_uid": 1, "allow_shared_disk_cache": True}
+    )
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    # A profile that is not per agent keeps what it had: the check is for the agents' caches.
+    monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": 1})
+    launcher.admit_cache({**FETCHING, "cache": "try"}, None)
+    launcher.admit_cache(FETCHING, None)
+
+
+def test_a_cache_job_is_refused_once_its_filesystem_is_nine_tenths_full(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = Disk(monkeypatch, tmp_path, separate=True)
+    mine = agent_cache(disk, "eng.dev.0", size=64)
+    other = agent_cache(disk, "eng.dev.1")
+    disk.fraction = 0.90
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")  # at the line, not over it
+    assert (mine / "wheel").exists()
+    # Over it: this agent's cache is reset, and if that is enough the job starts.
+    disk.fraction = 0.95
+    freed = {"done": False}
+
+    def used(path: Path) -> float:
+        return 0.5 if not mine.exists() else disk.fraction
+
+    monkeypatch.setattr(launcher, "used_fraction", used)
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    assert not mine.exists() and (other / "wheel").exists() and not freed["done"]
+    # If it was not, the job is refused, and the others' caches are left as they are.
+    monkeypatch.setattr(launcher, "used_fraction", lambda path: 0.95)
+    with pytest.raises(ValueError, match="^cache_full$"):
+        launcher.admit_cache(PER_AGENT, "eng.dev.1")
+    assert not other.exists()  # its own was reset first
+    # The gate's cache is on the same filesystem, so a full one stops it too, after a reset.
+    gate = disk.root / "try"
+    gate.mkdir()
+    (gate / "wheel").write_bytes(b"x")
+    with pytest.raises(ValueError, match="^cache_full$"):
+        launcher.admit_cache({**FETCHING, "cache": "try"}, None)
+    assert not gate.exists()
+
+
+def test_a_start_removes_agents_caches_unused_for_thirty_days_a_few_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = Disk(monkeypatch, tmp_path, separate=True)
+    stale = [agent_cache(disk, f"gone-{n}", age_days=31 + n) for n in range(6)]
+    fresh = agent_cache(disk, "recent", age_days=29)
+    mine = agent_cache(disk, "eng.dev.0", age_days=400)  # the one starting is never removed
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    left = [folder for folder in stale if folder.exists()]
+    # The four oldest went; the rest wait for a later start.
+    assert left == stale[:2] and fresh.exists() and mine.exists()
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    assert not any(folder.exists() for folder in stale)
+    assert fresh.exists() and mine.exists()
+
+
+def test_a_cache_is_marked_used_at_each_start(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path
+) -> None:
+    folder = launcher.cache_dir("workspace", "eng.dev.0")
+    old = time.time() - 40 * 86400
+    os.utime(folder, (old, old))
+    assert folder.stat().st_mtime < time.time() - 30 * 86400
+    launcher.cache_dir("workspace", "eng.dev.0")
+    assert folder.stat().st_mtime > time.time() - 60
+
+
+def test_a_per_agent_start_is_refused_before_staging_without_the_cache_filesystem(
+    workspace_host: list[list[str]], sockets: Sockets, cache_root: list[tuple[Path, int, int]]
+) -> None:
+    job = "9" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^cache_unavailable$"):
+        launcher.handle(start(job, "agented", "agent-workspace", agent="eng.dev.0"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+    assert (sockets.endpoints / f"{job}.sock").exists()  # the kernel's socket is untouched

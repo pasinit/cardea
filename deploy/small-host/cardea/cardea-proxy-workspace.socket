@@ -1,0 +1,19 @@
+# Relay socket for the `workspace` worker profile (ADR-042). The profile's unit runs in a
+# private network namespace with no route to the egress proxy; the helper binds this socket
+# into it, and the unit's own socat turns it into a proxy on its loopback. Connections here
+# start cardea-proxy-workspace.service, which forwards them to the profile's squid port.
+#
+# Keep the path equal to the profile's `network.relay` in /etc/cardea-host-workers.json.
+# Only the workers' account may connect (root owns the socket, group cardea-worker).
+[Unit]
+Description=Cardea workspace egress relay socket
+
+[Socket]
+ListenStream=/run/cardea-proxy/workspace.sock
+SocketUser=root
+SocketGroup=cardea-worker
+SocketMode=0660
+DirectoryMode=0755
+
+[Install]
+WantedBy=sockets.target

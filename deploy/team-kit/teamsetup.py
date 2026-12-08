@@ -34,6 +34,10 @@ from output and state. `plan` never prompts. A stored, valid secret is not asked
 The runbook's "What the host needs first" is the list of checks below:
 - the kernel installed and running with host execution: steps `workers`, `kernel`;
 - the `vcs` and `try` profiles and `code.session`: `workers`, `operations`;
+- for workspace roles that run their own checks (`workspace_roles`, `workspace_checks`,
+  ADR-042): the `workspace` profile and worker, its egress relay unit and the worker caches'
+  own filesystem (`setup.cache_size_gib`, 16 by default; `setup.cache_image`): `workers`,
+  `kernel`;
 - the repository alias in the registry with its `environment` catalog: `repository`;
 - `vcs.check_repository` reporting `ready: true`: `repository-ready`;
 - the operation packages and descriptors: `operations`;
@@ -73,6 +77,15 @@ GRANT_RENEWAL_DAYS = 2
 CERT_RENEWAL_SECONDS = 30 * 24 * 3600
 WORKER_PROFILES = ("session", "coding", "vcs", "try")
 WORKER_NAMES = ("agent", "code-session", "env-try", "vcs-check-repository")
+# The units that relay a workspace profile's sessions to the egress proxy (ADR-042).
+RELAY_UNITS = ("cardea-proxy-workspace.socket", "cardea-proxy-workspace.service")
+# The mount unit of the worker caches' own filesystem, named for its mount point as systemd
+# requires, and the image file it mounts (ADR-042): agents fill caches, and the disk under the
+# kernel's store must not be the one they fill.
+CACHE_MOUNT = "var-lib-cardea\\x2dhost-cache.mount"
+CACHE_IMAGE = "/var/lib/cardea-host-cache.img"
+CACHE_GIB = (1, 4096)
+DEFAULT_CACHE_GIB = 16
 PACKAGES = {
     "cardea-vcs-ops": "cardea_vcs_ops",
     "cardea-coding-ops": "cardea_coding_ops",
@@ -676,7 +689,8 @@ class TeamHost(Step):
 class Base(Step):
     name = "base"
     title = "packages, accounts and the kernel checkout"
-    packages = ("bubblewrap", "squid", "openssl", "curl")
+    # `socat` bridges a workspace session's sockets onto its own loopback (ADR-042).
+    packages = ("bubblewrap", "squid", "openssl", "curl", "socat")
 
     def missing(self, ctx: Context) -> list[str]:
         layout, found = ctx.layout, []
@@ -994,11 +1008,44 @@ class Workers(Step):
     name = "workers"
     title = "the confined-worker helper, profiles and egress proxy"
 
+    def profiles(self, ctx: Context) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The profiles and workers the host must have: those of workspace roles that run
+        their own checks come with them (ADR-042)."""
+        if not ctx.kit.workspace_checks(ctx.host):
+            return WORKER_PROFILES, WORKER_NAMES
+        return (
+            (*WORKER_PROFILES, ctx.kit.WORKSPACE_PROFILE),
+            (*WORKER_NAMES, ctx.kit.WORKSPACE_WORKER),
+        )
+
+    def image(self, ctx: Context) -> Path:
+        """The sparse image the worker caches' filesystem is made of (`setup.cache_image`)."""
+        return ctx.layout.path("cache_image", CACHE_IMAGE)
+
+    def cache_size(self, ctx: Context) -> int:
+        """Its size in GiB (`setup.cache_size_gib`, 16 by default): the most the caches may
+        use, and so the most agents can take from the disk."""
+        size = ctx.layout.setup.get("cache_size_gib", DEFAULT_CACHE_GIB)
+        if type(size) is not int or not CACHE_GIB[0] <= size <= CACHE_GIB[1]:
+            low, high = CACHE_GIB
+            raise StepError(f"setup.cache_size_gib must be a whole number of GiB, {low} to {high}")
+        return size
+
     def wanted(self, ctx: Context) -> dict[Path, tuple[str, int]]:
         layout = ctx.layout
         uid = ctx.system.run(["id", "-u", "cardea-kernel"]).out.strip()
         sudoers = 'cardea-kernel ALL=(root) NOPASSWD: /usr/libexec/cardea-host ""\n'
-        return {
+        relays = {
+            layout.systemd / unit: (layout.template("cardea", unit), 0o644)
+            for unit in RELAY_UNITS
+            if ctx.kit.workspace_checks(ctx.host)
+        }
+        if ctx.kit.workspace_checks(ctx.host):
+            relays[layout.systemd / CACHE_MOUNT] = (
+                layout.template("cardea", CACHE_MOUNT).replace(CACHE_IMAGE, str(self.image(ctx))),
+                0o644,
+            )
+        return relays | {
             layout.helper: (
                 (layout.source / "apps/api/src/cardea/hosts/launcher.py").read_text(),
                 0o755,
@@ -1019,8 +1066,9 @@ class Workers(Step):
         if not isinstance(document, dict):
             return [f"{ctx.layout.workers_config} is missing"]
         profiles, workers = document.get("profiles") or {}, document.get("workers") or {}
-        return [f"profile {p}" for p in WORKER_PROFILES if p not in profiles] + [
-            f"worker {w}" for w in WORKER_NAMES if w not in workers
+        wanted_profiles, wanted_workers = self.profiles(ctx)
+        return [f"profile {p}" for p in wanted_profiles if p not in profiles] + [
+            f"worker {w}" for w in wanted_workers if w not in workers
         ]
 
     def pending(self, ctx: Context) -> list[str]:
@@ -1039,6 +1087,13 @@ class Workers(Step):
                 found.append(str(path))
         if ctx.system.run(["systemctl", "is-active", "--quiet", "squid"]).code:
             found.append("squid running")
+        if ctx.kit.workspace_checks(ctx.host):
+            if ctx.system.run(["systemctl", "is-active", "--quiet", RELAY_UNITS[0]]).code:
+                found.append("workspace relay socket listening")
+            if not self.image(ctx).exists():
+                found.append(f"the caches' image {self.image(ctx)}")
+            if ctx.system.run(["systemctl", "is-active", "--quiet", CACHE_MOUNT]).code:
+                found.append("the caches' filesystem mounted")
         return found
 
     def is_done(self, ctx: Context) -> bool:
@@ -1068,6 +1123,27 @@ class Workers(Step):
         )
         system.change(["systemctl", "enable", "--now", "squid"])
         system.change(["systemctl", "restart", "squid"])
+        if ctx.kit.workspace_checks(ctx.host):
+            self.make_cache_image(ctx)
+            # Socket-activated: connections start the relay service, which squid then serves.
+            system.change(["systemctl", "daemon-reload"])
+            system.change(["systemctl", "enable", "--now", RELAY_UNITS[0]])
+            system.change(["systemctl", "enable", "--now", CACHE_MOUNT])
+
+    def make_cache_image(self, ctx: Context) -> None:
+        """A sparse ext4 image for the worker caches, unless one is there. It is formatted
+        under another name and moved into place, so an image that exists is always one that
+        holds a filesystem, and it is never formatted again."""
+        image = self.image(ctx)
+        if image.exists():
+            return
+        partial = image.with_name(image.name + ".partial")
+        system = ctx.system
+        system.change(["rm", "-f", str(partial)])
+        system.change(["truncate", "-s", f"{self.cache_size(ctx)}G", str(partial)])
+        system.change(["chmod", "0600", str(partial)])
+        system.change(["mkfs.ext4", "-q", "-F", "-m", "0", "-L", "cardea-cache", str(partial)])
+        system.change(["mv", str(partial), str(image)])
 
     def observe(self, ctx: Context) -> Verdict:
         probe = ctx.system.run(
@@ -1078,7 +1154,7 @@ class Workers(Step):
         ok = probe.code == 0 and not problems
         return Verdict(
             ok,
-            "helper probe ok; profiles " + ", ".join(WORKER_PROFILES)
+            "helper probe ok; profiles " + ", ".join(self.profiles(ctx)[0])
             if ok
             else f"helper probe exit {probe.code}; {'; '.join(problems)}",
         )
@@ -1101,6 +1177,12 @@ class Kernel(Step):
                 "runtime_spiffe_id": f"spiffe://{layout.trust_domain}/runtime/kernel",
             }
         )
+        if ctx.kit.workspace_checks(ctx.host):
+            # A run with a workspace runs under the workspace profile (ADR-042).
+            config["agent_session"] |= {
+                "workspace_profile": ctx.kit.WORKSPACE_PROFILE,
+                "workspace_worker": ctx.kit.WORKSPACE_WORKER,
+            }
         base = {
             "principals": [
                 {

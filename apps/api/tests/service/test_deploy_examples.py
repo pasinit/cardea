@@ -1,7 +1,9 @@
 """The small-host deployment examples (ADR-030) stay valid against the current models."""
 
 import configparser
+import importlib.util
 import json
+import os
 import re
 import shutil
 import socket
@@ -9,6 +11,7 @@ import ssl
 import subprocess
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography import x509
@@ -87,6 +90,27 @@ def test_worker_configuration_passes_the_helper_checks() -> None:
         assert "/etc/ssl/certs" in entry["read_only"]
 
 
+def test_the_kit_workers_file_passes_the_helpers_whole_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Profiles and workers together, including that no profile shares a per-agent cache."""
+    path = tmp_path / "workers.json"
+    path.write_text((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    monkeypatch.setattr(launcher, "WORKERS_CONFIG", path)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    real = Path.lstat
+
+    def owned_by_root(self: Path) -> os.stat_result:
+        info = real(self)
+        if self == path:
+            return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+        return info
+
+    monkeypatch.setattr(Path, "lstat", owned_by_root)
+    config = launcher.worker_config()
+    assert "workspace" in config["profiles"] and "agent-workspace" in config["workers"]
+
+
 def test_confined_config_names_an_installed_session_profile() -> None:
     parsed = service_config("config.confined.json")
     workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
@@ -135,7 +159,7 @@ def test_proxy_enforces_the_same_hosts_as_each_profile() -> None:
             assert f"{name}_hosts" not in squid
             continue
         assert f"http_port {network['proxy']} name={name}" in squid
-        listed = re.search(rf"^acl {name}_hosts dstdomain (.+)$", squid, re.MULTILINE)
+        listed = re.search(rf"^acl {name}_hosts dstdomain -n (.+)$", squid, re.MULTILINE)
         if network["policy"] == "public_web":
             # No host list: the port allows any destination that non_public does not refuse.
             assert listed is None and f"\nhttp_access allow {name}_port\n" in squid
@@ -161,6 +185,23 @@ def test_the_proxy_file_carries_every_profiles_egress_rules() -> None:
     # Registries are allowed only by CONNECT to port 443, never for plain HTTP.
     registries = [line for line in lines if "_registries" in line and "http_access" in line]
     assert registries and all(line.endswith("CONNECT tls_port") for line in registries)
+
+
+def test_every_domain_list_matches_only_the_name_the_client_sent() -> None:
+    """Without `-n` squid looks up the name of an IP address in a request and may match that
+    against the list: a `CONNECT <ip>:443` would pass for a host the profile does not name."""
+    for name in ("squid-workers.conf", "strict-cache/squid-coding.conf"):
+        lines = [
+            line
+            for line in (KIT / "cardea" / name).read_text().splitlines()
+            if line.startswith("acl ") and " dstdomain " in line
+        ]
+        assert lines, name
+        assert all(re.match(r"acl \S+ dstdomain -n [a-z]", line) for line in lines), lines
+    profiles = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())["profiles"]
+    for name, entry in profiles.items():
+        rules = launcher.egress_rules(name, entry["network"])
+        assert all("dstdomain -n " in line for line in rules if " dstdomain " in line), rules
 
 
 def test_proxy_config_is_standalone_and_denies_by_default() -> None:
@@ -220,6 +261,140 @@ def test_proxy_config_is_standalone_and_denies_by_default() -> None:
         "::1/128",
     ):
         assert network in refused.split(), network
+
+
+def worker_env_links_copy(workers: dict[str, Any]) -> bool:
+    """The cache and the venv sit on different filesystems (host disk and the unit's tmpfs):
+    uv would warn on every install about hard links."""
+    return bool(workers["workers"]["agent-workspace"]["env"]["UV_LINK_MODE"] == "copy")
+
+
+def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -> None:
+    """ADR-042: the model API and PyPI through a relay, a private loopback, the try profile's
+    toolchain and a persistent cache, and the model's credential as the session profile has it."""
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    profile = workers["profiles"]["workspace"]
+    assert {k: profile[k] for k in launcher.LIMITS} == {
+        "memory_mb": 3072,
+        "cpu_percent": 200,
+        "tasks": 512,
+        "wall_seconds": 3600,
+        "scratch_mb": 2048,
+        "output_kb": 64,
+    }
+    network = profile["network"]
+    assert network["policy"] == "workspace" and network["hosts"] == ["api.anthropic.com"]
+    assert network["registries"] == ["pypi.org", "files.pythonhosted.org"]
+    assert profile["cache"] == "workspace" and profile["jit"] is True
+    # Its cache is each agent's own, and never `try`'s: env.try is the gate (ADR-042).
+    assert profile["cache_per_agent"] is True
+    assert workers["profiles"]["try"]["cache"] != profile["cache"]
+    assert not workers["profiles"]["try"].get("cache_per_agent")
+    assert profile["cache"] not in {
+        p["cache"] for n, p in workers["profiles"].items() if n != "workspace" and "cache" in p
+    }
+    assert worker_env_links_copy(workers)
+    # Until the model proxy replaces it (ADR-043), the same credential and host as `session`.
+    session = workers["profiles"]["session"]
+    assert profile["credential"] == session["credential"]
+    assert network["hosts"] == session["network"]["hosts"]
+    worker = workers["workers"]["agent-workspace"]
+    assert worker["profiles"] == ["workspace"] and worker["argv"][-2:] == [
+        "-m",
+        "cardea.hosts.session_worker",
+    ]
+    # The `try` profile's toolchain image and the CA bundle (the sandbox binds /usr only).
+    assert "/opt/cardea-try/toolchain" in worker["read_only"]
+    assert "/etc/ssl/certs" in worker["read_only"]
+    assert worker["env"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
+    # A small host's `session` profile and worker stay as they were.
+    assert "/opt/cardea-try/toolchain" not in workers["workers"]["agent"]["read_only"]
+    assert workers["workers"]["agent"]["profiles"] == ["session"]
+    # The registries are the try profile's package indexes.
+    assert set(network["registries"]) <= set(workers["profiles"]["try"]["network"]["hosts"])
+
+
+def test_the_workspace_relay_connects_the_profiles_socket_to_its_squid_port() -> None:
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    network = workers["profiles"]["workspace"]["network"]
+    socket_unit = unit(KIT / "cardea" / "cardea-proxy-workspace.socket")
+    service = unit(KIT / "cardea" / "cardea-proxy-workspace.service")
+    # The path the profile names is the one the socket unit listens on, for the worker group.
+    assert socket_unit["Socket"]["ListenStream"] == network["relay"]
+    assert re.fullmatch(launcher.RELAY, network["relay"])
+    assert socket_unit["Socket"]["SocketGroup"] == "cardea-worker"
+    assert (
+        socket_unit["Socket"]["SocketMode"] == "0660"
+        and socket_unit["Socket"]["SocketUser"] == "root"
+    )
+    assert socket_unit["Install"]["WantedBy"] == "sockets.target"
+    # Activated by connections only, and relaying to nothing but the profile's squid port.
+    exec_start = service["Service"]["ExecStart"].split()
+    assert exec_start[0] == "/usr/lib/systemd/systemd-socket-proxyd"
+    assert exec_start[-1] == network["proxy"]
+    assert service["Unit"]["Requires"] == "cardea-proxy-workspace.socket"
+    assert service["Service"]["IPAddressDeny"] == "any"
+    assert service["Service"]["IPAddressAllow"] == network["proxy"].split(":")[0] + "/32"
+    assert service["Service"]["RestrictAddressFamilies"] == "AF_UNIX AF_INET"
+    assert (
+        service["Service"]["CapabilityBoundingSet"] == ""
+        and "[Install]" not in (KIT / "cardea" / "cardea-proxy-workspace.service").read_text()
+    )
+
+
+def test_the_kernel_makes_the_attempts_endpoint_sockets_where_it_may_already_write() -> None:
+    """The directory is inside the spool, which the kernel unit may write but not as root's:
+    the helper makes it the kernel's own (`0700`), so no drop-in is needed."""
+    drop_in = unit(KIT / "cardea" / "cardea-kernel.service.d" / "host-execution.conf")["Service"]
+    assert drop_in["ReadWritePaths"] == str(launcher.ROOT)
+    assert launcher.ENDPOINT_SOCKETS.parent == launcher.ROOT
+    assert not (KIT / "cardea" / "cardea-kernel.service.d" / "workspace-endpoint.conf").exists()
+    # The unit binds the socket from the job's own staging directory, never from this one.
+    assert launcher.bound_socket("a" * 32) == launcher.ROOT / ("a" * 32) / launcher.ENDPOINT_NAME
+
+
+def test_the_caches_have_a_mount_unit_for_a_filesystem_of_their_own() -> None:
+    """ADR-042: an agent can fill its cache, and a full disk under the kernel's store crash-loops
+    the kernel. The helper's refusals (`cache_unavailable`, `cache_full`) rest on this mount."""
+    path = KIT / "cardea" / "var-lib-cardea\\x2dhost-cache.mount"
+    mount = unit(path)
+    # A mount unit is named for its mount point; systemd refuses one that is not.
+    assert mount["Mount"]["Where"] == str(launcher.CACHE_ROOT) == "/var/lib/cardea-host/cache"
+    escaped = str(launcher.CACHE_ROOT).strip("/").replace("-", "\\x2d").replace("/", "-")
+    assert path.name == f"{escaped}.mount"
+    assert mount["Mount"]["Type"] == "ext4" and "loop" in mount["Mount"]["Options"].split(",")
+    assert {"nosuid", "nodev"} <= set(mount["Mount"]["Options"].split(","))
+    assert mount["Unit"]["Before"] == "cardea-kernel.service"
+    assert mount["Install"]["WantedBy"] == "local-fs.target"
+    # The image is outside the kernel's store and the workers' spool.
+    image = Path(mount["Mount"]["What"])
+    assert launcher.ROOT not in image.parents and Path("/var/lib/cardea") not in image.parents
+    # The kit's own setup makes that image, and names the same unit.
+    setup = importlib.util.spec_from_file_location(
+        "teamsetup", KIT.parent / "team-kit" / "teamsetup.py"
+    )
+    assert setup is not None and setup.loader is not None
+    module = importlib.util.module_from_spec(setup)
+    setup.loader.exec_module(module)
+    assert path.name == module.CACHE_MOUNT and str(image) == module.CACHE_IMAGE
+
+
+def test_the_kit_session_config_accepts_the_workspace_profile() -> None:
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    config = json.loads((KIT / "cardea" / "config.confined.json").read_text())
+    config["network"]["host"] = "10.0.0.2"
+    config["agent_session"] |= {
+        "workspace_profile": "workspace",
+        "workspace_worker": "agent-workspace",
+    }
+    session = ServiceConfig.model_validate(config).agent_session
+    assert session is not None and session.workspace_profile is not None
+    assert session.workspace_profile in workers["workers"][session.workspace_worker]["profiles"]
+    # It is opt-in: a small host's example keeps its one `session` profile for every run.
+    assert (
+        "workspace_profile"
+        not in json.loads((KIT / "cardea" / "config.confined.json").read_text())["agent_session"]
+    )
 
 
 def test_kernel_drop_in_allows_the_sudo_helper() -> None:
@@ -473,4 +648,4 @@ def test_the_try_profile_reaches_the_repository_host_without_a_credential() -> N
     assert profile["network"]["hosts"] == ["pypi.org", "files.pythonhosted.org", "github.com"]
     assert "credentials" not in profile and "credential" not in profile
     squid = (KIT / "cardea" / "squid-workers.conf").read_text()
-    assert "acl try_hosts dstdomain pypi.org files.pythonhosted.org github.com\n" in squid
+    assert "acl try_hosts dstdomain -n pypi.org files.pythonhosted.org github.com\n" in squid

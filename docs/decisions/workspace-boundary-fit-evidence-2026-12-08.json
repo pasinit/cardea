@@ -1,0 +1,28 @@
+{
+  "adr": "042",
+  "date": "2026-12-08",
+  "script": "experiments/workspace-boundary-fit/netfit.sh",
+  "environment": {
+    "os": "Debian 13.7 (arm64, Lima VM)",
+    "kernel": "6.12.115+deb13.1-cloud-arm64",
+    "bubblewrap": "0.12.0",
+    "socat": "1.8.0.3",
+    "squid": "6.13",
+    "systemd": "257.13-1~deb13u1"
+  },
+  "setup": "bwrap --unshare-net (uid 65534, user/pid/ipc/uts/cgroup namespaces, cap-drop ALL); socat TCP-LISTEN 127.0.0.1:3128 -> UNIX-CONNECT bind-mounted /run/fit/proxy.sock; host: socket-activated systemd-socket-proxyd -> squid 127.0.10.2:3128 allowing CONNECT 443 to pypi.org and files.pythonhosted.org only",
+  "results": {
+    "namespace_interfaces": ["lo"],
+    "own_loopback_server_127.0.0.1:8000": "200",
+    "host_loopback_listener_127.0.0.1:9999": "unreachable",
+    "squid_port_direct_127.0.10.2:3128": "unreachable",
+    "https_pypi.org_via_bridge": "200",
+    "https_example.com_via_bridge": "refused by squid",
+    "pip_install_six_1.16.0_via_bridge": "ok"
+  },
+  "not_tested": [
+    "the tool-endpoint bridge on 127.0.11.1 inside the namespace",
+    "the full launcher unit (systemd-run properties, MemoryMax) around bwrap",
+    "uv with a persistent cache"
+  ]
+}

@@ -28,10 +28,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from pydantic import JsonValue
 
+from cardea.hosts import launcher
 from cardea.hosts.debian import WorkerHost
 from cardea.runtime import activity as activities
 from cardea.runtime.harness import HarnessRequest, HarnessResult
@@ -298,6 +300,12 @@ class Workers:
                 raise WorkerNotStarted(f"stopped before it started: {reason}")
             await asyncio.sleep(POLL_SECONDS)
 
+    def keys_cache_by_agent(self, profile: str) -> bool:
+        """Whether the profile keeps a cache for each agent principal (ADR-042): a job of it
+        names the principal to the helper."""
+        entry = self.installed().get("profiles", {}).get(profile, {})
+        return entry.get("cache_per_agent") is True
+
     def queue_timeout(self, profile: str) -> float:
         value = self.installed().get("profiles", {}).get(profile, {}).get("queue_timeout_seconds")
         return (
@@ -331,6 +339,7 @@ class Workers:
         watch: Watch | None = None,
         timeout_seconds: float | None = None,
         inputs: list[dict[str, str]] | None = None,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         """Wait for a profile slot, run, and return the worker's output."""
         status = await self.status_of(
@@ -342,6 +351,7 @@ class Workers:
             watch=watch,
             timeout_seconds=timeout_seconds,
             inputs=inputs,
+            agent=agent,
         )
         return _result(status)
 
@@ -358,6 +368,7 @@ class Workers:
         inputs: list[dict[str, str]] | None = None,
         workspace_from: str | None = None,
         keep: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         """Wait for a profile slot (bounded by the profile's queue timeout), then run.
 
@@ -376,7 +387,7 @@ class Workers:
             if timeout_seconds is not None:
                 deadline = min(deadline, time.time() + timeout_seconds)
             return await self._run(
-                job, payload, profile, worker, deadline, watch, inputs, workspace_from, keep
+                job, payload, profile, worker, deadline, watch, inputs, workspace_from, keep, agent
             )
         finally:
             if slot is not None:
@@ -393,12 +404,15 @@ class Workers:
         inputs: list[dict[str, str]] | None = None,
         workspace_from: str | None = None,
         keep: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         content = json.dumps(payload, separators=(",", ":")).encode()
         # Only hosts that stage inputs are asked to: other hosts keep their signature.
         extra: dict[str, Any] = {"inputs": inputs} if inputs else {}
         if workspace_from is not None:
             extra["workspace_from"] = workspace_from
+        if agent is not None:
+            extra["agent"] = agent
         try:
             await asyncio.to_thread(
                 partial(self.host.start_confined, **extra), job, content, deadline, profile, worker
@@ -670,6 +684,9 @@ class ConfinedAgentSession:
     The worker holds the session's only credential (loaded by systemd from the profile),
     reaches the model API through the profile's proxy and Cardea's loopback tool endpoint,
     and sees neither the Cardea store nor the service's configuration.
+
+    A run with a workspace may run under another profile and worker (`workspace`, ADR-042):
+    one sized to run the repository's own checks, whose unit has a private loopback.
     """
 
     def __init__(
@@ -681,14 +698,35 @@ class ConfinedAgentSession:
         *,
         settings: dict[str, Any] | None = None,
         requires_tool_listing: bool = False,
+        workspace: tuple[str, str] | None = None,
     ) -> None:
         self.workers, self.profile, self.worker, self.model = workers, profile, worker, model
         # Non-secret harness settings from the registry (ADR-033), checked by the worker.
         self.settings = settings
         self.requires_tool_listing = requires_tool_listing
+        self.workspace = workspace
 
-    def check(self) -> None:
-        self.workers.require(self.profile, self.worker)
+    def selected(self, workspace: bool) -> tuple[str, str]:
+        """The profile and worker a run runs under: the workspace pair, if it has a workspace
+        and the harness names one."""
+        if workspace and self.workspace is not None:
+            return self.workspace
+        return self.profile, self.worker
+
+    def check(self, workspace: bool = False) -> None:
+        self.workers.require(*self.selected(workspace))
+
+    def endpoint_socket(self, job_key: str, workspace: bool) -> Path | None:
+        """Where the run's tool endpoint must listen on a Unix socket, or None for TCP.
+
+        A unit under the `workspace` network policy has no route to the endpoint's address;
+        the host helper binds this socket into it (ADR-042). The name is the job's own, which
+        is how the helper finds it."""
+        profile, _ = self.selected(workspace)
+        network = self.workers.installed().get("profiles", {}).get(profile, {}).get("network", {})
+        if network.get("policy") != "workspace":
+            return None
+        return launcher.endpoint_socket(self.job(job_key))
 
     @staticmethod
     def job(job_key: str) -> str:
@@ -699,6 +737,7 @@ class ConfinedAgentSession:
 
     async def run(self, request: HarnessRequest) -> HarnessResult:
         job = self.job(request.job_key or request.mcp_token)
+        profile, worker = self.selected(request.workspace is not None)
         activity = activities.current()
         # The harness runs inside the worker, so its turns and stderr are not visible here;
         # the unit name ties this attempt to the host's record of the worker.
@@ -715,21 +754,22 @@ class ConfinedAgentSession:
             staged = {"/memory": {"file": "0", "sha256": digest, "bytes": len(request.memory)}}
             files = [{"sha256": digest, "data": base64.b64encode(request.memory).decode()}]
         try:
-            self.check()
+            self.check(request.workspace is not None)
             output = await self.workers.run(
                 job,
                 {
                     "model": request.model or self.model,
                     "request": request.model_dump(
-                        mode="json", exclude={"model"}, exclude_none=True
+                        mode="json", exclude={"model", "agent_id"}, exclude_none=True
                     ),
                     **({"harness": self.settings} if self.settings is not None else {}),
                     **({"inputs": staged} if staged else {}),
                 },
-                profile=self.profile,
-                worker=self.worker,
+                profile=profile,
+                worker=worker,
                 deadline=time.time() + max(1.0, request.timeout_seconds),
                 inputs=files or None,
+                agent=request.agent_id if self.workers.keys_cache_by_agent(profile) else None,
             )
         except Fault as refused:
             activity.event("confined session refused", logging.WARNING, code=refused.code, job=job)

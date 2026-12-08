@@ -1,0 +1,23 @@
+# Started on demand by cardea-proxy-workspace.socket; forwards every connection to the
+# `workspace` profile's squid port (its `network.proxy` in /etc/cardea-host-workers.json).
+# It is a byte relay: squid still decides what the profile may reach. The unit itself may
+# open connections to that one address and nothing else.
+[Unit]
+Description=Cardea workspace egress relay
+Requires=cardea-proxy-workspace.socket
+After=cardea-proxy-workspace.socket squid.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=5min 127.0.10.8:3128
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=127.0.10.8/32
+SystemCallFilter=@system-service
+MemoryMax=64M
