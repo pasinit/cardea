@@ -58,7 +58,7 @@ Checked 2026-12-08. The question is whether a standard or an engine should carry
    - **`live_states`**: states in which events move the turn. **`board_states`**: states in which boards show it. Both are subsets of the collection's states. A terminal state clears the turn, as today.
    - **`hold_argument`** (default `waiting_on`): the transition argument that sets the turn directly (a hold or a question). It is validated against `values`.
    - **`chain`**: an ordered approval chain.
-     - `required_field` (a list field in the item's data) and `default_required`: the approvers needed.
+     - `required_field` (a list field in the item's data) and `default_required`: the approvers needed. The item says who is needed, the block says in which order they are asked: the order of `values`.
      - `approved_field`: where approvals collect.
      - `approver`: how the caller is named. `pool_suffix` is the last segment of its pool; it must be one of `values`.
      - `start`: operations that restart the chain at the first required approver.
@@ -106,7 +106,14 @@ Checked 2026-12-08. The question is whether a standard or an engine should carry
 ## Implementation status
 
 - **Selected:** this decision.
-- **Implemented:** not yet.
+- **Implemented (2026-12-08, portable tests only), the turn core:**
+  - `CollectionSpec.turn` is validated at apply (`TurnSpec.check`) and left out of the stored spec and its digest when absent.
+  - `waiting.py`, `turns.py` (reminders), the settled-operation hook (`records.move_turn`, called by `operation_runtime.py`), the transition hooks in `records.py` and the readers in `group_overview.py`, `team_status.py` and `responses.py` (`waiting_on` is a string) take every name from the collection's block.
+  - `records.turn_of` and `records.turns_of` load it.
+  - Migration `m36_turn_spec` gives a stored `work` collection the team's block and recomputes its digest, so a re-apply of the team kit is unchanged.
+  - The team kit renders the block (`work_turn`).
+  - Acceptance tests 1 (turns and reminders), 2, 3, 4 and 5 and the grep of test 6 for `waiting.py`, `turns.py`, `operation_runtime.py`, `group_overview.py` and `turn_spec.py` are in `test_turn_core.py`, `test_waiting.py` and `test_team_kit.py`.
+- **Not yet implemented:** the owner's queue (`needs_owner.py`), owner notices (`owner_notice.py`), the owner half of acceptance tests 1 and 6.
 - **Verified on Debian:** nothing.
 
 ## Revisit
