@@ -7212,6 +7212,166 @@
         "title": "RunCall",
         "type": "object"
       },
+      "RunCommand": {
+        "additionalProperties": false,
+        "description": "One tool call of a workspace session, as the kernel stored it (ADR-042).",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "call_id": {
+            "description": "The harness's own id of the call; empty if it gave none.",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exit code of a failed Bash call; null where the harness reports none.",
+            "title": "Exit Code"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "flags": {
+            "description": "Names of the host owner's command rules it matched.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "input": {
+            "description": "The command for Bash, the path for file tools, compact JSON for others; empty for a Cardea tool, whose arguments are on its receipt.",
+            "title": "Input",
+            "type": "string"
+          },
+          "input_truncated": {
+            "description": "The input was cut at 2 KiB.",
+            "title": "Input Truncated",
+            "type": "boolean"
+          },
+          "mcp": {
+            "description": "A call of one of the run's own Cardea tools.",
+            "title": "Mcp",
+            "type": "boolean"
+          },
+          "output_bytes": {
+            "title": "Output Bytes",
+            "type": "integer"
+          },
+          "output_sha256": {
+            "description": "SHA-256 of the output as the harness reported it.",
+            "title": "Output Sha256",
+            "type": "string"
+          },
+          "received_at": {
+            "description": "When the kernel stored it, not when the call ran.",
+            "title": "Received At",
+            "type": "string"
+          },
+          "seq": {
+            "description": "Order of this record among the task's, assigned by the kernel.",
+            "title": "Seq",
+            "type": "integer"
+          },
+          "tool": {
+            "description": "`Bash`, `Edit`, ...; `mcp__cardea__<tool>` for a Cardea tool.",
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "attempt",
+          "received_at",
+          "call_id",
+          "tool",
+          "input",
+          "input_truncated",
+          "failed",
+          "exit_code",
+          "duration_ms",
+          "output_bytes",
+          "output_sha256",
+          "mcp",
+          "flags"
+        ],
+        "title": "RunCommand",
+        "type": "object"
+      },
+      "RunCommands": {
+        "additionalProperties": false,
+        "description": "`GET /v0.2/tasks/{task_id}/run/commands`: a workspace session's tool calls (ADR-042).",
+        "properties": {
+          "commands": {
+            "description": "Records in order, one page bounded by size. Pass commands_next as `after` for the next page.",
+            "items": {
+              "$ref": "#/components/schemas/RunCommand"
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "commands_dropped": {
+            "description": "Records the session sent past the per-attempt bound; they are not stored.",
+            "title": "Commands Dropped",
+            "type": "integer"
+          },
+          "commands_flagged": {
+            "description": "Records that carry at least one flag.",
+            "title": "Commands Flagged",
+            "type": "integer"
+          },
+          "commands_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cursor of the next page; null on the last.",
+            "title": "Commands Next"
+          },
+          "commands_total": {
+            "title": "Commands Total",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "commands",
+          "commands_total",
+          "commands_flagged",
+          "commands_dropped",
+          "commands_next"
+        ],
+        "title": "RunCommands",
+        "type": "object"
+      },
       "RunOutput": {
         "additionalProperties": false,
         "description": "`GET /v0.2/tasks/{task_id}/output`: the task's latest published output.",
@@ -7605,6 +7765,21 @@
             "title": "Calls Total",
             "type": "integer"
           },
+          "commands_dropped": {
+            "description": "Records past the per-attempt bound, not stored.",
+            "title": "Commands Dropped",
+            "type": "integer"
+          },
+          "commands_flagged": {
+            "description": "Of those, the ones that carry a flag.",
+            "title": "Commands Flagged",
+            "type": "integer"
+          },
+          "commands_total": {
+            "description": "Tool calls of a workspace session recorded by Cardea (ADR-042); `GET /v0.2/tasks/{id}/run/commands` lists them.",
+            "title": "Commands Total",
+            "type": "integer"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -7716,7 +7891,10 @@
           "verification_truncated",
           "calls",
           "calls_total",
-          "calls_next"
+          "calls_next",
+          "commands_total",
+          "commands_flagged",
+          "commands_dropped"
         ],
         "title": "RunView",
         "type": "object"
@@ -21762,6 +21940,195 @@
           }
         ],
         "summary": "Run View"
+      }
+    },
+    "/v0.2/tasks/{task_id}/run/commands": {
+      "get": {
+        "description": "The tool calls of a workspace session, in order, with the host owner's flags\n(ADR-042): one size-bounded page; pass `commands_next` as `after` for the next.",
+        "operationId": "run_commands_v0_2_tasks__task_id__run_commands_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "pattern": "^task-[0-9a-f]{32}$",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 20,
+              "title": "After",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCommands"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run Commands"
       }
     },
     "/v0.2/triggers": {

@@ -828,6 +828,46 @@ class RunSpend(Record):
     reservation: SpendReservation | None = None
 
 
+class RunCommand(Record):
+    """One tool call of a workspace session, as the kernel stored it (ADR-042)."""
+
+    seq: int = Field(description="Order of this record among the task's, assigned by the kernel.")
+    attempt: int
+    received_at: str = Field(description="When the kernel stored it, not when the call ran.")
+    call_id: str = Field(description="The harness's own id of the call; empty if it gave none.")
+    tool: str = Field(description="`Bash`, `Edit`, ...; `mcp__cardea__<tool>` for a Cardea tool.")
+    input: str = Field(
+        description="The command for Bash, the path for file tools, compact JSON for others; "
+        "empty for a Cardea tool, whose arguments are on its receipt."
+    )
+    input_truncated: bool = Field(description="The input was cut at 2 KiB.")
+    failed: bool
+    exit_code: int | None = Field(
+        description="The exit code of a failed Bash call; null where the harness reports none."
+    )
+    duration_ms: int
+    output_bytes: int
+    output_sha256: str = Field(description="SHA-256 of the output as the harness reported it.")
+    mcp: bool = Field(description="A call of one of the run's own Cardea tools.")
+    flags: list[str] = Field(description="Names of the host owner's command rules it matched.")
+
+
+class RunCommands(Wire):
+    """`GET /v0.2/tasks/{task_id}/run/commands`: a workspace session's tool calls (ADR-042)."""
+
+    task_id: str
+    commands: list[RunCommand] = Field(
+        description="Records in order, one page bounded by size. Pass commands_next as "
+        "`after` for the next page."
+    )
+    commands_total: int
+    commands_flagged: int = Field(description="Records that carry at least one flag.")
+    commands_dropped: int = Field(
+        description="Records the session sent past the per-attempt bound; they are not stored."
+    )
+    commands_next: str | None = Field(description="Cursor of the next page; null on the last.")
+
+
 class RunView(Wire):
     """`GET /v0.2/tasks/{task_id}/run`: what a run did (ADR-029)."""
 
@@ -867,6 +907,12 @@ class RunView(Wire):
     )
     calls_total: int = Field(description="Number of calls of the run, across all pages.")
     calls_next: str | None = Field(description="Cursor of the next page; null on the last.")
+    commands_total: int = Field(
+        description="Tool calls of a workspace session recorded by Cardea (ADR-042); "
+        "`GET /v0.2/tasks/{id}/run/commands` lists them."
+    )
+    commands_flagged: int = Field(description="Of those, the ones that carry a flag.")
+    commands_dropped: int = Field(description="Records past the per-attempt bound, not stored.")
 
 
 class ChildLink(Record):

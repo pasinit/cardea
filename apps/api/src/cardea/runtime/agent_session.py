@@ -10,6 +10,7 @@ import logging
 import os
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ from urllib.parse import urlsplit
 from cardea.runtime import activity as activities
 from cardea.runtime import workspace
 from cardea.runtime.activity import AttemptActivity
+from cardea.runtime.commands import CommandRecorder
 from cardea.runtime.harness import (
     PROXY_VARIABLES,
     Harness,
@@ -186,7 +188,13 @@ class ClaudeAgentSession:
         from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
         activity = activities.current()
-        activity.redact(request.mcp_token, self.api_key, self.oauth_token)
+        space = request.workspace
+        activity.redact(
+            request.mcp_token,
+            self.api_key,
+            self.oauth_token,
+            space.commands_token if space is not None else None,
+        )
         began = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="cardea-session-") as directory:
             os.chmod(directory, 0o700)
@@ -199,18 +207,27 @@ class ClaudeAgentSession:
                     activity.event(f"workspace refused: {refused}", logging.WARNING)
                     return HarnessResult.failed("workspace_unavailable")
                 activity.event("workspace ready", repositories=len(request.workspace.repositories))
+            # Every tool call of a workspace session is recorded (ADR-042): by hooks that
+            # run in this process, which the agent's shell cannot reach.
+            recorder = (
+                CommandRecorder(space.commands_url, space.commands_token, activity=activity)
+                if space is not None and space.commands_url and space.commands_token
+                else None
+            )
             options = ClaudeAgentOptions(
                 **self.options(request, Path(directory)),
                 # The CLI's stderr, line by line, bounded and scrubbed (never a debug dump).
                 stderr=activity.harness_output,
+                hooks=recorder.hooks() if recorder is not None else None,
             )
             result: ResultMessage | None = None
             activity.event("sdk session starting")
             try:
-                async for message in query(prompt=request.prompt, options=options):
-                    observe(activity, message)
-                    if isinstance(message, ResultMessage):
-                        result = message
+                async with recorder if recorder is not None else nullcontext():
+                    async for message in query(prompt=request.prompt, options=options):
+                        observe(activity, message)
+                        if isinstance(message, ResultMessage):
+                            result = message
             except Exception as error:
                 activity.event(
                     "sdk session failed",

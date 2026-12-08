@@ -295,6 +295,15 @@ class KernelTransaction:
             payload={"revision": task.revision, "state": task.state.value},
         )
 
+    def require_lease(self, task_id: str, lease_id: str | None, at: datetime) -> None:
+        """Raise `task_not_running` or `stale_lease` unless `lease_id` is the task's live one.
+
+        For writes outside the task record that must stop with the attempt, such as the
+        session's command records (ADR-042); it changes nothing.
+        """
+        self._check()
+        self._require_lease(self.get_task(task_id), lease_id, at)
+
     def _require_lease(self, task: Task, lease_id: str | None, at: datetime) -> None:
         now = _timestamp.validate_python(at)
         if task.state is not TaskState.RUNNING or task.lease is None:

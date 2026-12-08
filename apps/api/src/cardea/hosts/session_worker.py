@@ -135,7 +135,11 @@ def run(document: dict[str, Any], kind: str, attempt: activities.AttemptActivity
     request = HarnessRequest.model_validate(
         {**document["request"], "model": document.get("model"), "memory": memory}
     )
-    attempt.redact(credential(), request.mcp_token)
+    attempt.redact(
+        credential(),
+        request.mcp_token,
+        request.workspace.commands_token if request.workspace else None,
+    )
     try:
         return asyncio.run(harness.run(request))
     except Exception as error:

@@ -25,6 +25,7 @@ from pydantic import (
 )
 
 from cardea.kernel.models import Identifier, ObjectVersion, OperationName, Task, Timestamp
+from cardea.runtime.commands import OVERSIZED_FLAG
 from cardea.service.approvals import HostApprovals
 from cardea.service.schedule import validate_schedule, zone
 
@@ -719,6 +720,32 @@ class ReceiptExport(Record):
         return self
 
 
+class CommandRule(Record):
+    """A host-owner rule that flags command records (ADR-042). It never blocks anything.
+
+    A record whose tool matches `tool` (any tool when unset) and whose input text matches
+    `pattern` gets `name` among its flags. The input is what the record holds: the command
+    for `Bash`, the path for file tools, compact JSON for the others, at most 2 KiB, with
+    credential-shaped text already replaced. Patterns come from the host owner and are
+    searched in text the agent controls, so keep them simple.
+    """
+
+    name: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{1,64}$")]
+    tool: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    # Python `re`, searched (not anchored) in the input text.
+    pattern: Annotated[str, Field(min_length=1, max_length=512)]
+
+    @model_validator(mode="after")
+    def compiles(self) -> Self:
+        if self.name == OVERSIZED_FLAG:
+            raise ValueError(f"command rule name {OVERSIZED_FLAG!r} is reserved")
+        try:
+            re.compile(self.pattern)
+        except re.error as error:
+            raise ValueError(f"command rule {self.name!r}: pattern does not compile") from error
+        return self
+
+
 class ContentGateConfig(Record):
     """Host-owner configuration of the gate. Every file is private (0600, the service's)."""
 
@@ -777,6 +804,15 @@ class ServiceConfig(Record):
     content_gate: ContentGateConfig | None = None
     # Settled receipts as OTel spans for non-blocking quality judges (ADR-041); off if unset.
     receipt_export: ReceiptExport | None = None
+    # Flags on the records of a workspace session's tool calls (ADR-042); none by default.
+    command_rules: Annotated[list[CommandRule], Field(max_length=64)] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def unique_rule_names(self) -> Self:
+        names = [rule.name for rule in self.command_rules]
+        if len(names) != len(set(names)):
+            raise ValueError("command_rules names must be unique")
+        return self
 
     @model_validator(mode="after")
     def one_harness_source(self) -> Self:

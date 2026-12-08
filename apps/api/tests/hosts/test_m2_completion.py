@@ -309,6 +309,9 @@ def test_m1_restore_migrates_charges_without_rewriting_receipt(
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
         for table in (
             "receipt_export_cursor",
+            "run_commands",
+            "run_command_drops",
+            "command_export_cursor",
             "board_fts",
             "board_markers",
             "board_owner_marker",
@@ -383,6 +386,9 @@ def test_failed_m2_migration_is_atomic(kernel: Kernel) -> None:
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
         for table in (
             "receipt_export_cursor",
+            "run_commands",
+            "run_command_drops",
+            "command_export_cursor",
             "board_fts",
             "board_markers",
             "board_owner_marker",
