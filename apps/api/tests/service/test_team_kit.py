@@ -219,6 +219,9 @@ def test_provisioning_merges_the_team_into_the_host_document() -> None:
     assert [p["principal_id"] for p in merged["principals"]] == ["runtime", "sup-dev"]
     ops = {p["operation"] for p in merged["permissions"] if p["principal_id"] == "sup-dev"}
     assert "stale" not in ops and {"groups.manage", "env.try", "vcs.merge"} <= ops
+    # The owner's answer goes back to whichever member asked, the team lead included.
+    assert {"mail:dev-team.tl.0", "mail:dev-team.pe.0", "mail:dev-team.ux.0"} <= ops
+    assert {"mail:dev-team.dev.0", "mail:dev-team.pm.0"} <= ops
     assert any(p["principal_id"] == "other" for p in merged["permissions"])
     paused = module.merge_provisioning(base, module.provisioning_fragment(host, paused=True), "dev")
     assert paused["principals"][-1]["disabled"] is True

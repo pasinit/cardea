@@ -1607,13 +1607,19 @@ def provisioning_fragment(host: dict[str, Any], *, paused: bool = False) -> dict
     namespace, _, supervisor, _ = _names(host)
     group = group_document(host)
     # The supervisor may mail every role's pool (the dashboard's message box) and each
-    # developer by its own address (`cardea team mail dev.N`).
+    # member by its own address: `cardea team mail dev.N`, and the owner's answer to a
+    # member's question on the Needs you page, which goes back to the member who asked.
+    members = (
+        f"{group['metadata']['name']}.{p['name']}.{n}"
+        for p in group["spec"]["pools"]
+        for n in range(int(p["replicas"]))
+    )
     rights = sorted(
         {
             *SUPERVISOR_RIGHTS,
             *(g for p in group["spec"]["pools"] for g in p["grants"]),
             *_mail(_names(host)[1], *POOLS),
-            *(f"mail:{member}" for member in developers(host)),
+            *(f"mail:{member}" for member in members),
         }
     )
     expires = (datetime.now(UTC) + timedelta(days=int(host.get("grant_days", 14)))).isoformat()
