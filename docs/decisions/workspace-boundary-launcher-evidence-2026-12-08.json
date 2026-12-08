@@ -15,7 +15,7 @@
     "uv": "0.13.7",
     "chromium": "156.0.8078.129"
   },
-  "how": "the root helper from this tree, called through sudo by an unprivileged account that plays the kernel; the kit's squid-workers.conf and cardea-proxy-workspace units; the kit's workspace profile less its credential; a ToolEndpoint listening on /run/cardea-endpoints/<job>.sock",
+  "how": "the root helper from this tree, called through sudo by an unprivileged account that plays the kernel; the kit's squid-workers.conf and cardea-proxy-workspace units; the kit's workspace profile less its credential; a ToolEndpoint listening on <spool>/.endpoints/<job>.sock",
   "unit_network_variants": {
     "setup": "systemd-run as the worker account with the launcher's hardening (NoNewPrivileges, empty capability set, RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6, the helper's SystemCallFilter, IPAddressDeny=any, IPAddressAllow=localhost) around the helper's bwrap flags",
     "results": {
@@ -72,6 +72,13 @@
       "seen_by_agent_b": "a different principal's unit lists an empty /cache",
       "host_layout": "cache/workspace is root-owned 0711; cache/workspace/<agent id> is the worker account's 0700; the try profile's cache is not under it",
       "bound": "each unit binds only its own principal's directory at /cache"
+    },
+    "after_review": {
+      "endpoint_socket": "renamed by the helper into the job's root-owned staging directory (ROOT/<job>/endpoint.sock) and bound from there; the kernel's directory (ROOT/.endpoints, the kernel account's, 0700) is empty after each job; a rename out of a RuntimeDirectory fails with EXDEV and /run is read-only in the kernel unit's namespace, which is why the directory is in the spool",
+      "caches_filesystem": "sparse 2 GiB ext4 image (66 MiB used) on a loop device mounted at /var/lib/cardea-host/cache by the kit's mount unit; its st_dev differs from the spool's; a unit that started before the mount sees it afterwards",
+      "cache_full": "filled past 90%: a per-agent job is refused cache_full, the agent's own cache is reset first; runs again after the space is freed",
+      "cache_unavailable": "mount stopped: a per-agent job is refused cache_unavailable and nothing is written under the hidden directory; runs again after the mount returns",
+      "squid_ip_literals": "CONNECT <address>:443 for the addresses of pypi.org and api.anthropic.com: 403 on the workspace port (dstdomain -n); example.com: 403"
     }
   },
   "not_tested": [

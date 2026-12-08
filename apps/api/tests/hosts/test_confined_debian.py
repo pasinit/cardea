@@ -15,7 +15,8 @@ only on a disposable test host.
 The ``workspace`` tests (ADR-042) additionally need the kit's own workspace setup, which
 ``experiments/workspace-boundary-fit/host-setup.sh`` installs on a disposable host: the kit's
 ``squid-workers.conf`` (the ``workspace`` port), the ``cardea-proxy-workspace`` relay units, the
-endpoint socket directory, ``socat``, ``make`` and ``uv``, with the source tree at ``/opt/cardea``.
+caches' own filesystem (a sparse image and its mount unit), ``socat``, ``make`` and ``uv``, with
+the source tree at ``/opt/cardea``. The cache-filesystem tests also need passwordless ``sudo``.
 Set ``CARDEA_WORKSPACE_DEBIAN=1``; the shot test also needs Chromium. The probe profile is the
 kit's ``workspace`` profile less its credential, and the probe worker has the kit's
 ``agent-workspace`` worker's binds and environment.
@@ -28,6 +29,7 @@ import platform
 import shutil
 import socket
 import stat
+import subprocess
 import threading
 import time
 import uuid
@@ -38,6 +40,7 @@ import pytest
 
 from cardea.hosts import launcher
 from cardea.service.confined import WorkerFailed, Workers
+from cardea.service.operations import OperationRejected
 from cardea.service.tool_endpoint import ToolEndpoint
 
 PROBE = r"""
@@ -148,6 +151,9 @@ elif name == "endpoint":
 elif name == "proxy":
     for target in ("pypi.org:443", "files.pythonhosted.org:443", "api.anthropic.com:443",
                    "example.com:443"):
+        result[target] = connect(target)
+    # An address is refused even when it belongs to an allowed name (no reverse lookup).
+    for target in argument["addresses"]:
         result[target] = connect(target)
     result["registries"] = os.environ.get("CARDEA_REGISTRIES")
 print(json.dumps({"output": result}))
@@ -433,10 +439,14 @@ def test_the_tool_endpoint_is_reached_through_its_socket_and_needs_the_token() -
 @WORKSPACE
 def test_the_proxy_allows_the_model_api_and_registries_and_nothing_else() -> None:
     """Acceptance 2, the network half: allowed hosts connect, any other host is refused."""
-    seen = inside_workspace("proxy")
+    # The addresses of allowed names, as a client could send them instead of the names.
+    addresses = [f"{socket.gethostbyname(name)}:443" for name in ("pypi.org", "api.anthropic.com")]
+    seen = inside_workspace("proxy", addresses=addresses)
     for allowed in ("pypi.org:443", "files.pythonhosted.org:443", "api.anthropic.com:443"):
         assert " 200" in seen[allowed], (allowed, seen)
     assert " 200" not in seen["example.com:443"] and "403" in seen["example.com:443"], seen
+    for address in addresses:
+        assert " 200" not in seen[address] and "403" in seen[address], (address, seen)
     assert seen["registries"] == "pypi.org,files.pythonhosted.org"
 
 
@@ -465,6 +475,57 @@ def test_each_agent_has_a_cache_of_its_own_and_none_is_the_gates() -> None:
     assert (base / mine).is_dir() and (base / other).is_dir()
     assert stat.S_IMODE(base.stat().st_mode) == 0o711 and not (base / "planted").exists()
     assert launcher.CACHE_ROOT / "try" not in (base / mine).parents
+
+
+def as_root(*argv: str) -> None:
+    """A command as root, on a disposable host with passwordless sudo (as the setup script uses)."""
+    if subprocess.run(["sudo", "-n", "true"], check=False).returncode:
+        pytest.skip("needs passwordless sudo on a disposable host")
+    subprocess.run(["sudo", "-n", *argv], check=True)
+
+
+@WORKSPACE
+def test_the_caches_are_on_a_filesystem_of_their_own() -> None:
+    """ADR-042: agents fill caches, and the disk under the kernel's store must not be the one
+    they fill."""
+    assert os.path.ismount(launcher.CACHE_ROOT)
+    assert launcher.CACHE_ROOT.stat().st_dev != launcher.ROOT.stat().st_dev
+    assert shutil.disk_usage(launcher.CACHE_ROOT).total < shutil.disk_usage(launcher.ROOT).total
+
+
+@WORKSPACE
+def test_a_full_cache_filesystem_refuses_a_cache_job_until_there_is_room_again() -> None:
+    filler = launcher.CACHE_ROOT / "filler"
+    usage = shutil.disk_usage(launcher.CACHE_ROOT)
+    agent = f"test-{uuid.uuid4().hex[:8]}"
+    inside_workspace("cache", "workspace-tools", agent=agent, plant="mine")
+    try:
+        # Past nine tenths used: this agent's own cache is reset, and that is not enough.
+        as_root("fallocate", "-l", str(int(usage.total * 0.95) - usage.used), str(filler))
+        with pytest.raises(OperationRejected, match="cache_full"):
+            inside_workspace("cache", "workspace-tools", agent=agent, plant="")
+        assert not (launcher.CACHE_ROOT / "workspace" / agent).exists()
+    finally:
+        as_root("rm", "-f", str(filler))
+    again = inside_workspace("cache", "workspace-tools", agent=agent, plant="")
+    assert again["before"] == []  # started empty, as a reset cache does
+
+
+@WORKSPACE
+def test_without_the_caches_filesystem_a_per_agent_job_is_refused_not_run_on_the_shared_disk() -> (
+    None
+):
+    unit = "var-lib-cardea\\x2dhost-cache.mount"
+    as_root("systemctl", "stop", unit)
+    try:
+        assert not os.path.ismount(launcher.CACHE_ROOT)
+        with pytest.raises(OperationRejected, match="cache_unavailable"):
+            inside_workspace("cache", "workspace-tools", agent="eng.dev.0", plant="")
+        # Nothing was written to the directory the mount hides.
+        assert not (launcher.CACHE_ROOT / "workspace").exists()
+    finally:
+        as_root("systemctl", "start", unit)
+    assert inside_workspace("cache", "workspace-tools", agent="eng.dev.0", plant="") is not None
 
 
 @WORKSPACE

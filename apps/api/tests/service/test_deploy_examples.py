@@ -1,6 +1,7 @@
 """The small-host deployment examples (ADR-030) stay valid against the current models."""
 
 import configparser
+import importlib.util
 import json
 import os
 import re
@@ -158,7 +159,7 @@ def test_proxy_enforces_the_same_hosts_as_each_profile() -> None:
             assert f"{name}_hosts" not in squid
             continue
         assert f"http_port {network['proxy']} name={name}" in squid
-        listed = re.search(rf"^acl {name}_hosts dstdomain (.+)$", squid, re.MULTILINE)
+        listed = re.search(rf"^acl {name}_hosts dstdomain -n (.+)$", squid, re.MULTILINE)
         if network["policy"] == "public_web":
             # No host list: the port allows any destination that non_public does not refuse.
             assert listed is None and f"\nhttp_access allow {name}_port\n" in squid
@@ -184,6 +185,23 @@ def test_the_proxy_file_carries_every_profiles_egress_rules() -> None:
     # Registries are allowed only by CONNECT to port 443, never for plain HTTP.
     registries = [line for line in lines if "_registries" in line and "http_access" in line]
     assert registries and all(line.endswith("CONNECT tls_port") for line in registries)
+
+
+def test_every_domain_list_matches_only_the_name_the_client_sent() -> None:
+    """Without `-n` squid looks up the name of an IP address in a request and may match that
+    against the list: a `CONNECT <ip>:443` would pass for a host the profile does not name."""
+    for name in ("squid-workers.conf", "strict-cache/squid-coding.conf"):
+        lines = [
+            line
+            for line in (KIT / "cardea" / name).read_text().splitlines()
+            if line.startswith("acl ") and " dstdomain " in line
+        ]
+        assert lines, name
+        assert all(re.match(r"acl \S+ dstdomain -n [a-z]", line) for line in lines), lines
+    profiles = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())["profiles"]
+    for name, entry in profiles.items():
+        rules = launcher.egress_rules(name, entry["network"])
+        assert all("dstdomain -n " in line for line in rules if " dstdomain " in line), rules
 
 
 def test_proxy_config_is_standalone_and_denies_by_default() -> None:
@@ -324,15 +342,41 @@ def test_the_workspace_relay_connects_the_profiles_socket_to_its_squid_port() ->
     )
 
 
-def test_the_kernel_unit_keeps_the_attempts_endpoint_sockets_in_the_helpers_directory() -> None:
-    drop_in = unit(KIT / "cardea" / "cardea-kernel.service.d" / "workspace-endpoint.conf")[
-        "Service"
-    ]
-    # `/run/<RuntimeDirectory>` is where the helper looks, and only its name is reachable.
-    assert Path("/run") / drop_in["RuntimeDirectory"] == launcher.ENDPOINT_SOCKETS
-    assert drop_in["RuntimeDirectoryMode"] == "0711"
-    # A hot update replaces drop-ins by name (`cardea-update.py`): the others are untouched.
-    assert (KIT / "cardea" / "cardea-kernel.service.d" / "host-execution.conf").exists()
+def test_the_kernel_makes_the_attempts_endpoint_sockets_where_it_may_already_write() -> None:
+    """The directory is inside the spool, which the kernel unit may write but not as root's:
+    the helper makes it the kernel's own (`0700`), so no drop-in is needed."""
+    drop_in = unit(KIT / "cardea" / "cardea-kernel.service.d" / "host-execution.conf")["Service"]
+    assert drop_in["ReadWritePaths"] == str(launcher.ROOT)
+    assert launcher.ENDPOINT_SOCKETS.parent == launcher.ROOT
+    assert not (KIT / "cardea" / "cardea-kernel.service.d" / "workspace-endpoint.conf").exists()
+    # The unit binds the socket from the job's own staging directory, never from this one.
+    assert launcher.bound_socket("a" * 32) == launcher.ROOT / ("a" * 32) / launcher.ENDPOINT_NAME
+
+
+def test_the_caches_have_a_mount_unit_for_a_filesystem_of_their_own() -> None:
+    """ADR-042: an agent can fill its cache, and a full disk under the kernel's store crash-loops
+    the kernel. The helper's refusals (`cache_unavailable`, `cache_full`) rest on this mount."""
+    path = KIT / "cardea" / "var-lib-cardea\\x2dhost-cache.mount"
+    mount = unit(path)
+    # A mount unit is named for its mount point; systemd refuses one that is not.
+    assert mount["Mount"]["Where"] == str(launcher.CACHE_ROOT) == "/var/lib/cardea-host/cache"
+    escaped = str(launcher.CACHE_ROOT).strip("/").replace("-", "\\x2d").replace("/", "-")
+    assert path.name == f"{escaped}.mount"
+    assert mount["Mount"]["Type"] == "ext4" and "loop" in mount["Mount"]["Options"].split(",")
+    assert {"nosuid", "nodev"} <= set(mount["Mount"]["Options"].split(","))
+    assert mount["Unit"]["Before"] == "cardea-kernel.service"
+    assert mount["Install"]["WantedBy"] == "local-fs.target"
+    # The image is outside the kernel's store and the workers' spool.
+    image = Path(mount["Mount"]["What"])
+    assert launcher.ROOT not in image.parents and Path("/var/lib/cardea") not in image.parents
+    # The kit's own setup makes that image, and names the same unit.
+    setup = importlib.util.spec_from_file_location(
+        "teamsetup", KIT.parent / "team-kit" / "teamsetup.py"
+    )
+    assert setup is not None and setup.loader is not None
+    module = importlib.util.module_from_spec(setup)
+    setup.loader.exec_module(module)
+    assert path.name == module.CACHE_MOUNT and str(image) == module.CACHE_IMAGE
 
 
 def test_the_kit_session_config_accepts_the_workspace_profile() -> None:
@@ -604,4 +648,4 @@ def test_the_try_profile_reaches_the_repository_host_without_a_credential() -> N
     assert profile["network"]["hosts"] == ["pypi.org", "files.pythonhosted.org", "github.com"]
     assert "credentials" not in profile and "credential" not in profile
     squid = (KIT / "cardea" / "squid-workers.conf").read_text()
-    assert "acl try_hosts dstdomain pypi.org files.pythonhosted.org github.com\n" in squid
+    assert "acl try_hosts dstdomain -n pypi.org files.pythonhosted.org github.com\n" in squid

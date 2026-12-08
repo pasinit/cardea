@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -916,9 +916,9 @@ def test_registries_reach_the_proxy_rules_and_open_nothing_else(
     network = cast(dict[str, Any], REGISTRY_CODING["network"])
     rules = launcher.egress_rules("coding", network)
     assert rules == [
-        "acl coding_hosts dstdomain api.anthropic.com",
+        "acl coding_hosts dstdomain -n api.anthropic.com",
         "http_access allow coding_port coding_hosts",
-        "acl coding_registries dstdomain pypi.org files.pythonhosted.org",
+        "acl coding_registries dstdomain -n pypi.org files.pythonhosted.org",
         # Registries over TLS only: CONNECT to port 443.
         "http_access allow coding_port coding_registries CONNECT tls_port",
     ]
@@ -1475,13 +1475,19 @@ class Sockets:
         self.relay = self.root / "workspace.sock"
         self.listeners: list[socket.socket] = []
         self.owner: dict[Path, tuple[int, int]] = {}
+        # What the kernel (or anyone) does right after the helper's chown, if anything.
+        self.after_chown: Callable[[Path], None] | None = None
         monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", self.endpoints)
-        monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": os.geteuid()})
+        # The host owner's file: the kernel's uid, and what a test adds to it.
+        self.host: dict[str, Any] = {"kernel_uid": os.geteuid()}
+        monkeypatch.setattr(launcher, "host_config", lambda: self.host)
         monkeypatch.setattr(os, "chown", self.chown)
 
     def chown(self, path: Any, uid: int, gid: int, *, follow_symlinks: bool = True) -> None:
         assert not follow_symlinks
         self.owner[Path(path)] = (uid, gid)
+        if self.after_chown is not None:
+            self.after_chown(Path(path))
 
     def listen(self, path: Path, mode: int = 0o600) -> Path:
         server = socket.socket(socket.AF_UNIX)
@@ -1567,9 +1573,9 @@ def test_only_a_workspace_profile_may_name_a_relay(policy: str) -> None:
 
 def test_the_proxy_gets_the_same_rules_for_a_workspace_as_for_any_networked_profile() -> None:
     assert launcher.egress_rules("workspace", WORKSPACE_NETWORK) == [
-        "acl workspace_hosts dstdomain api.anthropic.com",
+        "acl workspace_hosts dstdomain -n api.anthropic.com",
         "http_access allow workspace_port workspace_hosts",
-        "acl workspace_registries dstdomain pypi.org files.pythonhosted.org",
+        "acl workspace_registries dstdomain -n pypi.org files.pythonhosted.org",
         "http_access allow workspace_port workspace_registries CONNECT tls_port",
     ]
 
@@ -1594,11 +1600,13 @@ def test_the_workspace_unit_has_its_own_namespace_and_reaches_only_two_sockets(
     assert "--unshare-net" not in command and "--disable-userns" in command
     # Two read-only socket binds: the profile's relay and this job's endpoint.
     for source, target in (
-        (sockets.relay.name, launcher.PROXY_SOCKET),
-        (f"{job}.sock", launcher.ENDPOINT_SOCKET),
+        (str(sockets.relay), launcher.PROXY_SOCKET),
+        # From the job's staging, which only root can write, never from the kernel's path.
+        (str(launcher.ROOT / job / launcher.ENDPOINT_NAME), launcher.ENDPOINT_SOCKET),
     ):
-        at = next(i for i, arg in enumerate(command) if arg.endswith(source))
-        assert command[at - 1 : at + 2] == ["--ro-bind", command[at], target]
+        at = command.index(source)
+        assert command[at - 1 : at + 2] == ["--ro-bind", source, target]
+    assert not any(str(sockets.endpoints) in arg for arg in command)
     # Bridged onto the namespace's own loopback, so the session's URLs keep working.
     assert env["HTTPS_PROXY"] == env["https_proxy"] == "http://127.0.0.1:3128"
     assert env["NO_PROXY"] == "127.0.0.1,127.0.11.1,localhost"
@@ -1627,6 +1635,41 @@ def test_the_bridge_script_is_valid_shell_that_waits_for_both_bridges() -> None:
     shell = shutil.which("sh")
     if shell is not None:
         subprocess.run([shell, "-n", "-c", script], check=True)
+
+
+def test_a_bridge_that_does_not_start_stops_the_unit_before_the_worker_runs(
+    tmp_path: Path,
+) -> None:
+    """The wrapper must fail closed: with no `socat` (a host without the package, or a sandbox
+    whose /usr lacks it) it exits 70 with a message, and the worker never starts, rather than
+    a session that runs with no way to its model or its tools."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for name in ("grep", "sleep"):
+        found = shutil.which(name)
+        assert found is not None
+        (tools / name).symlink_to(found)
+    assert not (tools / "socat").exists()
+    marker = tmp_path / "worker-ran"
+    done = subprocess.run(
+        [
+            shutil.which("sh") or "/bin/sh",
+            "-c",
+            launcher.BRIDGE_SCRIPT,
+            "cardea-bridges",
+            sys.executable,
+            "-c",
+            f"open({str(marker)!r}, 'w').close()",
+        ],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 70, done
+    assert "network bridges did not start" in done.stderr and done.stdout == ""
+    assert not marker.exists()
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/net/tcp")
@@ -1681,6 +1724,7 @@ def test_a_workspace_job_is_refused_before_staging_without_its_endpoint_socket(
         ("link", "unsafe_endpoint_socket"),  # a link to a socket is not the socket
         ("file", "unsafe_endpoint_socket"),  # a regular file
         ("writable_directory", "unsafe_endpoint_socket"),
+        ("hard_link", "unsafe_endpoint_socket"),  # another name for the same inode
     ],
 )
 def test_a_workspace_job_needs_the_kernels_own_owner_only_socket(
@@ -1696,6 +1740,8 @@ def test_a_workspace_job_needs_the_kernels_own_owner_only_socket(
     elif what == "file":
         path.write_text("")
         path.chmod(0o600)
+    elif what == "hard_link":
+        os.link(sockets.listen(sockets.root / "first.sock"), path)
     else:
         sockets.listen(path)
         sockets.endpoints.chmod(0o777)
@@ -1718,16 +1764,137 @@ def test_a_workspace_job_needs_its_profiles_relay_socket(
     assert workspace_host == []
 
 
-def test_the_endpoint_socket_goes_to_the_worker_account_and_stays_owner_only(
+def test_the_endpoint_socket_moves_into_the_job_and_goes_to_the_worker_account(
     workspace_host: list[list[str]], sockets: Sockets
 ) -> None:
     job = "e" * 32
-    path = sockets.listen(sockets.endpoints / f"{job}.sock")
+    kernels = sockets.listen(sockets.endpoints / f"{job}.sock")
+    inode = kernels.stat().st_ino
     launcher.handle(start(job, "workspace", "agent-workspace"))
+    bound = launcher.ROOT / job / launcher.ENDPOINT_NAME
+    # The same socket, now only where root can write, and nowhere the kernel can reach.
+    assert bound.stat().st_ino == inode and not os.path.lexists(kernels)
+    assert stat.S_ISSOCK(bound.lstat().st_mode) and stat.S_IMODE(bound.lstat().st_mode) == 0o600
     # The unit's own user must own it to connect; nobody else may.
-    assert sockets.owner == {path: (994, 994)}
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert sockets.owner == {bound: (994, 994)}
     assert len(workspace_host) == 1
+
+
+def swap(sockets: Sockets, job: str, how: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The kernel puts something else at its socket's path after the helper's early checks,
+    just as the helper renames it."""
+    path = launcher.endpoint_socket(job)
+    elsewhere = sockets.listen(sockets.root / "elsewhere.sock")
+    real = os.rename
+
+    def rename(source: Any, target: Any) -> None:
+        if Path(source) == path:
+            if how == "gone":
+                path.unlink()
+            elif how == "symlink":
+                path.unlink()
+                path.symlink_to(elsewhere)
+            elif how == "hard_link":
+                os.link(path, sockets.root / "second-name.sock")
+            elif how == "file":
+                path.unlink()
+                path.write_text("")
+                path.chmod(0o600)
+            elif how == "directory":
+                path.unlink()
+                path.mkdir()
+            else:  # a socket of someone else's (mode and owner as the kernel's would be)
+                path.unlink()
+                os.link(elsewhere, path)
+                os.link(elsewhere, sockets.root / "other-name.sock")
+        real(source, target)
+
+    monkeypatch.setattr(os, "rename", rename)
+
+
+@pytest.mark.parametrize(
+    ("how", "reason"),
+    [
+        ("symlink", "unsafe_endpoint_socket"),
+        ("hard_link", "unsafe_endpoint_socket"),
+        ("file", "unsafe_endpoint_socket"),
+        ("directory", "unsafe_endpoint_socket"),
+        ("shared_socket", "unsafe_endpoint_socket"),
+        ("gone", "endpoint_socket_missing"),
+    ],
+)
+def test_a_socket_swapped_in_before_the_helper_takes_it_is_refused_and_nothing_starts(
+    workspace_host: list[list[str]],
+    sockets: Sockets,
+    monkeypatch: pytest.MonkeyPatch,
+    how: str,
+    reason: str,
+) -> None:
+    """A link would make bubblewrap, as the worker account, bind any path it can read; a second
+    name for an inode the kernel chose would be re-owned by the helper's chown."""
+    job = "7" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    swap(sockets, job, how, monkeypatch)
+    with pytest.raises(ValueError, match=f"^{reason}$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    # No unit was started, and nothing was handed to the worker account.
+    assert workspace_host == [] and sockets.owner == {}
+
+
+@pytest.mark.parametrize("how", ["symlink", "other_socket", "file"])
+def test_a_path_changed_after_the_helper_checked_it_is_refused_before_the_unit_starts(
+    workspace_host: list[list[str]], sockets: Sockets, how: str
+) -> None:
+    """Even in the job's own directory the helper binds only the inode it checked."""
+    job = "8" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    elsewhere = sockets.listen(sockets.root / "elsewhere.sock")
+
+    def change(path: Path) -> None:
+        path.unlink()
+        if how == "symlink":
+            path.symlink_to(elsewhere)
+        elif how == "file":
+            path.write_text("")
+        else:
+            other = sockets.listen(sockets.root / "swapped.sock")
+            os.link(other, path)
+            os.unlink(other)
+
+    sockets.after_chown = change
+    with pytest.raises(ValueError, match="^unsafe_endpoint_socket$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == []
+
+
+def test_the_helper_makes_the_kernels_socket_directory_inside_its_own_spool(
+    helper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = helper / ".endpoints"
+    monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", folder)
+    owned: list[tuple[Path, int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda p, u, g, **k: owned.append((Path(p), u, g)))
+    launcher.ensure_endpoints(1234)
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700 and owned == [(folder, 1234, -1)]
+    launcher.ensure_endpoints(1234)  # idempotent
+    folder.rmdir()
+    folder.symlink_to(helper)
+    with pytest.raises(ValueError, match="unsafe_spool"):
+        launcher.ensure_endpoints(1234)
+
+
+def test_the_socket_and_cache_directories_do_not_count_as_jobs_in_the_spool(
+    configured: list[list[str]], helper: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", helper / ".endpoints")
+    monkeypatch.setattr(launcher, "CACHE_ROOT", helper / "cache")
+    (helper / ".endpoints").mkdir()
+    (helper / "cache").mkdir()
+    for index in range(255):
+        (helper / f"{index:032x}").mkdir()
+    assert launcher.handle(start("b" * 32, "browser", "fetch")) == {"started": True}
+    with pytest.raises(launcher.Rejected, match="^spool_capacity$"):
+        launcher.handle(start("c" * 32, "browser", "fetch"))
 
 
 def test_other_policies_need_no_endpoint_socket(
@@ -1869,6 +2036,7 @@ def test_a_per_agent_cache_is_not_followed_through_a_link_or_a_foreign_directory
 def test_a_per_agent_job_names_its_principal_as_one_directory_name(
     workspace_host: list[list[str]], sockets: Sockets, agent: Any
 ) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
     job = "1" * 32
     sockets.listen(sockets.endpoints / f"{job}.sock")
     with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
@@ -1879,6 +2047,7 @@ def test_a_per_agent_job_names_its_principal_as_one_directory_name(
 def test_a_per_agent_profile_needs_a_principal_and_no_other_profile_takes_one(
     workspace_host: list[list[str]], sockets: Sockets
 ) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
     job = "2" * 32
     sockets.listen(sockets.endpoints / f"{job}.sock")
     with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
@@ -1895,7 +2064,10 @@ def test_the_unit_binds_the_principals_cache_and_no_other(
     sockets: Sockets,
     cache_root: list[tuple[Path, int, int]],
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    sockets.host["allow_shared_disk_cache"] = True
+    monkeypatch.setattr(launcher, "used_fraction", lambda path: 0.1)
     for number, agent in enumerate(("eng.dev.0", "eng.dev.1")):
         job = f"{number}" * 32
         sockets.listen(sockets.endpoints / f"{job}.sock")
@@ -1923,3 +2095,166 @@ def test_the_profiles_say_which_ones_key_their_cache_by_principal(
     assert reported["agented"]["cache_per_agent"] is True
     assert reported["workspace"]["cache_per_agent"] is False
     assert reported["session"]["cache_per_agent"] is False
+
+
+# The caches' own filesystem (ADR-042): agents fill their caches, and the disk the kernel's
+# store is on must not be the one they fill.
+
+
+def test_the_caches_are_on_a_filesystem_of_their_own_only_when_the_device_differs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(launcher, "ROOT", tmp_path)
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "cache")
+    assert not launcher.cache_filesystem_separate()  # absent
+    (tmp_path / "cache").mkdir()
+    assert not launcher.cache_filesystem_separate()  # a directory of the same disk
+    # /dev is a filesystem of its own on any host the helper could run on.
+    monkeypatch.setattr(launcher, "ROOT", Path("/"))
+    monkeypatch.setattr(launcher, "CACHE_ROOT", Path("/dev"))
+    assert launcher.cache_filesystem_separate()
+    (tmp_path / "link").symlink_to("/dev")
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "link")
+    assert not launcher.cache_filesystem_separate()  # a link is never trusted
+    assert 0 < launcher.used_fraction(tmp_path) < 1
+
+
+def test_the_helpers_host_file_may_allow_a_cache_on_the_shared_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "host.json"
+    monkeypatch.setattr(launcher, "HOST_CONFIG", path)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    real = Path.lstat
+
+    def owned_by_root(self: Path) -> os.stat_result:
+        info = real(self)
+        if self == path:
+            return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+        return info
+
+    monkeypatch.setattr(Path, "lstat", owned_by_root)
+    for document, valid in (
+        ({"kernel_uid": 1000}, True),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": True}, True),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": "yes"}, False),
+        ({"kernel_uid": 1000, "allow_shared_disk_cache": 1}, False),
+        ({"kernel_uid": 1000, "other": True}, False),
+    ):
+        path.write_text(json.dumps(document))
+        if valid:
+            assert launcher.host_config() == document
+        else:
+            with pytest.raises(ValueError, match="invalid_configuration"):
+                launcher.host_config()
+
+
+class Disk:
+    """The cache filesystem's fullness, set by the test, and whether it is a filesystem of its
+    own; the cache root is a directory of the test's own."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, separate: bool) -> None:
+        self.fraction = 0.1
+        self.root = tmp_path / "cache"
+        self.root.mkdir()
+        monkeypatch.setattr(launcher, "CACHE_ROOT", self.root)
+        monkeypatch.setattr(launcher, "cache_filesystem_separate", lambda: separate)
+        monkeypatch.setattr(launcher, "used_fraction", lambda path: self.fraction)
+
+
+def agent_cache(disk: Disk, agent: str, age_days: float = 0.0, size: int = 8) -> Path:
+    folder = disk.root / "workspace" / agent
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "wheel").write_bytes(b"x" * size)
+    old = time.time() - age_days * 86400
+    os.utime(folder, (old, old))
+    return folder
+
+
+def test_a_per_agent_job_is_refused_when_the_caches_share_the_kernels_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Disk(monkeypatch, tmp_path, separate=False)
+    monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": 1})
+    with pytest.raises(ValueError, match="^cache_unavailable$"):
+        launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    # The host owner may allow it, for a development host; nothing else does.
+    monkeypatch.setattr(
+        launcher, "host_config", lambda: {"kernel_uid": 1, "allow_shared_disk_cache": True}
+    )
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    # A profile that is not per agent keeps what it had: the check is for the agents' caches.
+    monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": 1})
+    launcher.admit_cache({**FETCHING, "cache": "try"}, None)
+    launcher.admit_cache(FETCHING, None)
+
+
+def test_a_cache_job_is_refused_once_its_filesystem_is_nine_tenths_full(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = Disk(monkeypatch, tmp_path, separate=True)
+    mine = agent_cache(disk, "eng.dev.0", size=64)
+    other = agent_cache(disk, "eng.dev.1")
+    disk.fraction = 0.90
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")  # at the line, not over it
+    assert (mine / "wheel").exists()
+    # Over it: this agent's cache is reset, and if that is enough the job starts.
+    disk.fraction = 0.95
+    freed = {"done": False}
+
+    def used(path: Path) -> float:
+        return 0.5 if not mine.exists() else disk.fraction
+
+    monkeypatch.setattr(launcher, "used_fraction", used)
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    assert not mine.exists() and (other / "wheel").exists() and not freed["done"]
+    # If it was not, the job is refused, and the others' caches are left as they are.
+    monkeypatch.setattr(launcher, "used_fraction", lambda path: 0.95)
+    with pytest.raises(ValueError, match="^cache_full$"):
+        launcher.admit_cache(PER_AGENT, "eng.dev.1")
+    assert not other.exists()  # its own was reset first
+    # The gate's cache is on the same filesystem, so a full one stops it too, after a reset.
+    gate = disk.root / "try"
+    gate.mkdir()
+    (gate / "wheel").write_bytes(b"x")
+    with pytest.raises(ValueError, match="^cache_full$"):
+        launcher.admit_cache({**FETCHING, "cache": "try"}, None)
+    assert not gate.exists()
+
+
+def test_a_start_removes_agents_caches_unused_for_thirty_days_a_few_at_a_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    disk = Disk(monkeypatch, tmp_path, separate=True)
+    stale = [agent_cache(disk, f"gone-{n}", age_days=31 + n) for n in range(6)]
+    fresh = agent_cache(disk, "recent", age_days=29)
+    mine = agent_cache(disk, "eng.dev.0", age_days=400)  # the one starting is never removed
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    left = [folder for folder in stale if folder.exists()]
+    # The four oldest went; the rest wait for a later start.
+    assert left == stale[:2] and fresh.exists() and mine.exists()
+    launcher.admit_cache(PER_AGENT, "eng.dev.0")
+    assert not any(folder.exists() for folder in stale)
+    assert fresh.exists() and mine.exists()
+
+
+def test_a_cache_is_marked_used_at_each_start(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path
+) -> None:
+    folder = launcher.cache_dir("workspace", "eng.dev.0")
+    old = time.time() - 40 * 86400
+    os.utime(folder, (old, old))
+    assert folder.stat().st_mtime < time.time() - 30 * 86400
+    launcher.cache_dir("workspace", "eng.dev.0")
+    assert folder.stat().st_mtime > time.time() - 60
+
+
+def test_a_per_agent_start_is_refused_before_staging_without_the_cache_filesystem(
+    workspace_host: list[list[str]], sockets: Sockets, cache_root: list[tuple[Path, int, int]]
+) -> None:
+    job = "9" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^cache_unavailable$"):
+        launcher.handle(start(job, "agented", "agent-workspace", agent="eng.dev.0"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+    assert (sockets.endpoints / f"{job}.sock").exists()  # the kernel's socket is untouched

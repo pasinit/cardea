@@ -190,6 +190,14 @@ AGENT = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"
 # Packages of removed or older dependencies accumulate; past this a cache starts over empty,
 # which costs one cold job.
 CACHE_MAX_BYTES = 3 * 1024**3
+# A cache that agents fill must not be able to fill the disk the kernel's store is on, which
+# crash-loops the kernel (ADR-042). So per-agent caches need CACHE_ROOT to be a filesystem of
+# its own, of a fixed size; a job is refused once it is more than CACHE_FULL used, after its
+# own cache has been reset; and an agent's cache unused for CACHE_STALE_SECONDS is removed
+# (at most CACHE_PURGE_LIMIT of them at each start).
+CACHE_FULL = 0.90
+CACHE_STALE_SECONDS = 30 * 24 * 3600
+CACHE_PURGE_LIMIT = 4
 # A profile's named credentials (ADR-037 amendment 2026-11-17): one file per name here.
 CREDENTIALS = "/run/cardea/credentials"
 CREDENTIAL_PATH = r"/etc/cardea/credentials/[a-z0-9-]{1,64}"
@@ -205,10 +213,18 @@ ENDPOINT_ADDRESS = "127.0.11.1"
 # - the profile's proxy relay (`network.relay`, a socket-activated systemd-socket-proxyd on
 #   the host that connects to the profile's squid port), at PROXY_SOCKET;
 # - the attempt's tool endpoint, a socket the kernel creates in ENDPOINT_SOCKETS as
-#   `<job>.sock` (owner-only; the helper hands it to the worker account), at ENDPOINT_SOCKET.
+#   `<job>.sock` (owner-only). The kernel can rewrite that path at any moment, and the unit's
+#   bubblewrap would follow whatever it finds there as the worker account, so the helper first
+#   renames the socket into the job's staging directory, which only root can write, checks
+#   what it moved there, and hands that to the worker account. The unit binds it from there
+#   (`bound_socket`) at ENDPOINT_SOCKET.
+# ENDPOINT_SOCKETS is inside the spool, not under /run: the helper runs in the kernel's mount
+# namespace, where /run is read-only and a runtime directory is a mount of its own, so a
+# socket could not be renamed out of it (EXDEV).
 # Inside, socat puts them on the namespace's own loopback: the proxy at PROXY_BRIDGE, the
 # endpoint at ENDPOINT_ADDRESS:ENDPOINT_PORT, so the URLs a session is given keep working.
-ENDPOINT_SOCKETS = Path("/run/cardea-endpoints")
+ENDPOINT_SOCKETS = ROOT / ".endpoints"
+ENDPOINT_NAME = "endpoint.sock"
 ENDPOINT_PORT = 18211
 PROXY_BRIDGE = ("127.0.0.1", 3128)
 BRIDGES = "/run/cardea"
@@ -395,18 +411,22 @@ def egress_rules(name: str, network: dict[str, Any]) -> list[str]:
     `hosts` are the profile's service hosts. `registries` may be
     reached only by CONNECT to port 443, so a registry is TLS only. Every other destination,
     the host's own and private addresses included, falls to the file's deny rules.
+
+    Each `dstdomain` has `-n`: squid otherwise looks up the name of an IP address in a
+    request and may match that against the list, so a `CONNECT <ip>:443` could pass for a
+    host the profile does not name. With `-n` only the name the client sent is matched.
     """
     if network["policy"] in {"none", "loopback"}:
         return []
     if network["policy"] == "public_web":
         return [f"http_access allow {name}_port"]
     lines = [
-        f"acl {name}_hosts dstdomain {' '.join(network['hosts'])}",
+        f"acl {name}_hosts dstdomain -n {' '.join(network['hosts'])}",
         f"http_access allow {name}_port {name}_hosts",
     ]
     if network.get("registries"):
         lines += [
-            f"acl {name}_registries dstdomain {' '.join(network['registries'])}",
+            f"acl {name}_registries dstdomain -n {' '.join(network['registries'])}",
             f"http_access allow {name}_port {name}_registries CONNECT tls_port",
         ]
     return lines
@@ -528,6 +548,12 @@ def endpoint_socket(job: str) -> Path:
     return ENDPOINT_SOCKETS / f"{job}.sock"
 
 
+def bound_socket(job: str) -> Path:
+    """The job's endpoint socket where its unit binds it from: in the job's staging directory,
+    which only root can write, once the helper has moved it there (`bind_endpoint`)."""
+    return ROOT / job / ENDPOINT_NAME
+
+
 def confined_command(
     job: str,
     deadline: float,
@@ -580,7 +606,7 @@ def confined_command(
         # which socat bridges onto the namespace's own loopback before the worker starts.
         binds += [
             "--ro-bind", network["relay"], PROXY_SOCKET,
-            "--ro-bind", str(endpoint_socket(job)), ENDPOINT_SOCKET,
+            "--ro-bind", str(bound_socket(job)), ENDPOINT_SOCKET,
         ]  # fmt: skip
         bridges = ["/usr/bin/sh", "-c", BRIDGE_SCRIPT, "cardea-bridges"]
         host, port = PROXY_BRIDGE
@@ -704,7 +730,10 @@ def host_config() -> dict[str, Any]:
     if not isinstance(config, dict) or not {"kernel_uid"} <= set(config) <= {
         "kernel_uid",
         "kernel_release_pattern",
+        "allow_shared_disk_cache",
     }:
+        raise ValueError("invalid_configuration")
+    if type(config.get("allow_shared_disk_cache", False)) is not bool:
         raise ValueError("invalid_configuration")
     pattern = config.get("kernel_release_pattern", KERNEL_RELEASE)
     if not isinstance(pattern, str) or not 0 < len(pattern) <= 256:
@@ -969,7 +998,10 @@ def admit_start(job: str, request: dict[str, Any]) -> bytes:
         raise ValueError("input_too_large")
     if retired(job):
         raise ValueError("retired_job")
-    if sum(1 for p in ROOT.iterdir() if p.is_dir() and p != CACHE_ROOT) >= 256:
+    if (
+        sum(1 for p in ROOT.iterdir() if p.is_dir() and p not in (CACHE_ROOT, ENDPOINT_SOCKETS))
+        >= 256
+    ):
         raise ValueError("spool_capacity")
     return content
 
@@ -1086,6 +1118,7 @@ def cache_dir(name: str, agent: str | None = None) -> Path:
     single cache does."""
     account = pwd.getpwnam("cardea-worker")
     CACHE_ROOT.mkdir(mode=0o711, exist_ok=True)
+    os.chmod(CACHE_ROOT, 0o711)  # a mounted filesystem's root starts 0755
     path = CACHE_ROOT / name
     if agent is not None:
         if path.is_symlink():
@@ -1104,7 +1137,75 @@ def cache_dir(name: str, agent: str | None = None) -> Path:
     if (info.st_uid, info.st_gid) != (account.pw_uid, account.pw_gid):
         os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
     os.chmod(path, 0o700)
+    os.utime(path)  # the last use, for `purge_stale_caches`
     return path
+
+
+def cache_filesystem_separate() -> bool:
+    """Whether the caches are on a filesystem of their own, as this process sees it: a
+    directory that is not a link and is on another device than the spool."""
+    try:
+        return not CACHE_ROOT.is_symlink() and CACHE_ROOT.stat().st_dev != ROOT.stat().st_dev
+    except OSError:
+        return False
+
+
+def used_fraction(path: Path) -> float:
+    """How much of the filesystem holding `path` is used, as `df` counts it (what root
+    could still not use counts as used)."""
+    usage = os.statvfs(path)
+    used = usage.f_blocks - usage.f_bfree
+    total = used + usage.f_bavail
+    return used / total if total else 1.0
+
+
+def purge_stale_caches(name: str, keep: str | None, now: float | None = None) -> list[str]:
+    """Remove the oldest per-agent caches of profile cache `name` unused for 30 days, but
+    never `keep`'s and at most `CACHE_PURGE_LIMIT` of them; returns the agents removed. A
+    cache's last use is its directory's modification time, set at each start."""
+    folder = CACHE_ROOT / name
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    cutoff = (time.time() if now is None else now) - CACHE_STALE_SECONDS
+    stale = []
+    for entry in folder.iterdir():
+        info = entry.lstat()
+        if entry.name != keep and stat.S_ISDIR(info.st_mode) and info.st_mtime < cutoff:
+            stale.append((info.st_mtime, entry))
+    removed = []
+    for _, entry in sorted(stale)[:CACHE_PURGE_LIMIT]:
+        shutil.rmtree(entry)
+        removed.append(entry.name)
+    return removed
+
+
+def admit_cache(profile: dict[str, Any], agent: str | None) -> None:
+    """A cache-using job's cache filesystem, checked before anything starts (ADR-042).
+
+    A per-agent profile needs `CACHE_ROOT` to be a filesystem of its own, and refuses
+    (`cache_unavailable`) rather than fill the disk the kernel's store is on, unless the host
+    owner allows that (`allow_shared_disk_cache`, for a development host). It removes caches
+    unused for 30 days, and past `CACHE_FULL` used resets this job's own cache and then
+    refuses (`cache_full`) if that was not enough."""
+    name = profile.get("cache")
+    if not name:
+        return
+    per_agent = bool(profile.get("cache_per_agent"))
+    separate = cache_filesystem_separate()
+    if per_agent and not separate and not host_config().get("allow_shared_disk_cache", False):
+        raise ValueError("cache_unavailable")
+    # Another profile on a host with no such filesystem keeps what it had.
+    if not (per_agent or separate) or not CACHE_ROOT.is_dir():
+        return
+    if per_agent:
+        purge_stale_caches(name, agent)
+    if used_fraction(CACHE_ROOT) <= CACHE_FULL:
+        return
+    own = CACHE_ROOT / name / agent if agent is not None else CACHE_ROOT / name
+    if own.is_dir() and not own.is_symlink():
+        shutil.rmtree(own)
+    if used_fraction(CACHE_ROOT) > CACHE_FULL:
+        raise ValueError("cache_full")
 
 
 def make_workspace(directory: Path, megabytes: int) -> Path:
@@ -1143,16 +1244,28 @@ def admit_agent(request: dict[str, Any], profile: dict[str, Any]) -> str | None:
     return agent
 
 
-def admit_endpoint(job: str, profile: dict[str, Any]) -> Path | None:
+def endpoint_problem(info: os.stat_result, kernel: int) -> bool:
+    """Whether an endpoint socket is not the kernel's own: a socket it owns, reachable by no
+    one else and with no other name (a link would let it keep an inode the helper then
+    re-owns)."""
+    return (
+        not stat.S_ISSOCK(info.st_mode)
+        or info.st_uid != kernel
+        or bool(info.st_mode & 0o077)
+        or info.st_nlink != 1
+    )
+
+
+def admit_endpoint(job: str, profile: dict[str, Any]) -> bool:
     """A `workspace` job's two sockets, checked before anything starts (ADR-042).
 
-    The attempt's tool endpoint socket must be the kernel's own (its owner is the kernel's
-    uid, owner-only, a socket and not a link, in a directory no one else can write), and the
-    profile's proxy relay a socket root made. Returns the endpoint socket, or None for any
-    other policy."""
+    The attempt's tool endpoint socket must be the kernel's own (see `endpoint_problem`) in a
+    directory no one else can write, and the profile's proxy relay a socket root made. These
+    are early refusals only: the kernel can change its path until `bind_endpoint` has moved
+    it. Returns whether the profile has the `workspace` policy."""
     network = profile["network"]
     if network["policy"] != "workspace":
-        return None
+        return False
     kernel = host_config()["kernel_uid"]
     path, relay = endpoint_socket(job), Path(network["relay"])
     try:
@@ -1163,24 +1276,58 @@ def admit_endpoint(job: str, profile: dict[str, Any]) -> Path | None:
         not stat.S_ISDIR(folder.st_mode)
         or folder.st_uid not in {os.geteuid(), kernel}
         or folder.st_mode & 0o022
-        or not stat.S_ISSOCK(own.st_mode)
-        or own.st_uid != kernel
-        or own.st_mode & 0o077
+        or endpoint_problem(own, kernel)
     ):
         raise ValueError("unsafe_endpoint_socket")
     # The helper is root, and systemd (also root) creates the relay's socket.
     if not stat.S_ISSOCK(theirs.st_mode) or theirs.st_uid != os.geteuid() or theirs.st_mode & 0o002:
         raise ValueError("proxy_relay_missing")
+    return True
+
+
+def bind_endpoint(job: str) -> Path:
+    """Take the attempt's endpoint socket into the job's staging and give it to the worker
+    account; returns where the unit binds it from.
+
+    The kernel can replace its own path with a link, a file or another name for something it
+    chose, between any check and any use. So the socket is renamed, atomically, into the
+    job's directory (root's: the kernel cannot write there) before anything is trusted, and
+    only then checked: a socket of the kernel's, owner-only, with no other name. Whatever else
+    was swapped in is refused where it can do nothing, and the unit's bubblewrap, which runs
+    as the worker account, never opens a path the kernel controls."""
+    kernel = host_config()["kernel_uid"]
+    path = bound_socket(job)
+    try:
+        os.rename(endpoint_socket(job), path)
+    except FileNotFoundError:
+        raise ValueError("endpoint_socket_missing") from None
+    moved = os.lstat(path)
+    if endpoint_problem(moved, kernel):
+        raise ValueError("unsafe_endpoint_socket")
+    account = pwd.getpwnam("cardea-worker")
+    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+    # Still the inode that was checked, as the unit will find it.
+    after = os.lstat(path)
+    if not stat.S_ISSOCK(after.st_mode) or (after.st_dev, after.st_ino) != (
+        moved.st_dev,
+        moved.st_ino,
+    ):
+        raise ValueError("unsafe_endpoint_socket")
     return path
 
 
-def hand_over_endpoint(path: Path) -> None:
-    """Give the attempt's endpoint socket to the worker account, whose unit connects to it.
-
-    It stays owner-only, so no other account can connect; it is never followed through a
-    link. The kernel only listens on it."""
-    account = pwd.getpwnam("cardea-worker")
-    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+def ensure_endpoints(kernel: int) -> None:
+    """The directory the kernel creates its endpoint sockets in: inside the root-owned spool,
+    the kernel's own and no one else's (`0700`)."""
+    try:
+        info = ENDPOINT_SOCKETS.lstat()
+    except FileNotFoundError:
+        ENDPOINT_SOCKETS.mkdir(mode=0o700)
+        info = ENDPOINT_SOCKETS.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("unsafe_spool")
+    os.chown(ENDPOINT_SOCKETS, kernel, -1, follow_symlinks=False)
+    os.chmod(ENDPOINT_SOCKETS, 0o700)
 
 
 MOUNTINFO = Path("/proc/self/mountinfo")
@@ -1225,7 +1372,10 @@ def admit_confined(
     staged = admit_inputs(request.get("inputs"), profile)
     if retired(job):
         raise ValueError("retired_job")
-    if sum(1 for p in ROOT.iterdir() if p.is_dir() and p != CACHE_ROOT) >= 256:
+    if (
+        sum(1 for p in ROOT.iterdir() if p.is_dir() and p not in (CACHE_ROOT, ENDPOINT_SOCKETS))
+        >= 256
+    ):
         raise ValueError("spool_capacity")
     return content, profile, worker, staged
 
@@ -1403,14 +1553,15 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
             workspace = admit_workspace(job, request, profile)
             endpoint = admit_endpoint(job, profile)
             agent = admit_agent(request, profile)
+            admit_cache(profile, agent)
         except Exception as error:
             raise refusal(error) from error
         # The job may return at most its profile's `output_kb`, whatever the global ceiling.
         stage(directory, content, profile["output_kb"] * 1024, staged)
         if request["deadline"] <= time.time():
             raise ValueError("expired_authority")
-        if endpoint is not None:
-            hand_over_endpoint(endpoint)
+        if endpoint:
+            bind_endpoint(job)
         if workspace is not None:
             hand_over_workspace(workspace)
         elif profile.get("workspace_mb"):
@@ -1448,6 +1599,9 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
             and run(in_host_namespace(["/usr/bin/umount", str(work)]), check=False).returncode
         ):
             raise ValueError("workspace_busy")
+        # The kernel removes its own socket with the attempt; this only clears one it left.
+        with contextlib.suppress(OSError):
+            endpoint_socket(job).unlink()
         retired(job, record=True)  # Commit the replay fence before deleting anything.
         if directory.exists():
             if directory.stat().st_uid != os.geteuid():
@@ -1491,6 +1645,7 @@ def main() -> None:
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
         raise ValueError("unsafe_spool")
     ROOT.chmod(0o711)
+    ensure_endpoints(allowed)
     data = sys.stdin.buffer.read(MAX_REQUEST + 1)
     if len(data) > MAX_REQUEST:
         raise ValueError("request_too_large")

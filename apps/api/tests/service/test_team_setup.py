@@ -146,6 +146,12 @@ class FakeHost:
             )
         elif head == "git":
             Path(argv[-1]).mkdir(parents=True)
+        elif head == "truncate":
+            Path(argv[-1]).write_text(f"image of {argv[2]}\n")
+        elif head == "mv":
+            Path(argv[1]).rename(argv[2])
+        elif head == "rm":
+            Path(argv[-1]).unlink(missing_ok=True)
         return setup.Result(0, "")
 
     def install(
@@ -736,11 +742,12 @@ def test_a_secret_from_a_file_or_stdin_is_stored_0600_with_its_expiry_and_never_
 def workspace_rig(base: Path, **host: Any) -> Rig:
     rig = Rig(base)
     rig.host.update({"workspace_roles": ["dev", "ux"], **host})
+    rig.host["setup"]["cache_image"] = str(base / "cache.img")
     rig.host_path.write_text(json.dumps(rig.host))
     return rig
 
 
-def test_workspace_roles_bring_the_workspace_profile_relay_and_endpoint_directory(
+def test_workspace_roles_bring_the_workspace_profile_relay_and_cache_filesystem(
     tmp_path: Path,
 ) -> None:
     rig = workspace_rig(tmp_path)
@@ -753,18 +760,52 @@ def test_workspace_roles_bring_the_workspace_profile_relay_and_endpoint_director
         ).read_text()
     assert "systemctl enable --now cardea-proxy-workspace.socket" in rig.fake.changes
     assert "name=workspace" in (rig.base / "etc/squid.conf").read_text()
-    # The kernel runs workspace runs under the profile, and has the sockets' directory.
+    # The kernel runs workspace runs under the profile; its sockets need no unit of their own.
     config = json.loads((rig.base / "etc/config.json").read_text())
     assert config["agent_session"]["workspace_profile"] == "workspace"
     assert config["agent_session"]["workspace_worker"] == "agent-workspace"
-    assert (systemd / "cardea-kernel.service.d/workspace-endpoint.conf").exists()
+    assert not (systemd / "cardea-kernel.service.d/workspace-endpoint.conf").exists()
     assert "socat" in rig.fake.packages
-    # A new drop-in's runtime directory exists only after a restart: one more than without.
-    plain = Rig(tmp_path / "plain")
-    assert plain.apply()
-    restart = "systemctl restart cardea-kernel"
-    assert rig.fake.changes.count(restart) == plain.fake.changes.count(restart) + 1
     assert any("profiles session, coding, vcs, try, workspace" in line for line in rig.lines)
+
+
+def test_the_caches_get_a_fixed_size_filesystem_that_is_made_once(tmp_path: Path) -> None:
+    """Agents fill caches; the disk under the kernel's store must not be the one they fill."""
+    rig = workspace_rig(tmp_path)
+    rig.host["setup"]["cache_size_gib"] = 4
+    rig.host_path.write_text(json.dumps(rig.host))
+    assert rig.apply() is True, "\n".join(rig.lines)
+    image = rig.base / "cache.img"
+    assert image.read_text() == "image of 4G\n"
+    # Formatted under another name and moved in, with no root-reserved blocks.
+    partial = f"{image}.partial"
+    made = [c for c in rig.fake.changes if "cache" in c and "img" in c]
+    assert made == [
+        f"rm -f {partial}",
+        f"truncate -s 4G {partial}",
+        f"chmod 0600 {partial}",
+        f"mkfs.ext4 -q -F -m 0 -L cardea-cache {partial}",
+        f"mv {partial} {image}",
+    ]
+    # The mount unit is named for its mount point and mounts this image there.
+    unit = (rig.base / "systemd" / setup.CACHE_MOUNT).read_text()
+    assert f"What={image}" in unit and "Where=/var/lib/cardea-host/cache" in unit
+    assert setup.CACHE_MOUNT == "var-lib-cardea\\x2dhost-cache.mount"
+    assert f"systemctl enable --now {setup.CACHE_MOUNT}" in rig.fake.changes
+    # Run again: an image that is there is never formatted again.
+    before = len(rig.fake.changes)
+    assert rig.apply() is True
+    assert rig.fake.changes[before:] == []
+
+
+def test_a_cache_size_that_is_not_a_number_of_gib_stops_the_workers_step(tmp_path: Path) -> None:
+    for bad in (0, -1, 5000, "16G", 1.5):
+        rig = workspace_rig(tmp_path / f"bad-{bad}")
+        rig.host["setup"]["cache_size_gib"] = bad
+        rig.host_path.write_text(json.dumps(rig.host))
+        assert rig.apply() is False
+        assert any("cache_size_gib" in line for line in rig.lines), rig.lines
+        assert not (rig.base / "cache.img").exists()
 
 
 def test_a_converged_workspace_host_changes_nothing_when_run_again(tmp_path: Path) -> None:
@@ -796,5 +837,6 @@ def test_without_workspace_checks_the_host_is_set_up_as_before(tmp_path: Path) -
         config = json.loads((rig.base / "etc/config.json").read_text())
         assert "workspace_profile" not in config["agent_session"]
         assert not (rig.base / "systemd" / setup.RELAY_UNITS[0]).exists()
-        assert not (rig.base / "systemd/cardea-kernel.service.d/workspace-endpoint.conf").exists()
+        assert not (rig.base / "systemd" / setup.CACHE_MOUNT).exists()
+        assert not (rig.base / "cache.img").exists()
         assert "systemctl enable --now cardea-proxy-workspace.socket" not in rig.fake.changes

@@ -11,10 +11,12 @@
 #   - the source tree's `apps/api/src` at /opt/cardea (the preview tool runs from it);
 #   - the root helper, its host file and sudoers rule;
 #   - the kit's squid.conf and the cardea-proxy-workspace relay units (socket-activated);
-#   - /run/cardea-endpoints, owned by KERNEL_ACCOUNT (the kernel unit's RuntimeDirectory);
+#   - the worker caches' own filesystem: a sparse ext4 image of CARDEA_CACHE_GIB GiB (16 by
+#     default) mounted at /var/lib/cardea-host/cache by the kit's mount unit;
 #   - the worker accounts, if missing.
 #
-# Then, as KERNEL_ACCOUNT, in apps/api after `uv sync`:
+# Then, as KERNEL_ACCOUNT (the endpoint socket directory comes from the helper's first call), in
+# apps/api after `uv sync`:
 #
 #   PYTHONPATH=src .venv/bin/python tests/hosts/test_confined_debian.py |
 #     sudo tee /etc/cardea-host-workers.json >/dev/null && sudo chmod 0644 /etc/cardea-host-workers.json
@@ -62,8 +64,21 @@ install -m 0644 "$kit/cardea-proxy-workspace.service" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now cardea-proxy-workspace.socket
 
-# The kernel unit's `RuntimeDirectory=cardea-endpoints` (workspace-endpoint.conf), by hand.
-install -d -o "$account" -g "$account" -m 0711 /run/cardea-endpoints
+# The caches' filesystem (ADR-042): agents fill caches, and the disk under the kernel's store
+# must not be the one they fill. Formatted under another name and moved in, never again.
+cache_image=/var/lib/cardea-host-cache.img
+cache_unit='var-lib-cardea\x2dhost-cache.mount'
+if [ ! -e "$cache_image" ]; then
+  rm -f "$cache_image.partial"
+  truncate -s "${CARDEA_CACHE_GIB:-16}G" "$cache_image.partial"
+  chmod 0600 "$cache_image.partial"
+  mkfs.ext4 -q -F -m 0 -L cardea-cache "$cache_image.partial"
+  mv "$cache_image.partial" "$cache_image"
+fi
+install -m 0644 "$kit/$cache_unit" "/etc/systemd/system/$cache_unit"
+systemctl daemon-reload
+systemctl enable --now "$cache_unit"
+findmnt /var/lib/cardea-host/cache
 
 # The helper refuses to start units unless / and /run propagate shared (the default).
 findmnt -o TARGET,PROPAGATION -T / || true

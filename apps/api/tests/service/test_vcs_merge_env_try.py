@@ -208,13 +208,16 @@ def test_a_workspaces_own_test_run_never_satisfies_the_merge_gate(
     member says or passes can stand in for the kernel's own `env.try` receipt for the head."""
     number = approved(kernel, session, host, tmp_path)
     head = head_of(host, number)
-    # The workspace ran every check and the member says so: the gate still wants a receipt.
+    # The workspace ran every check and the member says so: the call has nowhere to say it
+    # (the schema refuses the extra field), and without it the gate wants its own receipt.
     claim = {"repository": "cardea", "number": number, "head_sha": head}
-    for claimed in ({}, {"checks_passed": True}, {"scenarios": ["try"], "passed": True}):
+    for claimed, code in (
+        ({}, "merge_checks_missing"),
+        ({"checks_passed": True}, "invalid_arguments"),
+        ({"scenarios": ["try"], "passed": True}, "invalid_arguments"),
+    ):
         _, (result,) = act(kernel, session, "eng.dev.0", [("vcs-merge", {**claim, **claimed})])
-        assert result.is_error and (
-            "merge_checks_missing" in text(result) or "arguments" in text(result).lower()
-        ), text(result)
+        assert result.is_error and text(result).startswith(f"{code}:"), text(result)
     assert host.calls.count("merge") == 0 and tries.ran == []
     # Only the recorded run counts, for exactly this head.
     assert not try_head(kernel, session, "eng.dev.0", head).is_error
