@@ -28,7 +28,7 @@ Use `systemctl restart cardea-kernel` or reboot the host. DBOS recovers the **cu
 
 ## Upgrade
 
-The verified compatibility path is package `0.1.0-1` / schema `m4_001` to `0.1.0-2` / schema `m5_001`, keeping DBOS `3.0.0` and workflow version `cardea-m1-v1`. Later service schemas, up to the current head `m31_receipt_export`, have portable migration tests only; no package upgrade across them has run on Debian (see the [Debian acceptance checklist](acceptance/debian-adr-034-037.md)). Arbitrary future dependencies, runtime versions and host versions require another fit test.
+The verified compatibility path is package `0.1.0-1` / schema `m4_001` to `0.1.0-2` / schema `m5_001`, keeping DBOS `3.0.0` and workflow version `cardea-m1-v1`. Later service schemas, up to the current head `m32_run_commands`, have portable migration tests only; no package upgrade across them has run on Debian (see the [Debian acceptance checklist](acceptance/debian-adr-034-037.md)). Arbitrary future dependencies, runtime versions and host versions require another fit test.
 
 1. Arrange a maintenance window, stop admissions and reconcile outstanding work. Stop with `systemctl stop cardea-kernel`.
 2. As `cardea-kernel`, run `cardea backup /private/path/pre-upgrade.sqlite3 --config /etc/cardea/config.json`. The destination must not already exist.
@@ -277,6 +277,22 @@ The kernel can export each settled operation receipt as one OpenTelemetry trace 
 - **Trace tags.** With `mlflow_trace_tags: true`, every `cardea.*` dimension (operation, effect class, namespace, group, pool, agent, model and the rest) also becomes a filterable MLflow trace tag, for example `` tags.`cardea.agent.pool` = 'web-team.dev' ``.
 - **Dependencies.** Export needs the pinned `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` packages. The updater does not install new dependencies, so run `uv sync` in `apps/api` (or install the package release that carries them) before enabling export. If they are missing, the kernel logs `receipt_export_unavailable` once at startup and runs with export off.
 - **No backfill.** When export is first enabled, the exporter starts from the newest existing event. Receipts settled before then are never exported. Judging that history in batch with `mlflow.genai.evaluate` needs it exported some other way, which Cardea does not do.
+
+### Command records and `command_rules` (ADR-042)
+
+A workspace session has a shell and file tools that no operation receipts. Cardea records every tool call of such a session itself: hooks in the session worker (`PreToolUse`, `PostToolUse`, `PostToolUseFailure`) send one record per call to the attempt's tool endpoint (`POST /commands`), and the kernel stores them in `run_commands` under the attempt's lease, assigning `seq` and the receive time. A record holds the tool, its input (the command for `Bash`, the path for file tools, compact JSON for the rest; at most 2 KiB, with a truncation flag, and credential-shaped text replaced), whether it failed, the exit code of a failed `Bash` call, duration, output size and the output's SHA-256. Calls of the run's own Cardea tools are recorded too, marked `mcp`, without their input: their receipts hold the arguments. An attempt keeps at most 10,000 records; later ones are dropped and counted. Recording never blocks or changes a tool call, and a failure to record is logged and ignored.
+
+- **Reading them.** `GET /v0.2/tasks/{id}/run` carries `commands_total`, `commands_flagged` and `commands_dropped`; `GET /v0.2/tasks/{id}/run/commands` pages the records in order, under the same `tasks.inspect` access as the run view.
+- **Flags.** `command_rules` lists host-owner rules; the kernel evaluates them when it stores a record and writes the names of the rules that match into the record's `flags`. A rule is `{"name", "tool" (optional, an exact tool name), "pattern"}`; the pattern is a Python regular expression of at most 512 characters, searched in the record's input text, and is compiled when the configuration loads (an invalid one stops the start). Rules are observations: nothing is refused or changed. They see at most the first 2 KiB of a command, and the agent controls that text, so a flag is evidence, not a barrier.
+
+```json
+"command_rules": [
+  {"name": "credential-read", "pattern": "/run/cardea/credential"},
+  {"name": "push-attempt", "tool": "Bash", "pattern": "\\bgit push\\b"}
+]
+```
+
+- **Export.** With `receipt_export` configured, the minute tick also exports command records, as its own step after the receipt export, through its own cursor (`command_export_cursor`) and with the same rules: up to `batch` records per tick, sent at least once with stable IDs, the cursor moved only after a successful send, nothing backfilled. Each record is one `execute_tool <tool>` span in its own trace, with the run's dimensions (agent, group, pool, harness, model, instructions digest, namespace, task) and `cardea.command.flags` (comma-separated, absent when none), `cardea.command.failed`, `cardea.command.exit_code`, `cardea.command.duration_ms`, `cardea.command.output.bytes` and `cardea.command.mcp`. The span ends when the kernel stored the record, so its time is as late as the session's last batch (about two seconds). `include_content: true` adds the input as `gen_ai.tool.call.arguments` and the output digest as `cardea.command.output.sha256`, each capped at `content_bytes`; `mlflow_trace_tags` mirrors the dimensions and never that content.
 
 ### Running MLflow next to the kernel
 
