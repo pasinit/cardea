@@ -71,7 +71,7 @@ The existing `session` unit shares the host's network namespace and filters addr
 ## Decision
 
 1. **A `workspace` network policy for the session unit.** A run with a workspace runs in a session profile whose network policy is `workspace`:
-   - bwrap adds `--unshare-net`; the unit keeps `PrivateNetwork` off and no longer needs an address allow-list, since the namespace has no route out;
+   - the unit runs in a network namespace with only its own loopback and no route out, so it needs no address allow-list for the proxy. As implemented that namespace is the unit's own (`PrivateNetwork=yes`, as the `loopback` policy has it) and not bwrap's `--unshare-net`: see [Implementation status](#implementation-status);
    - the launcher bind-mounts two Unix sockets: the profile's proxy relay and the attempt's tool endpoint;
    - a small start-up wrapper inside the sandbox starts `socat` bridges: the proxy on `127.0.0.1:3128` (`HTTPS_PROXY`/`HTTP_PROXY` point at it) and the endpoint on `127.0.11.1:<port>` (so `ANTHROPIC_BASE_URL`, MCP and `cardea-change` keep their URLs);
    - on the host, a socket-activated `systemd-socket-proxyd` unit per proxied profile relays the proxy socket to squid; the tool endpoint also listens on a per-attempt Unix socket.
@@ -106,8 +106,31 @@ The existing `session` unit shares the host's network namespace and filters addr
 ## Implementation status
 
 - **Selected:** this decision.
-- **Implemented:** not yet.
-- **Verified on Debian:** nothing.
+- **Implemented (2026-12-08):** decision items 1, 2 and 6. Items 3, 4 and 5 (command records, flags, export) are separate work and are not part of this status.
+  - **Policy.** `workspace` is a network policy of `cardea.hosts.launcher`: profile keys `policy`, `proxy`, `hosts`, `relay` and optional `registries`, validated with the other policies; its egress rules are rendered like those of any proxied profile. The unit has its own namespace (`PrivateNetwork=yes`, `IPAddressAllow=localhost` as a second fence) and the helper binds two sockets into it read-only: the profile's `relay` at `/run/cardea/proxy.sock` and the attempt's endpoint at `/run/cardea/endpoint.sock`. A start-up wrapper (`launcher.BRIDGE_SCRIPT`) starts the two `socat` bridges, waits until both listen (it reads `/proc/net/tcp`, so it opens no connection), and `exec`s the worker: the proxy at `127.0.0.1:3128` (`HTTPS_PROXY`, `HTTP_PROXY`), the endpoint at `127.0.11.1:18211`. The unit's environment also carries `NO_PROXY=127.0.0.1,127.0.11.1,localhost` and `CARDEA_NETWORK=workspace`.
+  - **Tool endpoint.** `ToolEndpoint(socket=...)` listens on `/run/cardea-endpoints/<job>.sock` and not on TCP, with the same bearer token and routes. The socket is bound in a private directory and renamed into place, so it is owner-only from its first moment. The helper checks it before staging (a socket, owned by the kernel's uid, not group- or world-accessible, in a directory only root or the kernel can write; the relay a socket owned by root and not world-writable), then hands it to the worker account. The kernel unit's `RuntimeDirectory=cardea-endpoints` (drop-in `workspace-endpoint.conf`) makes the directory.
+  - **Selection.** A run with a workspace runs under `agent_session.workspace_profile` and `workspace_worker` (or the registry entry's `confined.workspace`) when set; a run without a workspace, and a host that sets neither, keep the `session` profile. The attempt names its endpoint socket from the job id, so the helper finds it without any caller-given path.
+  - **Kit.** Profile `workspace` and worker `agent-workspace` (memory 3072 MiB, 2 CPUs, 512 tasks, 2048 MiB scratch, wall 3600 s, cache `workspace`, registries `pypi.org` and `files.pythonhosted.org`, the model API and the `claude` credential as in `session`, the `try` toolchain and the CA bundle bound read-only); squid port `127.0.10.8` with its rules; the socket-activated relay `cardea-proxy-workspace.socket` and `.service` (`systemd-socket-proxyd`, a 5-minute idle exit, `IPAddressAllow` for the squid address only); `socat` in the team kit's package list. The session's shell has the repositories' toolchain image first on `PATH`, as `env.try` has, and the profile's `uv` and `mypy` cache variables.
+  - **Team kit.** With `workspace_roles` and `workspace_checks` (default true), `teamsetup` installs the relay units, the drop-in and the kernel configuration, requires the profile and worker in the workers file, and the instructions of `dev` and `ux` change as decision 6 says. `workspace_checks: false` keeps a host on `session` and the old env.try loop.
+- **Deviation from the text above, and why.** The ADR planned bwrap's `--unshare-net` with `PrivateNetwork` off. In the launcher's unit (`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`), bwrap fails at start with `loopback: Failed to create NETLINK_ROUTE socket: Address family not supported by protocol`, because bwrap brings its namespace's `lo` up over netlink (observed on Debian 13, below). Allowing `AF_NETLINK` would loosen the one fence the `loopback` policy documents. The unit's own namespace has `lo` up already (systemd does it) and is the same isolation: the sandbox sees only `lo`, no route out. Both variants were run in the same unit; the one chosen needs no extra address family.
+- **Not done here.** The real session path (the Claude Code CLI with its credential, through the relay to the model API) was not run: the throwaway VM has no model credential. The probes ran in the same unit, with the same profile, relay, bridges and endpoint, and fixed commands in place of the model's.
+- **Verified on Debian:** [Verification](#verification).
+
+## Verification
+
+2026-12-08, throwaway Debian 13.7 arm64 VM: kernel 6.12.115+deb13.1-cloud-arm64, systemd 257.13-1~deb13u1, bubblewrap 0.12.0-1~deb13u1, socat 1.8.0.3-1+deb13u1, squid 6.13-2+deb13u4, Python 3.13.5, uv 0.13.7 (pinned as in the toolchain build), Chromium 156.0.8078.129. Installed by `experiments/workspace-boundary-fit/host-setup.sh` from the kit's own files (squid configuration, relay units, profile); the root helper from this source tree, called through `sudo` by an unprivileged account that plays the kernel; the tool endpoint a real `ToolEndpoint` on its socket. Evidence: [workspace-boundary-launcher-evidence-2026-12-08.json](workspace-boundary-launcher-evidence-2026-12-08.json); `tests/hosts/test_confined_debian.py` with `CARDEA_CONFINED_DEBIAN=1 CARDEA_WORKSPACE_DEBIAN=1`.
+
+| Acceptance | Result |
+|---|---|
+| 1. Own loopback; no host loopback | A server on the unit's `127.0.0.1` answers; `lo` is the only interface; a listener on the host's `127.0.0.1`, another profile's squid port (`127.0.10.1:3128`), the workspace's own squid port (`127.0.10.8:3128`) and `1.1.1.1:443` all fail. The old `session` unit's own `127.0.0.1` times out, which is why preview and test servers could not run there. |
+| 2. Install through the proxy | `uv sync` of a fixture project (`six==1.16.0`) through the relay and squid succeeds from `pypi.org` and `files.pythonhosted.org`, and fills the persistent cache; `CONNECT` to `api.anthropic.com` is allowed and `example.com` gets `403`. |
+| 3. `make test` in the workspace | The fixture's `make test` (`uv sync`, `uv run python -m unittest`) exits 0 and its output returns in the same call. |
+| 4. Gate unchanged | Portable: `test_a_workspaces_own_test_run_never_satisfies_the_merge_gate`. |
+| 8. Preview | `cardea-preview serve` starts a server on the unit's loopback and `shot` writes a PNG (Chromium peak 177 MiB). |
+
+Also observed: two workspace units ran the fixture at once against one relay, one squid port and one cache, and both passed; the endpoint answers over the bridge with the token (`401` without it, `200` with it) and takes an upload as `cardea-change` sends it (`201`); the bridges and units are gone after each job; the endpoint sockets are removed with the attempt. In the same unit, `--unshare-net` fails as described above, and the unit's own namespace works.
+
+Not run on Debian: `test_allow_list_reaches_only_the_proxy_and_allowed_hosts`, an older probe that needs a proxy on `127.0.10.1:3128` allowing `example.org`; the kit's squid file allows `www.example.org` there, so it fails on this host and is not affected by this work.
 
 ## Revisit
 

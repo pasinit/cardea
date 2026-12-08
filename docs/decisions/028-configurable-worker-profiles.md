@@ -154,6 +154,10 @@ Decided by the owner for [ADR-037](037-coding-and-vcs-operations.md#amendment-20
 - **Who chooses.** The worker's code, from the kernel-resolved caller in the job document (its member id and group), never from the call's arguments. All the profile's credentials are in the same sandbox, so the separation between them rests on the operation's code and the kernel's caller identity, not on confinement. A profile whose code runs untrusted commands (for example `coding`) must not hold more than one identity.
 - **Tests.** `test_confined_launcher.py`: one `LoadCredential` per name, the directory bind and variable, names without paths in the `profiles` answer, and five invalid declarations refused.
 
+## Amendment (2026-12-08): the `workspace` network policy
+
+[ADR-042](042-trust-at-the-workspace-boundary.md) adds a sixth network policy, `workspace`, for a session that runs the repository's own checks. Its unit has the `loopback` policy's private namespace (own `lo`, a loopback-only cgroup filter, no netlink) and no address of the host. The model API and the profile's registries reach it through `network.relay`, a Unix socket the helper binds in, and its tool endpoint through a per-attempt Unix socket; `socat` puts both on the unit's own loopback (`127.0.0.1:3128` and `127.0.11.1:18211`). The squid port, hostname rules and registry rules are the same as for any proxied profile, and `127.0.0.1` stays closed to every other policy. `model_api_only`, `allow_list`, `public_web` and `loopback` are unchanged.
+
 ## Limits and open items
 
 - **Loopback exposure.** Narrowed by the [2026-11-16 amendment](#amendment-2026-11-16-a-dedicated-endpoint-address): workers reach only `127.0.11.1`, where only Cardea's per-call endpoints listen, and no longer `127.0.0.1`. Every port on that address is still reachable, so a worker can connect to another attempt's endpoint, which refuses it without that attempt's random bearer token. Narrowing to one port needs nftables `socket cgroupv2` rules (revisit).

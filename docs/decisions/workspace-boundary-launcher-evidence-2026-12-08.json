@@ -1,0 +1,74 @@
+{
+  "adr": "042",
+  "date": "2026-12-08",
+  "scope": "decision items 1, 2 and 6: the workspace network policy through the root helper, a real tool endpoint on its Unix socket, the kit's squid configuration and relay units",
+  "script": "experiments/workspace-boundary-fit/host-setup.sh",
+  "tests": "apps/api/tests/hosts/test_confined_debian.py with CARDEA_CONFINED_DEBIAN=1 CARDEA_WORKSPACE_DEBIAN=1",
+  "environment": {
+    "os": "Debian 13.7 (arm64, Lima VM)",
+    "kernel": "6.12.115+deb13.1-cloud-arm64",
+    "systemd": "257.13-1~deb13u1",
+    "bubblewrap": "0.12.0-1~deb13u1",
+    "socat": "1.8.0.3-1+deb13u1",
+    "squid": "6.13-2+deb13u4",
+    "python": "3.13.5",
+    "uv": "0.13.7",
+    "chromium": "156.0.8078.129"
+  },
+  "how": "the root helper from this tree, called through sudo by an unprivileged account that plays the kernel; the kit's squid-workers.conf and cardea-proxy-workspace units; the kit's workspace profile less its credential; a ToolEndpoint listening on /run/cardea-endpoints/<job>.sock",
+  "unit_network_variants": {
+    "setup": "systemd-run as the worker account with the launcher's hardening (NoNewPrivileges, empty capability set, RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6, the helper's SystemCallFilter, IPAddressDeny=any, IPAddressAllow=localhost) around the helper's bwrap flags",
+    "results": {
+      "PrivateNetwork=yes and bwrap --unshare-net": "bwrap: loopback: Failed to create NETLINK_ROUTE socket: Address family not supported by protocol",
+      "PrivateNetwork=no and bwrap --unshare-net": "the same error",
+      "PrivateNetwork=yes, no --unshare-net (selected)": "interfaces: lo; bound 127.0.11.1:8211; connected to it; 127.0.0.1:9999 on the host refused",
+      "PrivateNetwork=no, --unshare-net, AF_NETLINK allowed": "the same results, with a wider address-family list"
+    },
+    "session_unit_for_comparison": "IPAddressAllow=127.0.10.2/32 127.0.11.1/32, no private namespace: a server bound on the unit's own 127.0.0.1 and a connection to it time out"
+  },
+  "results": {
+    "acceptance_1_loopback": {
+      "own_127.0.0.1_server": "hello",
+      "namespace_interfaces": [
+        "lo"
+      ],
+      "host_listener_127.0.0.1": "ConnectionRefusedError",
+      "other_profile_squid_127.0.10.1:3128": "ConnectionRefusedError",
+      "workspace_squid_direct_127.0.10.8:3128": "ConnectionRefusedError",
+      "internet_1.1.1.1:443": "OSError"
+    },
+    "acceptance_2_proxy": {
+      "pypi.org:443": "HTTP/1.1 200 Connection established",
+      "files.pythonhosted.org:443": "HTTP/1.1 200 Connection established",
+      "api.anthropic.com:443": "HTTP/1.1 200 Connection established",
+      "example.com:443": "HTTP/1.1 403 Forbidden",
+      "CARDEA_REGISTRIES": "pypi.org,files.pythonhosted.org",
+      "squid_access_log": "CONNECT pypi.org:443 and files.pythonhosted.org:443 TCP_TUNNEL/200 for the relay's client; CONNECT example.com:443 TCP_DENIED/403"
+    },
+    "acceptance_2_and_3_fixture": {
+      "project": "pyproject.toml with six==1.16.0, test_fixture.py, Makefile test: uv sync, uv run python -m unittest",
+      "make_test_exit": 0,
+      "installed": "six==1.16.0 through the proxy from PyPI",
+      "output_in_same_call": "test_six (test_fixture.Fixture.test_six) ... ok",
+      "persistent_cache_files_after_first_run": 17,
+      "python": "/usr/bin/python3 (UV_PYTHON_DOWNLOADS=never)"
+    },
+    "acceptance_8_preview": {
+      "serve": "exit 0, a server on the unit's 127.0.0.1",
+      "shot": "exit 0, PNG signature 89504e470d0a1a0a, 6145 bytes at 390 px",
+      "chromium_memory_peak_mib": 177
+    },
+    "endpoint_over_the_bridge": {
+      "without_token": 401,
+      "with_token": 200,
+      "upload_without_proxy": 201,
+      "other_port_on_127.0.11.1": "ConnectionRefusedError"
+    },
+    "cleanup": "no socat process, no cardea-host unit and no endpoint socket left after a job",
+    "two_units_at_once": "two workspace units ran the fixture's uv sync and make test at the same time against one relay, one squid port and one persistent cache: both exit 0"
+  },
+  "not_tested": [
+    "a model session through the relay (the VM has no model credential)",
+    "test_allow_list_reaches_only_the_proxy_and_allowed_hosts: an older probe that needs a proxy on 127.0.10.1:3128 allowing example.org; the kit's squid file allows www.example.org there"
+  ]
+}

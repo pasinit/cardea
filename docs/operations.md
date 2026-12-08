@@ -12,6 +12,14 @@ Review a private provisioning document for current supervisor, agent and runtime
 
 Installed operations and agent sessions may run as confined workers under profiles that the host owner defines in `/etc/cardea-host-workers.json` (root-owned, not group- or world-writable). See [ADR-028](decisions/028-configurable-worker-profiles.md) for the format and limits. Networked profiles reach only their loopback egress proxy, which must enforce the same hostname list as the profile. Keep session credentials in root-only files under `/etc/cardea/credentials/`. After changing the file, restart `cardea-kernel`. The package installs the matching `/usr/libexec/cardea-host`; source-based acceptance hosts must rerun their helper installer, or the source-hash probe refuses to start. Debian enforcement of these profiles is not yet verified.
 
+### Workspace sessions
+
+A profile with `"policy": "workspace"` ([ADR-042](decisions/042-trust-at-the-workspace-boundary.md)) runs a session that can use its own loopback. Its unit has a private network namespace: tests, a preview server and `cardea-preview shot` can serve and connect there, and nothing else is reachable, neither another listener on the host nor an address on the network. The model API and the package registries in `registries` come through `network.relay`, a socket-activated `systemd-socket-proxyd` that connects to the profile's squid port; the tool endpoint of the attempt comes through a per-attempt Unix socket the kernel creates in `/run/cardea-endpoints` (owner-only, handed to the worker account by the helper). Inside, `socat` puts both on the unit's loopback, so the URLs a session is given are unchanged. See [deploy/small-host/README.md](../deploy/small-host/README.md), section 4, step 11.
+
+- **Selection.** `agent_session.workspace_profile` and `workspace_worker` (or `confined.workspace` of a registry entry) name the profile for runs with a workspace. A run without one, and a host that names none, keep `session`.
+- **Refusals.** The helper refuses a start before staging when the attempt's socket is missing or not the kernel's own owner-only socket (`endpoint_socket_missing`, `unsafe_endpoint_socket`) or the profile's relay is not a root-made socket (`proxy_relay_missing`).
+- **Authority.** Unchanged. The session holds no repository credential, and what it runs in its workspace is its own claim: the merge gate still needs a passing `env.try` receipt for the head.
+
 ## Restart and reboot
 
 Use `systemctl restart cardea-kernel` or reboot the host. DBOS recovers the **current** shared database. Durable waits remain waiting and can receive authenticated input/resume. A host intent interrupted before receipt settlement becomes `outcome_unknown`, even if its process might have finished. It is never automatically retried or called successful. Preserve `/var/lib/cardea-host`, including reconciliation tombstones; do not clear it to force a retry.
@@ -338,7 +346,9 @@ The `cardea-env-ops` package installs `env.try` ([ADR-038](decisions/038-throwaw
 
 ## Running checks from a developer session
 
-A developer session has no `uv`, `pytest`, `ruff` or `mypy`, and `pip` fails on the egress proxy's CA bundle. Do not work around either: do not install tools by hand, point `pip` at another index, disable certificate checks or widen the session's egress. The supported path is `env.try`, which runs the checks in the `try` profile with the pinned toolchain image (`uv` included) and the allow-listed package indexes.
+A developer session in the `session` profile has no `uv`, `pytest`, `ruff` or `mypy`, and `pip` fails on the egress proxy's CA bundle. Do not work around either: do not install tools by hand, point `pip` at another index, disable certificate checks or widen the session's egress. The supported path there is `env.try`, which runs the checks in the `try` profile with the pinned toolchain image (`uv` included) and the allow-listed package indexes.
+
+A member with a workspace under the `workspace` profile ([Workspace sessions](#workspace-sessions), ADR-042) has the toolchain image on its `PATH`, the CA bundle and the package registry, so it runs `make test-changed`, the repository's lint and type check and `cardea-preview` itself, as fast as on a laptop, and calls `env.try` once on the head it pushes for review and once on the head it merges. Its own results are its claim and never satisfy a gate; the scenarios below are what `env.try` runs.
 
 - **Scenarios.** The repository's `environment` catalog ([`cardea/repositories.json`](../deploy/small-host/cardea/repositories.json)) names one scenario per check:
 

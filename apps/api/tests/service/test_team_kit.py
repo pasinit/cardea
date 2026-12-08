@@ -133,6 +133,63 @@ def test_the_triggers_are_the_planned_ones() -> None:
     assert approve["requires_receipt"]["result"] == "result.state == 'APPROVED'"
 
 
+def test_workspace_roles_test_in_their_workspace_and_call_env_try_on_the_heads_that_leave() -> None:
+    # ADR-042: the workspace's unit runs the repository's own checks; env.try stays the
+    # recorded run, once on the head pushed for review and once on the head merged.
+    document = {**example(), "workspace_roles": ["dev", "ux"]}
+    assert kit().workspace_checks(document) is True
+    pools = pools_of(document)
+    for name in ("dev", "ux"):
+        text = pools[name]["run"]["instructions"]
+        for needle in (
+            "make test-changed",
+            "lint and type-check targets",
+            "cardea-preview",
+            "your own claim, not evidence",
+            "once on the head you push for review and once on the head you merge",
+            "not after every edit",
+        ):
+            assert needle in text, (name, needle)
+        # No more env.try round per edit, and nothing that pushes an untried head.
+        assert 'scenarios ["test-changed"]' not in text
+        assert "Only a head that passed env.try is pushed" in text
+        assert text.endswith(kit().UI_LOOP_NOTES[name])
+    # The merge gate's own instruction is untouched: a passing env.try of the merged head.
+    merging = {**document, "env_try": {"scenarios": ["try"], "merge_scenarios": ["try"]}}
+    dev = pools_of(merging)["dev"]["run"]["instructions"]
+    assert "the kernel needs a passing env.try of the pull request's current head" in dev
+    assert "pass the same SHA as head_sha to vcs.merge" in dev
+    AgentGroup.model_validate(kit().group_document(document))
+
+
+def test_without_workspace_checks_members_keep_the_env_try_loop() -> None:
+    document = {**example(), "workspace_roles": ["dev"], "workspace_checks": False}
+    assert kit().workspace_checks(document) is False
+    text = pools_of(document)["dev"]["run"]["instructions"]
+    assert 'scenarios ["test-changed"]' in text and "make test-changed" not in text
+    assert "Never push a head that has not passed." in text
+    # No workspace role, no checks: the option means nothing without a workspace.
+    assert kit().workspace_checks({**example(), "workspace_checks": True}) is False
+
+
+def test_a_workspace_role_is_held_to_the_workspace_profiles_wall_time(tmp_path: Path) -> None:
+    module = kit()
+    workers = tmp_path / "workers.json"
+    workers.write_text(
+        json.dumps(
+            {"profiles": {"session": {"wall_seconds": 1800}, "workspace": {"wall_seconds": 3600}}}
+        )
+    )
+    plain = {**example(), "workers_config": str(workers)}
+    assert [p.split(":")[0] for p in module.wall_problems(plain)] == ["dev", "pm"]
+    # The developer's pool runs in the workspace profile, whose wall time is an hour.
+    document = {**plain, "workspace_roles": ["dev", "ux"]}
+    assert module.session_wall(document, "dev") == 3600 and module.session_wall(document) == 1800
+    assert [p.split(":")[0] for p in module.wall_problems(document)] == ["pm"]
+    off = {**document, "workspace_checks": False}
+    assert [p.split(":")[0] for p in module.wall_problems(off)] == ["dev", "pm"]
+
+
 def test_developers_get_env_try_and_its_instructions_follow_the_host_options() -> None:
     def dev(host: dict[str, Any]) -> dict[str, Any]:
         pools = {p["name"]: p for p in kit().group_document(host)["spec"]["pools"]}

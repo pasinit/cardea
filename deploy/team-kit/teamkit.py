@@ -362,6 +362,27 @@ WORKSPACE_NOTE = (
     "review asking for changes: check out your branch from origin, fix, and run the same "
     "loop. Never push a head that has not passed."
 )
+# The loop when the workspace's unit can run the repository's own checks (ADR-042): a private
+# loopback and a package registry. Testing there is free; env.try is the recorded run, called
+# once on each head that leaves the workspace for review or merge.
+WORKSPACE_TEST_NOTE = (
+    " You have your own workspace (see the end of your system prompt) instead of a "
+    "separate coding session: wherever these instructions say coding session, edit and "
+    "commit in your workspace instead. You can run the repository's own checks there, in "
+    "your shell, as fast as on a laptop: they cost no operation and leave no receipt. Your "
+    "loop for every change: edit; run `make test-changed` (lint and only the tests for what "
+    "you changed), the repository's lint and type-check targets, and `cardea-preview` for "
+    "a page; read the output and fix the code until they pass; commit. What you run there "
+    "is your own claim, not evidence: the recorded check is env.try, which review and merge "
+    "rely on. When the change is ready, run `cardea-change` in the repository and call "
+    "env.try once with repo, commit (its head), change and the full scenarios; read every "
+    "failing scenario's log tail and fix the cause in your workspace. Only a head that "
+    "passed env.try is pushed with vcs.push_branch (change, head, branch, record_id); then "
+    "open or update the pull request and continue as instructed. Call env.try once on the "
+    "head you push for review and once on the head you merge, not after every edit. A "
+    "review asking for changes: check out your branch from origin, fix and test in your "
+    "workspace, then call env.try once on the head you push."
+)
 # The fast look-and-fix loop for pages (ADR-037 amendment 2026-12-05), per workspace role.
 UI_LOOP_NOTES = {
     "dev": (
@@ -397,14 +418,32 @@ def workspace_roles(host: dict[str, Any]) -> list[str]:
     return roles
 
 
-def with_workspace(pool: dict[str, Any], repo: str) -> None:
-    """Turn a pool's code.session into its own workspace, in place."""
+# The worker profile and worker workspace roles run under when they run the repository's own
+# checks in their workspace (ADR-042; deploy/small-host/cardea/cardea-host-workers.json).
+WORKSPACE_PROFILE = "workspace"
+WORKSPACE_WORKER = "agent-workspace"
+
+
+def workspace_checks(host: dict[str, Any]) -> bool:
+    """Whether workspace roles run the repository's own checks in their workspace (host option
+    `workspace_checks`, default true for a host with `workspace_roles`, ADR-042).
+
+    They then run under the `workspace` worker profile (a private loopback, a package
+    registry, a unit sized for tests) and test there; false keeps them in the `session`
+    profile, with env.try as their only test loop, as on a small host."""
+    return bool(workspace_roles(host)) and bool(host.get("workspace_checks", True))
+
+
+def with_workspace(pool: dict[str, Any], repo: str, checks: bool = False) -> None:
+    """Turn a pool's code.session into its own workspace, in place; with `checks`, one that
+    runs the repository's own checks itself."""
     run = pool["run"]
     pool["grants"] = [grant for grant in pool["grants"] if grant != "code.session"]
     run["operations"] = [op for op in run["operations"] if op != "code.session"]
     run["workspace"] = {"repositories": [repo]}
     run["bounds"]["max_turns"] = WORKSPACE_MAX_TURNS
-    run["instructions"] += WORKSPACE_NOTE + UI_LOOP_NOTES.get(pool["name"], "")
+    note = WORKSPACE_TEST_NOTE if checks else WORKSPACE_NOTE
+    run["instructions"] += note + UI_LOOP_NOTES.get(pool["name"], "")
 
 
 def developer_instructions(
@@ -1586,7 +1625,7 @@ def group_document(host: dict[str, Any]) -> dict[str, Any]:
     ]
     for pool in pools:
         if pool["name"] in workspace_roles(host):
-            with_workspace(pool, repo)
+            with_workspace(pool, repo, workspace_checks(host))
     team = {k: v for k, v in budgets["team"].items() if k in ("runs", "usd")}
     return {
         "apiVersion": "cardea/v1alpha1",
@@ -1722,33 +1761,39 @@ def email_fragment(host: dict[str, Any]) -> dict[str, Any]:
     return fragment
 
 
-def session_wall(host: dict[str, Any]) -> int | None:
+def session_wall(host: dict[str, Any], role: str | None = None) -> int | None:
     """The installed session profile's `wall_seconds`, if the workers file is readable.
 
     `workers_config` (default `/etc/cardea-host-workers.json`) and `session_profile`
-    (default `session`) name the confined profile the team's sessions run under."""
+    (default `session`) name the confined profile the team's sessions run under; a
+    workspace role that runs its own checks (`workspace_checks`) runs under the `workspace`
+    profile instead."""
     path = Path(host.get("workers_config", "/etc/cardea-host-workers.json"))
     try:
         profiles = json.loads(path.read_text())["profiles"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    wall = (profiles.get(str(host.get("session_profile", "session"))) or {}).get("wall_seconds")
+    name = str(host.get("session_profile", "session"))
+    if role is not None and role in workspace_roles(host) and workspace_checks(host):
+        name = WORKSPACE_PROFILE
+    wall = (profiles.get(name) or {}).get("wall_seconds")
     return wall if type(wall) is int else None
 
 
 def wall_problems(host: dict[str, Any]) -> list[str]:
     """Roles whose run timeout exceeds the session profile's wall time: the confined worker
     would be killed mid-run (for example during a coding session)."""
-    wall = session_wall(host)
-    if wall is None:
-        return []
     timeouts = {**DEFAULT_TIMEOUTS, **(host.get("run_timeouts") or {})}
-    return [
-        f"{role}: run timeout {int(seconds)} s exceeds the session profile's wall_seconds "
-        f"{wall} s; lower run_timeouts.{role} or raise the profile's wall_seconds"
-        for role, seconds in sorted(timeouts.items())
-        if int(seconds) > wall
-    ]
+    problems = []
+    for role, seconds in sorted(timeouts.items()):
+        wall = session_wall(host, role)
+        if wall is not None and int(seconds) > wall:
+            problems.append(
+                f"{role}: run timeout {int(seconds)} s exceeds the session profile's "
+                f"wall_seconds {wall} s; lower run_timeouts.{role} or raise the profile's "
+                "wall_seconds"
+            )
+    return problems
 
 
 def check_walls(host: dict[str, Any]) -> None:

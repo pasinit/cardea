@@ -197,6 +197,33 @@ def test_a_failing_check_does_not_merge(
 
 
 @pytest.mark.loopback
+def test_a_workspaces_own_test_run_never_satisfies_the_merge_gate(
+    kernel: Kernel,
+    session: FakeSession,
+    host: FakeGitHub,
+    tries: Tries,
+    tmp_path: Path,
+) -> None:
+    """ADR-042: a session's own checks, run free in its workspace, are its claim. Nothing the
+    member says or passes can stand in for the kernel's own `env.try` receipt for the head."""
+    number = approved(kernel, session, host, tmp_path)
+    head = head_of(host, number)
+    # The workspace ran every check and the member says so: the gate still wants a receipt.
+    claim = {"repository": "cardea", "number": number, "head_sha": head}
+    for claimed in ({}, {"checks_passed": True}, {"scenarios": ["try"], "passed": True}):
+        _, (result,) = act(kernel, session, "eng.dev.0", [("vcs-merge", {**claim, **claimed})])
+        assert result.is_error and (
+            "merge_checks_missing" in text(result) or "arguments" in text(result).lower()
+        ), text(result)
+    assert host.calls.count("merge") == 0 and tries.ran == []
+    # Only the recorded run counts, for exactly this head.
+    assert not try_head(kernel, session, "eng.dev.0", head).is_error
+    _, (merged,) = act(kernel, session, "eng.dev.0", [("vcs-merge", claim)])
+    assert not merged.is_error, text(merged)
+    assert tries.ran == [head]
+
+
+@pytest.mark.loopback
 def test_a_changed_head_is_refused_again(
     kernel: Kernel,
     session: FakeSession,

@@ -728,3 +728,73 @@ def test_a_secret_from_a_file_or_stdin_is_stored_0600_with_its_expiry_and_never_
     assert store.redact(f"{SECRET} and mail-secret") == "[redacted] and [redacted]"
     streams = capsys.readouterr()
     assert SECRET not in streams.out + streams.err
+
+
+# Workspace roles that run the repository's own checks (ADR-042)
+
+
+def workspace_rig(base: Path, **host: Any) -> Rig:
+    rig = Rig(base)
+    rig.host.update({"workspace_roles": ["dev", "ux"], **host})
+    rig.host_path.write_text(json.dumps(rig.host))
+    return rig
+
+
+def test_workspace_roles_bring_the_workspace_profile_relay_and_endpoint_directory(
+    tmp_path: Path,
+) -> None:
+    rig = workspace_rig(tmp_path)
+    assert rig.apply() is True, "\n".join(rig.lines)
+    systemd = rig.base / "systemd"
+    # The relay units, enabled as a socket; the squid file carries the workspace port.
+    for unit in setup.RELAY_UNITS:
+        assert (systemd / unit).read_text() == (
+            ROOT / "deploy/small-host/cardea" / unit
+        ).read_text()
+    assert "systemctl enable --now cardea-proxy-workspace.socket" in rig.fake.changes
+    assert "name=workspace" in (rig.base / "etc/squid.conf").read_text()
+    # The kernel runs workspace runs under the profile, and has the sockets' directory.
+    config = json.loads((rig.base / "etc/config.json").read_text())
+    assert config["agent_session"]["workspace_profile"] == "workspace"
+    assert config["agent_session"]["workspace_worker"] == "agent-workspace"
+    assert (systemd / "cardea-kernel.service.d/workspace-endpoint.conf").exists()
+    assert "socat" in rig.fake.packages
+    # A new drop-in's runtime directory exists only after a restart: one more than without.
+    plain = Rig(tmp_path / "plain")
+    assert plain.apply()
+    restart = "systemctl restart cardea-kernel"
+    assert rig.fake.changes.count(restart) == plain.fake.changes.count(restart) + 1
+    assert any("profiles session, coding, vcs, try, workspace" in line for line in rig.lines)
+
+
+def test_a_converged_workspace_host_changes_nothing_when_run_again(tmp_path: Path) -> None:
+    rig = workspace_rig(tmp_path)
+    assert rig.apply()
+    before = len(rig.fake.changes)
+    assert rig.apply() is True
+    assert rig.fake.changes[before:] == []
+
+
+def test_a_workers_file_without_the_workspace_profile_stops_the_step(tmp_path: Path) -> None:
+    rig = workspace_rig(tmp_path)
+    workers = json.loads((ROOT / "deploy/small-host/cardea/cardea-host-workers.json").read_text())
+    del workers["profiles"]["workspace"], workers["workers"]["agent-workspace"]
+    (rig.base / "etc").mkdir(exist_ok=True)
+    (rig.base / "etc/workers.json").write_text(json.dumps(workers))
+    assert rig.apply() is False
+    assert any("lacks profile workspace, worker agent-workspace" in line for line in rig.lines), (
+        rig.lines
+    )
+
+
+def test_without_workspace_checks_the_host_is_set_up_as_before(tmp_path: Path) -> None:
+    for host in ({}, {"workspace_roles": ["dev"], "workspace_checks": False}):
+        rig = Rig(tmp_path / str(len(host)))
+        rig.host.update(host)
+        rig.host_path.write_text(json.dumps(rig.host))
+        assert rig.apply() is True, "\n".join(rig.lines)
+        config = json.loads((rig.base / "etc/config.json").read_text())
+        assert "workspace_profile" not in config["agent_session"]
+        assert not (rig.base / "systemd" / setup.RELAY_UNITS[0]).exists()
+        assert not (rig.base / "systemd/cardea-kernel.service.d/workspace-endpoint.conf").exists()
+        assert "systemctl enable --now cardea-proxy-workspace.socket" not in rig.fake.changes
