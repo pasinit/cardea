@@ -465,7 +465,9 @@ class TeamsBackend:
         if not isinstance(name, str) or name not in self.sources:
             raise DashboardError("unknown_team", 404)
         if name not in self.hosts:
-            raise DashboardError("settings_unavailable", 404)
+            # A paused team is told apart from one without a file: the reason differs.
+            paused = self.one(name).get("state") == "paused"
+            raise DashboardError("settings_paused" if paused else "settings_unavailable", 404)
         self.sources[name]()  # the group overview: the kernel refuses a non-supervisor, live
         if write and name in self.guards:
             self.guards[name]()  # ... and a disabled one: no change to a paused team

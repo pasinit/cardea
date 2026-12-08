@@ -140,8 +140,13 @@ def test_invalid_settings_and_bodies_are_refused(env: Env) -> None:  # noqa: F81
     assert call(backend, "POST", "/api/settings/other", {})[0] == 404
     assert call(backend, "GET", "/api/settings?team=nope")[0] == 404
     # Without a host file (fixtures) the page has nothing to edit.
-    bare = teams().TeamsBackend({"dev": lambda: {}})
+    bare = teams().TeamsBackend({"dev": lambda: {"state": "active"}})
     assert preview(bare, {"model": "x"}) == (404, {"code": "settings_unavailable"})
+    # A paused team without a host file says it is paused, not only that no file is connected.
+    paused = teams().TeamsBackend({"dev": lambda: {}})
+    paused.one = lambda name: {"state": "paused"}
+    assert preview(paused, {"model": "x"}) == (404, {"code": "settings_paused"})
+    assert call(paused, "GET", "/api/settings?team=dev") == (404, {"code": "settings_paused"})
 
 
 @pytest.mark.loopback

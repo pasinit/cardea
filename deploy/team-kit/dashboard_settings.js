@@ -252,6 +252,11 @@ const REFUSALS = {
     "This team has no settings file connected to the dashboard, so there is nothing to read or change here. Its work and mail are not affected.",
     "ask whoever runs the team's host to connect its settings file, then try again.",
   ],
+  settings_paused: [
+    "This team is paused, and its settings can't be shown here",
+    "The team is paused and the dashboard has no settings file connected for it, so there is nothing to read or change. Its work and mail are not affected.",
+    "resume the team from the teams page, or ask whoever runs the team's host to connect its settings file.",
+  ],
   unknown_team: [
     "Team not found",
     "The team name in the link is wrong.",
@@ -276,7 +281,7 @@ function showForm(on) {
 
 function explain(error) {
   const code = String(error.message || "");
-  showForm(code !== "settings_unavailable");
+  showForm(code !== "settings_unavailable" && code !== "settings_paused");
   const known = REFUSALS[code] || (/^(kernel|forbidden|denied|refused)/.test(code) ? REFUSALS.not_supervisor : null);
   const [headline, cause, todo] = known || UNREACHABLE;
   const box = el("div", null, "alert");
