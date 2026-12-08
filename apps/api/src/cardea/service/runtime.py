@@ -99,6 +99,29 @@ class ReceiptExportTick:
             return {}
 
 
+class CommandExportTick(ReceiptExportTick):
+    """The same tick for a workspace session's command records (ADR-042), as its own step.
+
+    It follows the receipt export's rules (lazy import, one exporter, no overlapping passes,
+    never a cause of a failed tick) and shares its configuration: it runs when receipt
+    export is configured.
+    """
+
+    def _tick(self, config: ReceiptExport) -> dict[str, int]:
+        try:
+            if self.exporter is None:
+                from cardea.service.command_export import CommandExporter
+
+                self.exporter = CommandExporter(self.kernel, config)
+            return self.exporter.tick()
+        except Exception as error:
+            log.error(
+                "command export failed",
+                extra={"code": "receipt_export_failed", "reason": type(error).__name__},
+            )
+            return {}
+
+
 class Runtime:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
@@ -213,6 +236,13 @@ class Runtime:
         def receipt_export() -> dict[str, int]:
             return self.receipt_exports.tick()
 
+        self.command_exports = CommandExportTick(kernel)
+
+        # Appended after the receipt export, for the same reason (ADR-042).
+        @DBOS.step(name="cardea.m42.command_export.tick", retries_allowed=False)
+        def command_export() -> dict[str, int]:
+            return self.command_exports.tick()
+
         # DBOS owns the clock (ADR-024): one schedule, no second scheduler or queue.
         # Slot identity, misfire and timezone semantics live in `triggers`/`schedule`.
         # The same tick expires overdue approval requests (ADR-036), at most a minute late.
@@ -233,7 +263,10 @@ class Runtime:
                             window_checks()
                         finally:
                             # Last, so a slow or failing export never delays the steps above.
-                            receipt_export()
+                            try:
+                                receipt_export()
+                            finally:
+                                command_export()
 
         self.tick_triggers = tick_triggers
 

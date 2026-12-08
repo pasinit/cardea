@@ -199,8 +199,10 @@ class ReceiptExporter:
         )
 
     def _context(self, conn: sa.Connection, receipt: OperationReceipt) -> Attributes:
+        return self._task_context(conn, receipt.request.task_id)
+
+    def _task_context(self, conn: sa.Connection, task_id: str) -> Attributes:
         """`cardea.*` dimensions from the task's binding, group and agent run."""
-        task_id = receipt.request.task_id
         found: dict[str, Any] = {"cardea.task.id": task_id}
         binding = (
             conn.exec_driver_sql(
