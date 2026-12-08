@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
-from cardea.service import host_budget, pages, repositories, spend, waiting
+from cardea.service import host_budget, pages, records, repositories, spend, waiting
 from cardea.service.auth import Proof
 from cardea.service.database import Fault
 from cardea.service.models import GroupSpec, now
@@ -113,6 +113,7 @@ def work(
             raise Fault("collection_not_found", "No accessible collection", 404)
         names = (collection,) if collection else spec.collections
         members = _members(conn, namespace, name)
+        turns = records.turns_of(conn, namespace)
         by_state: dict[str, dict[str, int]] = {}
         for item in names:
             counts = {
@@ -173,7 +174,9 @@ def work(
                     "claim_epoch": r["claim_epoch"],
                     "lease_expires_at": r["lease_expires_at"],
                     "updated_at": r["updated_at"],
-                    **waiting.shown(r["state"], r["waiting_on"], r["waiting_since"]),
+                    **waiting.shown(
+                        turns.get(r["collection"]), r["state"], r["waiting_on"], r["waiting_since"]
+                    ),
                 }
                 for r in page
             ]

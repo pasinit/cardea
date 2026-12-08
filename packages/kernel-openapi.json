@@ -618,6 +618,53 @@
         "title": "AnyOfExpectation",
         "type": "object"
       },
+      "Approval": {
+        "additionalProperties": false,
+        "description": "A record that asks the owner to approve a versioned artifact (`label` v<N>).\n\nThe version is `version_field` in the data, else the number `title_pattern` (one group)\nfinds in the title; `url_field` may link it. Decision titles are\n`<Label> approved: <record_id> v<N>` and `<Label> changes requested: <record_id> v<N>`.",
+        "properties": {
+          "label": {
+            "pattern": "^[a-z][a-z0-9 _-]{0,31}$",
+            "title": "Label",
+            "type": "string"
+          },
+          "title_pattern": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Pattern"
+          },
+          "url_field": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Field"
+          },
+          "version_field": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Version Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "version_field"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
       "ApprovalDecided": {
         "additionalProperties": false,
         "description": "`POST /v0.2/approvals/{request_id}/decision`: the request after the decision.",
@@ -1597,6 +1644,86 @@
         "title": "BudgetLimits",
         "type": "object"
       },
+      "ChainSpec": {
+        "additionalProperties": false,
+        "description": "An ordered approval chain, as GitHub's required reviews.\n\n`start` operations put the turn on the first required approver and clear approvals.\nAn `approve` event by an approver that is required and has not approved adds it to\n`approved_field`; the turn goes to the next required approver that has not approved,\nor to `on_complete` when none is left. A `request_changes` event removes the\nrequester's approval and gives the turn to `on_changes`. An approver is named by\n`approver`: `pool_suffix` is the last segment of the caller's pool name.",
+        "properties": {
+          "approve": {
+            "$ref": "#/components/schemas/cardea__service__turn_spec__EventMatch"
+          },
+          "approved_field": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Approved Field",
+            "type": "string"
+          },
+          "approver": {
+            "const": "pool_suffix",
+            "default": "pool_suffix",
+            "title": "Approver",
+            "type": "string"
+          },
+          "default_required": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Default Required",
+            "type": "array"
+          },
+          "on_changes": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "On Changes",
+            "type": "string"
+          },
+          "on_complete": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "On Complete",
+            "type": "string"
+          },
+          "request_changes": {
+            "$ref": "#/components/schemas/cardea__service__turn_spec__EventMatch"
+          },
+          "required_field": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "title": "Required Field",
+            "type": "string"
+          },
+          "restart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Restart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "default": [],
+            "items": {
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Start",
+            "type": "array"
+          }
+        },
+        "required": [
+          "required_field",
+          "default_required",
+          "approved_field",
+          "approve",
+          "request_changes",
+          "on_changes",
+          "on_complete"
+        ],
+        "title": "ChainSpec",
+        "type": "object"
+      },
       "Checkpoint": {
         "additionalProperties": false,
         "properties": {
@@ -2153,6 +2280,16 @@
             "maxItems": 64,
             "title": "Transitions",
             "type": "array"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2811,56 +2948,6 @@
           }
         },
         "title": "EventFilter",
-        "type": "object"
-      },
-      "EventMatch": {
-        "additionalProperties": false,
-        "description": "Which signed inbound events start an event trigger's template (ADR-035).",
-        "properties": {
-          "filters": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/EventFilter"
-            },
-            "maxItems": 8,
-            "title": "Filters",
-            "type": "array"
-          },
-          "secret_file": {
-            "format": "path",
-            "title": "Secret File",
-            "type": "string"
-          },
-          "signing": {
-            "const": "standard-webhooks",
-            "default": "standard-webhooks",
-            "title": "Signing",
-            "type": "string"
-          },
-          "source": {
-            "maxLength": 512,
-            "minLength": 1,
-            "title": "Source",
-            "type": "string"
-          },
-          "types": {
-            "items": {
-              "maxLength": 256,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 16,
-            "minItems": 1,
-            "title": "Types",
-            "type": "array"
-          }
-        },
-        "required": [
-          "source",
-          "types",
-          "secret_file"
-        ],
-        "title": "EventMatch",
         "type": "object"
       },
       "EventWait": {
@@ -6389,21 +6476,13 @@
           "waiting_on": {
             "anyOf": [
               {
-                "enum": [
-                  "dev",
-                  "ux",
-                  "pe",
-                  "tl",
-                  "owner",
-                  "merger"
-                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Whose turn it is, for items in_progress or in_review; null when not recorded.",
+            "description": "Whose turn it is: a value of the collection's `turn.values`, for items in its `turn.board_states`; null when not recorded.",
             "title": "Waiting On"
           },
           "waiting_since": {
@@ -7003,6 +7082,50 @@
         "title": "OwnerReply",
         "type": "object"
       },
+      "OwnerSpec": {
+        "additionalProperties": false,
+        "description": "The turn value that means the group's supervisor, and what the owner's decision does.",
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Approval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisions_collection": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisions Collection"
+          },
+          "hand_to": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Hand To",
+            "type": "string"
+          },
+          "value": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "hand_to"
+        ],
+        "title": "OwnerSpec",
+        "type": "object"
+      },
       "Readiness": {
         "additionalProperties": false,
         "description": "`GET /v0.2/readyz`: whether every check passed (HTTP 200) or not (HTTP 503).",
@@ -7498,6 +7621,43 @@
         "title": "ReleaseRequest",
         "type": "object"
       },
+      "Reminders": {
+        "additionalProperties": false,
+        "description": "Wake the first active member of `pools[value]` (in the holder's group) for every\n`every_seconds` a record has waited on `value`, at most `max` times per turn.",
+        "properties": {
+          "every_seconds": {
+            "default": 3600,
+            "maximum": 86400.0,
+            "minimum": 300.0,
+            "title": "Every Seconds",
+            "type": "integer"
+          },
+          "max": {
+            "default": 6,
+            "maximum": 48.0,
+            "minimum": 1.0,
+            "title": "Max",
+            "type": "integer"
+          },
+          "pools": {
+            "maxProperties": 16,
+            "minProperties": 1,
+            "patternProperties": {
+              "^[a-z][a-z0-9_-]{0,63}$": {
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                "type": "string"
+              }
+            },
+            "title": "Pools",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pools"
+        ],
+        "title": "Reminders",
+        "type": "object"
+      },
       "ResourceRef": {
         "additionalProperties": false,
         "properties": {
@@ -7566,6 +7726,34 @@
           }
         },
         "title": "ResourceUsage",
+        "type": "object"
+      },
+      "Restart": {
+        "additionalProperties": false,
+        "description": "A transition into `to` that cites one of `cites` restarts the chain (a repoint).",
+        "properties": {
+          "cites": {
+            "items": {
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+              "type": "string"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Cites",
+            "type": "array"
+          },
+          "to": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "cites"
+        ],
+        "title": "Restart",
         "type": "object"
       },
       "RetryClass": {
@@ -10246,21 +10434,13 @@
           "waiting_on": {
             "anyOf": [
               {
-                "enum": [
-                  "dev",
-                  "ux",
-                  "pe",
-                  "tl",
-                  "owner",
-                  "merger"
-                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Whose turn it is, for items in_progress or in_review; null when not recorded.",
+            "description": "Whose turn it is: a value of the collection's `turn.values`, for items in its `turn.board_states`; null when not recorded.",
             "title": "Waiting On"
           },
           "waiting_since": {
@@ -11377,7 +11557,7 @@
           "event": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/EventMatch"
+                "$ref": "#/components/schemas/cardea__service__models__EventMatch"
               },
               {
                 "type": "null"
@@ -11486,6 +11666,91 @@
           "template"
         ],
         "title": "TriggerSpec",
+        "type": "object"
+      },
+      "TurnSpec": {
+        "additionalProperties": false,
+        "description": "Whose turn it is on the collection's records, and what moves it (ADR-046).",
+        "properties": {
+          "board_states": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Board States",
+            "type": "array"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChainSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hold_argument": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "waiting_on",
+            "title": "Hold Argument"
+          },
+          "live_states": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "type": "string"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Live States",
+            "type": "array"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reminders": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reminders"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "values": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "values",
+          "live_states"
+        ],
+        "title": "TurnSpec",
         "type": "object"
       },
       "VerificationRecord": {
@@ -11741,7 +12006,83 @@
         "title": "WindowExpectation",
         "type": "object"
       },
-      "WindowExpectation-Output": {}
+      "WindowExpectation-Output": {},
+      "cardea__service__models__EventMatch": {
+        "additionalProperties": false,
+        "description": "Which signed inbound events start an event trigger's template (ADR-035).",
+        "properties": {
+          "filters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EventFilter"
+            },
+            "maxItems": 8,
+            "title": "Filters",
+            "type": "array"
+          },
+          "secret_file": {
+            "format": "path",
+            "title": "Secret File",
+            "type": "string"
+          },
+          "signing": {
+            "const": "standard-webhooks",
+            "default": "standard-webhooks",
+            "title": "Signing",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "types",
+          "secret_file"
+        ],
+        "title": "EventMatch",
+        "type": "object"
+      },
+      "cardea__service__turn_spec__EventMatch": {
+        "additionalProperties": false,
+        "description": "One operation, and exact values its arguments must hold (RFC 6901 pointers, ADR-029).",
+        "properties": {
+          "match": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "default": {},
+            "maxProperties": 8,
+            "title": "Match",
+            "type": "object"
+          },
+          "operation": {
+            "maxLength": 128,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "title": "EventMatch",
+        "type": "object"
+      }
     },
     "securitySchemes": {
       "HTTPBearer": {

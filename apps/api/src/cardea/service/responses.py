@@ -268,9 +268,12 @@ class OverviewClaim(Record):
     updated_at: str | None = Field(
         default=None, description="When the record last changed: its last progress (UTC)."
     )
-    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+    waiting_on: str | None = Field(
         default=None,
-        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+        description=(
+            "Whose turn it is: a value of the collection's `turn.values`, for items in its "
+            "`turn.board_states`; null when not recorded."
+        ),
     )
     waiting_since: str | None = Field(
         default=None, description="When the turn last changed (UTC); null when not recorded."
@@ -407,9 +410,12 @@ class StatusWorkItem(Record):
     claim_epoch: int
     lease_expires_at: str | None
     updated_at: str
-    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+    waiting_on: str | None = Field(
         default=None,
-        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+        description=(
+            "Whose turn it is: a value of the collection's `turn.values`, for items in its "
+            "`turn.board_states`; null when not recorded."
+        ),
     )
     waiting_since: str | None = Field(
         default=None, description="When the turn last changed (UTC); null when not recorded."

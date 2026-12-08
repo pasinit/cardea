@@ -38,6 +38,7 @@ from cardea.service.models import AgentGroup, AgentRunRequest, Provisioning, Sig
 from cardea.service.operations import OperationDescriptor, OperationRejected, Registry
 from cardea.service.policy import Policy
 from cardea.service.records import CollectionDocument, apply_collection
+from cardea.service.turn_spec import TurnSpec
 
 KIT = Path(__file__).resolve().parents[4] / "deploy" / "team-kit"
 
@@ -1993,7 +1994,8 @@ def test_the_team_lead_repoints_an_item_in_progress(
             "SELECT data_json FROM records WHERE record_id=?", (record_id,)
         ).one()
     data = json.loads(data)
-    assert data["waiting_on"] == waiting.required(data)[0]
+    first = waiting.required(TurnSpec.model_validate(kit().work_turn()), data)[0]
+    assert data["waiting_on"] == first
     assert data.get("reviewed_by") == []
 
 
@@ -2095,7 +2097,9 @@ def test_an_item_waiting_on_the_team_lead_reminds_it_hourly(
             "SELECT agent_id, request_id FROM task_bindings WHERE task_id=?", (first,)
         ).one()
     assert agent == "dev-team.tl.0" and f".turn.{record_id}." in request_id
-    assert turns.interval(since, since + timedelta(days=2)) == turns.MAX_REMINDERS
+    config = TurnSpec.model_validate(kit().work_turn()).reminders
+    assert config is not None
+    assert turns.interval(since, since + timedelta(days=2), config) == config.max == 6
 
 
 def test_instructions_name_only_transitions_the_work_collection_has() -> None:
