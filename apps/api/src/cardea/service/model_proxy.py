@@ -395,6 +395,7 @@ class ModelRoute:
         url = self.upstream + str(scope["path"]) + (f"?{query}" if query else "")
         usage = Usage(stream=document.get("stream") is True)
         status, outcome = 502, "upstream_unreachable"
+        settled = False
         gone = asyncio.Event()
         watcher = asyncio.ensure_future(watch_disconnect(receive, gone))
         try:
@@ -425,6 +426,12 @@ class ModelRoute:
                         outcome = "interrupted"
                         break
                 else:
+                    # Settle before the response ends: a session that sends its next request
+                    # as soon as this one completes must find this call spent, not held.
+                    settled = True
+                    await self._finish(
+                        endpoint, model, access, hold, usage, status, outcome, started
+                    )
                     await send({"type": "http.response.body", "body": b""})
         except httpx.HTTPError as error:
             log.warning(
@@ -442,28 +449,43 @@ class ModelRoute:
                 outcome = "upstream_cut"
         finally:
             watcher.cancel()
-            usage.finish()
-            tokens, cost = Tokens(), 0.0
-            if status < 400 and endpoint == "messages":
-                tokens = usage.tokens()
-                if outcome == "ok" and not usage.complete:
-                    outcome = "usage_incomplete"
-                # A stream that ended early, whoever ended it, or that never reported its
-                # totals may have been billed more than it showed: it settles at its hold or
-                # at the usage seen, whichever is more, never at `message_start`'s numbers.
-                cost = (
-                    cost_of(tokens, access.price)
-                    if outcome == "ok"
-                    else max(hold.amount, cost_of(tokens, access.price))
-                )
-            await self._settle(
-                endpoint,
-                model,
-                secret=access.secret,
-                tokens=tokens,
-                cost=cost,
-                status=status,
-                outcome=outcome,
-                started=started,
-                hold=hold,
+            if not settled:
+                await self._finish(endpoint, model, access, hold, usage, status, outcome, started)
+
+    async def _finish(
+        self,
+        endpoint: str,
+        model: str,
+        access: ModelAccess,
+        hold: Hold,
+        usage: Usage,
+        status: int,
+        outcome: str,
+        started: float,
+    ) -> None:
+        """Price a forwarded call from what the provider reported and settle it."""
+        usage.finish()
+        tokens, cost = Tokens(), 0.0
+        if status < 400 and endpoint == "messages":
+            tokens = usage.tokens()
+            if outcome == "ok" and not usage.complete:
+                outcome = "usage_incomplete"
+            # A stream that ended early, whoever ended it, or that never reported its
+            # totals may have been billed more than it showed: it settles at its hold or
+            # at the usage seen, whichever is more, never at `message_start`'s numbers.
+            cost = (
+                cost_of(tokens, access.price)
+                if outcome == "ok"
+                else max(hold.amount, cost_of(tokens, access.price))
             )
+        await self._settle(
+            endpoint,
+            model,
+            secret=access.secret,
+            tokens=tokens,
+            cost=cost,
+            status=status,
+            outcome=outcome,
+            started=started,
+            hold=hold,
+        )
