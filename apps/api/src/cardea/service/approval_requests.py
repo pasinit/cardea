@@ -191,9 +191,9 @@ def transition_rules(
     ).first()
     if row is None:
         return ()
-    from cardea.service.records import CollectionSpec
+    from cardea.service.records import load_spec
 
-    spec = CollectionSpec.model_validate_json(row[0])
+    spec = load_spec(row[0])
     transition = spec.transition(str(arguments.get("transition")))
     rule = approval_rule(str(arguments["collection"]), transition) if transition else None
     return (rule,) if rule is not None else ()

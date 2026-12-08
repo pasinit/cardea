@@ -27,17 +27,18 @@ from test_state_machines import REGISTRY, SUPERVISOR, WORK_SPEC, apply, document
 from test_team_kit import host, kit, team
 
 from cardea.kernel.models import OperationState
-from cardea.service import records, turns, waiting
+from cardea.service import claims, records, turns, waiting
 from cardea.service.database import borrow
 from cardea.service.kernel import Kernel, provision
 from cardea.service.models import OperationTaskRequest
 from cardea.service.operation_runtime import OperationRuntime
-from cardea.service.records import CollectionDocument, apply_collection
+from cardea.service.records import CollectionDocument, CollectionSpec, apply_collection
 from cardea.service.turn_spec import Reminders, TurnSpec
 
 __all__ = ["FakeClient", "kernel", "team"]  # fixtures, re-exported for this module
 
 SERVICE = Path(__file__).resolve().parents[2] / "src" / "cardea" / "service"
+EXAMPLES = Path(__file__).resolve().parents[4] / "examples" / "teams"
 T0 = datetime(2026, 12, 8, 3, 0, tzinfo=UTC)
 
 # A process with nothing of the team kit's: other values, operations, pools and hold argument.
@@ -538,7 +539,14 @@ BANNED = re.compile(
 
 @pytest.mark.parametrize(
     "module",
-    ["waiting.py", "turns.py", "operation_runtime.py", "group_overview.py", "turn_spec.py"],
+    [
+        "waiting.py",
+        "turns.py",
+        "operation_runtime.py",
+        "group_overview.py",
+        "turn_spec.py",
+        "records.py",
+    ],
 )
 def test_kernel_turn_code_names_no_role_collection_or_operation(module: str) -> None:
     """ADR-046 acceptance 6: the team's roles, its collections and its `vcs.*` operations live
@@ -648,3 +656,184 @@ def test_the_migration_has_a_head_and_cannot_be_downgraded() -> None:
     assert (module.revision, module.down_revision) == ("m36_turn_spec", "m35_objectives")
     with pytest.raises(RuntimeError, match="cannot be downgraded"):
         module.downgrade()
+
+
+# Fitting the block to the collection it migrates, and loading what does not fit
+
+
+def example_work(name: str) -> dict[str, Any]:
+    document = json.loads((EXAMPLES / name / "collection.work.json").read_text())
+    return cast(dict[str, Any], document["spec"])
+
+
+def earlier(spec: dict[str, Any]) -> dict[str, Any]:
+    """A spec as an earlier release stored it (no `turn`)."""
+    return CollectionDocument.model_validate(
+        {"metadata": {"name": "work", "namespace": "n"}, "spec": spec}
+    ).spec_json()
+
+
+def plant_collection(
+    conn: sa.Connection, namespace: str, spec: dict[str, Any], *, deleted: bool = False
+) -> None:
+    conn.exec_driver_sql(
+        "INSERT INTO collections(namespace,name,supervisor_id,generation,spec_json,spec_digest,"
+        "created_at,updated_at,deleted_at) VALUES (?,'work','supervisor',1,?,?,'t','t',?)",
+        (
+            namespace,
+            json.dumps(spec),
+            sha256(rfc8785.dumps(spec)).hexdigest(),
+            "t" if deleted else None,
+        ),
+    )
+
+
+def plant_lapsed_claim(conn: sa.Connection, namespace: str) -> None:
+    conn.exec_driver_sql(
+        "INSERT INTO records(namespace,collection,record_id,data_json,state,holder,claim_epoch,"
+        "lease_expires_at,version,created_by,created_at,updated_at) VALUES "
+        "(?,'work','lapsed-1','{\"title\":\"t\"}','in_progress','a1',1,"
+        "'2026-01-01T00:00:00+00:00',1,'a1','t','t')",
+        (namespace,),
+    )
+
+
+def claim_holder(kernel: Kernel, namespace: str) -> object:
+    with kernel.database.read() as conn:
+        return conn.exec_driver_sql(
+            "SELECT holder FROM records WHERE namespace=? AND record_id='lapsed-1'", (namespace,)
+        ).scalar_one()
+
+
+def variant(base: dict[str, Any], **changes: Any) -> dict[str, Any]:
+    return {**base, **changes}
+
+
+FIELDS: dict[str, Any] = dict.fromkeys(
+    ("required_reviewers", "reviewed_by", "mock_version", "mock_url"), {}
+)
+SOFTWARE = example_work("software-team")
+WITH_APPROVED = variant(
+    SOFTWARE, states=[*SOFTWARE["states"][:-2], "approved", "done", "cancelled"]
+)
+CLOSED = {**SOFTWARE["schema"], "additionalProperties": False}
+CLOSED_WITH_FIELDS = {**CLOSED, "properties": {**CLOSED["properties"], **FIELDS}}
+NO_TABLE = {k: v for k, v in SOFTWARE.items() if k not in ("transitions", "claims")}
+OPEN_TWO = ["in_progress", "in_review"]
+OPEN_THREE = [*OPEN_TWO, "approved"]
+
+
+@pytest.mark.parametrize(
+    ("spec", "live"),
+    [
+        (SOFTWARE, OPEN_TWO),
+        (example_work("dev-team"), OPEN_TWO),
+        (WITH_APPROVED, OPEN_THREE),
+        (variant(WITH_APPROVED, terminal=["approved", "done", "cancelled"]), OPEN_TWO),
+        (
+            variant(WITH_APPROVED, schema=CLOSED_WITH_FIELDS),
+            OPEN_THREE,
+        ),
+        # Cannot hold the block: left exactly as stored.
+        (variant(SOFTWARE, schema=CLOSED), None),
+        (variant(NO_TABLE, terminal=["in_review", "done", "cancelled"]), None),
+        (variant(NO_TABLE, states=["open", "in_progress", "done"], terminal=["done"]), None),
+    ],
+    ids=[
+        "software-team",
+        "dev-team",
+        "approved-live",
+        "approved-terminal",
+        "closed-schema-with-fields",
+        "closed-schema-without-fields",
+        "review-terminal",
+        "no-review-state",
+    ],
+)
+def test_the_migration_fits_the_block_to_the_collection_or_leaves_it(
+    kernel: Kernel, caplog: pytest.LogCaptureFixture, spec: dict[str, Any], live: list[str] | None
+) -> None:
+    """Every spec the migration writes still loads, with the behaviour the old code had in the
+    states the collection has, and the sweeps over all collections keep running."""
+    before = earlier(spec)
+    with kernel.database.engine.begin() as conn:
+        plant_collection(conn, "n", before)
+        plant_lapsed_claim(conn, "n")
+        run_migration(conn)
+        text, digest = collection_row(conn, "n", "work")
+    if live is None:
+        assert (text, digest) == (before, sha256(rfc8785.dumps(before)).hexdigest())
+    else:
+        assert text["turn"]["live_states"] == live and text["turn"]["board_states"] == OPEN_TWO
+        assert digest == sha256(rfc8785.dumps(text)).hexdigest()
+        # Loads strictly: no fallback is needed for what the migration wrote.
+        assert CollectionSpec.model_validate_json(json.dumps(text)).turn is not None
+        with kernel.database.read() as conn:
+            assert list(records.turns_of(conn, "n")) == ["work"]
+    caplog.set_level("WARNING")
+    claims.upkeep(kernel, T0 + timedelta(days=400))
+    assert [r for r in caplog.records if "upkeep failed" in r.getMessage()] == []
+    assert claim_holder(kernel, "n") is None
+
+
+def test_the_migration_leaves_a_deleted_collection_alone(kernel: Kernel) -> None:
+    before = earlier(SOFTWARE)
+    with kernel.database.engine.begin() as conn:
+        plant_collection(conn, "gone", before, deleted=True)
+        run_migration(conn)
+        assert collection_row(conn, "gone", "work")[0] == before
+
+
+def test_a_stored_block_that_does_not_fit_is_ignored_with_one_warning(
+    kernel: Kernel, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It must not make the collection, or every sweep over all collections, unloadable."""
+    monkeypatch.setattr(records, "_IGNORED", set())
+    collections(kernel, ticket=ticket_spec())
+    broken = earlier(SOFTWARE)
+    broken["turn"] = {**TurnSpec.model_validate(TICKET_TURN).model_dump(mode="json")}
+    broken["turn"]["live_states"] = ["nowhere"]
+    with kernel.database.engine.begin() as conn:
+        plant_collection(conn, "test", broken)
+        plant_lapsed_claim(conn, "test")
+    caplog.set_level("WARNING")
+    text = json.dumps(broken)
+    with pytest.raises(ValidationError):
+        CollectionSpec.model_validate_json(text)
+    assert records.load_spec(text).turn is None
+    assert records.load_spec(text).states == tuple(SOFTWARE["states"])
+    assert len([r for r in caplog.records if "turn block ignored" in r.getMessage()]) == 1
+    with kernel.database.read() as conn:
+        assert list(records.turns_of(conn, "test")) == ["ticket"]
+        assert list(records.turns_moved_by(conn, "test", "ci.report")) == ["ticket"]
+    # The others keep their turn, and the sweeps run.
+    rid = doing(kernel, "ticket")
+    settle(kernel, "ci.report", record_id=rid)
+    assert turn_of(kernel, rid)["waiting_on"] == "boss"
+    claims.upkeep(kernel, T0 + timedelta(days=400))
+    assert [r for r in caplog.records if "upkeep failed" in r.getMessage()] == []
+    assert claim_holder(kernel, "test") is None
+    # A spec that is bad for another reason is still refused.
+    worse = {**broken, "initial": "missing"}
+    with pytest.raises(ValidationError):
+        records.load_spec(json.dumps(worse))
+
+
+def test_settlement_parses_only_the_collections_whose_chain_lists_the_operation(
+    kernel: Kernel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    collections(kernel, ticket=ticket_spec(), plain=ticket_spec(None))
+    seen: list[str] = []
+    original = records.load_spec
+
+    def counting(text: str) -> CollectionSpec:
+        seen.append(text)
+        return original(text)
+
+    monkeypatch.setattr(records, "load_spec", counting)
+    with kernel.database.read() as conn:
+        assert records.turns_moved_by(conn, "test", "vcs.merge") == {}
+        assert seen == []
+        assert list(records.turns_moved_by(conn, "test", "ci.run")) == ["ticket"]
+        assert list(records.turns_moved_by(conn, "test", "ci.report")) == ["ticket"]
+    assert len(seen) == 2

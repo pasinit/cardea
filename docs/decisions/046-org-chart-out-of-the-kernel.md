@@ -114,6 +114,12 @@ Checked 2026-12-08. The question is whether a standard or an engine should carry
   - Migration `m36_turn_spec` gives a stored `work` collection the team's block and recomputes its digest, so a re-apply of the team kit is unchanged.
   - The team kit renders the block (`work_turn`).
   - Acceptance tests 1 (turns and reminders), 2, 3, 4 and 5 and the grep of test 6 for `waiting.py`, `turns.py`, `operation_runtime.py`, `group_overview.py` and `turn_spec.py` are in `test_turn_core.py`, `test_waiting.py` and `test_team_kit.py`.
+- **Differences from the code it replaces** (deliberate):
+  - An invalid `args.waiting_on` (a value outside `turn.values`) is a clean `OperationRejected("waiting_on_invalid")`; before, it escaped as a fault and left an uncertain outcome (the team kit's CEL guard kept it from happening).
+  - The reminder tick reads at most 64 records per collection with reminders, ordered by arrival, where it read 64 for all of `work`.
+  - Only `chain.approvers` may approve or be required; the kit sets `ux`, `pe`, `tl`, as the old constants did.
+  - The migration fits the block to the collection (`live_states` and `board_states` keep only states the collection has and does not finish in) and leaves a collection that cannot hold it (a board state missing or terminal, a closed schema without the fields) unchanged.
+  - A stored `turn` block that does not fit its collection (it cannot be applied, but an edited store or a later schema change could produce one) is ignored on load, with one warning per process, so one collection cannot stop the claim sweeps of every namespace; apply still refuses it.
 - **Not yet implemented:** the owner's queue (`needs_owner.py`), owner notices (`owner_notice.py`), the owner half of acceptance tests 1 and 6.
 - **Verified on Debian:** nothing.
 

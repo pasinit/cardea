@@ -112,6 +112,7 @@ def _collections(
     conn: sa.Connection, namespace: str, names: tuple[str, ...], at: datetime
 ) -> list[dict[str, Any]]:
     listed = []
+    turns = records.turns_of(conn, namespace)
     for name in names:
         exists = conn.exec_driver_sql(
             "SELECT 1 FROM collections WHERE namespace=? AND name=?", (namespace, name)
@@ -136,7 +137,6 @@ def _collections(
                 (namespace, name),
             )
         }
-        turn = records.turn_of(conn, namespace, name)
         live = "namespace=? AND collection=? AND holder IS NOT NULL AND lease_expires_at>?"
         values = (namespace, name, at.isoformat())
         claimed = [
@@ -150,7 +150,9 @@ def _collections(
                 "age_seconds": _age(at, row["claimed_at"]),
                 "lease_expires_at": row["lease_expires_at"],
                 "updated_at": row["updated_at"],
-                **waiting.shown(turn, row["state"], row["waiting_on"], row["waiting_since"]),
+                **waiting.shown(
+                    turns.get(name), row["state"], row["waiting_on"], row["waiting_since"]
+                ),
             }
             for row in conn.exec_driver_sql(
                 "SELECT r.record_id,r.state,r.holder,r.claim_epoch,r.lease_expires_at,r.updated_at,"

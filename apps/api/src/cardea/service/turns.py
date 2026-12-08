@@ -20,7 +20,8 @@ from typing import TYPE_CHECKING
 
 from cardea.service.database import Fault, borrow
 from cardea.service.models import TriggerSpec
-from cardea.service.turn_spec import Reminders, TurnSpec
+from cardea.service.records import load_spec
+from cardea.service.turn_spec import Reminders
 
 if TYPE_CHECKING:
     from cardea.service.kernel import Kernel
@@ -46,13 +47,13 @@ def reminders(kernel: "Kernel", at: datetime) -> list[str]:
     collection that configures reminders; returns the tasks admitted."""
     with kernel.database.read() as conn:
         configured = [
-            (str(namespace), str(name), TurnSpec.model_validate_json(turn))
-            for namespace, name, turn in conn.exec_driver_sql(
-                "SELECT namespace,name,json_extract(spec_json,'$.turn') FROM collections "
-                "WHERE deleted_at IS NULL "
+            (str(namespace), str(name), turn)
+            for namespace, name, text in conn.exec_driver_sql(
+                "SELECT namespace,name,spec_json FROM collections WHERE deleted_at IS NULL "
                 "AND json_extract(spec_json,'$.turn.reminders') IS NOT NULL "
                 "ORDER BY namespace,name"
             )
+            if (turn := load_spec(text).turn) is not None
         ]
         due = []
         for namespace, name, spec in configured:
