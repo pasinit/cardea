@@ -494,6 +494,8 @@ def job_document(
             "idempotency_context": context.idempotency_context,
             "slot_time": context.slot_time,
             "group": context.group,
+            # The profile credential the host's bindings chose (ADR-043), by name only.
+            **({"credential": context.credential} if context.credential else {}),
             **(
                 {"evidence": {k: list(v) for k, v in context.evidence.items()}}
                 if context.evidence
@@ -727,6 +729,14 @@ class ConfinedAgentSession:
         if network.get("policy") != "workspace":
             return None
         return launcher.endpoint_socket(self.job(job_key))
+
+    def holds_subscription(self, workspace: bool = False) -> bool:
+        """Whether the profile the run uses loads a credential: the session's own subscription
+        token, which the kernel's model proxy then only passes through (ADR-043). A profile
+        that loads none holds no key, and the proxy adds an API key bound to the caller."""
+        profile, _ = self.selected(workspace)
+        entry = self.workers.installed().get("profiles", {}).get(profile, {})
+        return bool(entry.get("credential"))
 
     @staticmethod
     def job(job_key: str) -> str:

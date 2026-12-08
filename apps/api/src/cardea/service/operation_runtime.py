@@ -60,7 +60,7 @@ EXECUTE = "execute"
 # A single-operation task has at most one approval request, so its effect is `apr-01`.
 APPROVED = "apr-01"
 # Receipt context keys that are also OperationContext fields.
-CONTEXT_FIELDS = frozenset({"agent_id", "idempotency_context", "slot_time", "group"})
+CONTEXT_FIELDS = frozenset({"agent_id", "idempotency_context", "slot_time", "group", "credential"})
 # Refusals before an approved intent runs that mean the live ceiling no longer holds.
 AUTHORITY_CODES = frozenset(
     {
@@ -361,6 +361,7 @@ class OperationRuntime:
                         executor=executor,
                         slot_time=request.slot_time.isoformat() if request.slot_time else None,
                         approval=block,
+                        credentials=self.kernel.credentials,
                     )
                     if row is not None:
                         # The intent is committed and never replayed: the request is executed.

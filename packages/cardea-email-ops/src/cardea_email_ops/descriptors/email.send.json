@@ -43,6 +43,7 @@
   "cardea": {
     "version": 1,
     "effect": "effect",
+    "credential": "email",
     "handler": "email.send",
     "timeout_seconds": 60,
     "idempotency_scope": ["/to", "/client_key", "/attachments"],

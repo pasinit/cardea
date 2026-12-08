@@ -158,6 +158,7 @@
   "cardea": {
     "version": 2,
     "effect": "effect",
+    "credential": "vcs",
     "executor": {"kind": "confined", "profile": "vcs", "worker": "vcs-push-branch"},
     "timeout_seconds": 120,
     "idempotency_scope": [

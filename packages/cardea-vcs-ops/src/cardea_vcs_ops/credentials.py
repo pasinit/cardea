@@ -21,11 +21,18 @@ reads at `$CARDEA_CREDENTIAL` for each call. The service process never sees it.
 - `ProfileCredential`: the single credential with no expiry check.
 - `FixedTestToken`: tests and fakes only.
 
+When the host's credential bindings chose a secret for the call (ADR-043), the kernel names
+it in `OperationContext.credential`, and every provider except the test token reads that
+named credential of the profile instead: `$CARDEA_CREDENTIALS/<name>`. A name the profile did
+not load is refused (`CredentialUnavailable`); with no binding the provider's own
+configuration (`pools`, `review_pools`, the profile credential) chooses, unchanged.
+
 The GitHub App minter (installation tokens restricted to one repository and the call's
 permissions, at most an hour) is the documented upgrade, not built.
 """
 
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -91,6 +98,23 @@ class FixedTestToken:
         )
 
 
+CREDENTIAL_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+
+
+def bound_credential(
+    caller: OperationContext | None, directory: Path | None = None
+) -> Credential | None:
+    """The credential the host's bindings chose for this call, read from the profile's named
+    credentials, or None when no binding applies (ADR-043)."""
+    name = caller.credential if caller is not None else None
+    if not name:
+        return None
+    if not CREDENTIAL_NAME.fullmatch(name):
+        raise CredentialUnavailable("the bound credential has an invalid name")
+    token = read_token(credentials_directory(directory) / name, f"the {name} credential")
+    return Credential(token=token, expires_at=datetime.now(UTC) + timedelta(hours=1))
+
+
 class ProfileCredential:
     """The confined worker profile's credential, read for each call (ADR-028)."""
 
@@ -101,6 +125,8 @@ class ProfileCredential:
         caller: OperationContext | None = None,
         review: bool = False,
     ) -> Credential:
+        if (bound := bound_credential(caller)) is not None:
+            return bound
         return Credential(token=profile_token(), expires_at=datetime.now(UTC) + timedelta(hours=1))
 
 
@@ -121,6 +147,8 @@ class PersonalAccessToken:
         caller: OperationContext | None = None,
         review: bool = False,
     ) -> Credential:
+        if (bound := bound_credential(caller)) is not None:
+            return bound
         check_expiry(self.config, self.today(), "the personal access token")
         token = profile_token()
         ends = datetime.combine(self.config.expires_on, time.min, tzinfo=UTC)
@@ -146,8 +174,12 @@ class PersonalAccessTokens:
     today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
 
     def name_for(self, caller: OperationContext | None, review: bool = False) -> str:
+        """The token a caller uses: the one the host's bindings chose for it (ADR-043), else
+        its pool's, else the default."""
         if caller is None:
             return self.config.default
+        if caller.credential:
+            return caller.credential
         return self.config.select(caller.agent_id, caller.group, review)
 
     async def credential(
@@ -158,17 +190,27 @@ class PersonalAccessTokens:
         review: bool = False,
     ) -> Credential:
         name = self.name_for(caller, review)
-        token = self.config.tokens[name]
+        # A name the kernel bound may be one this file does not list: it has no expiry here.
+        token = self.config.tokens.get(name)
+        if token is None:
+            bound = bound_credential(caller, self.directory)
+            if bound is None:
+                raise CredentialUnavailable(f"the {name} token is not configured")
+            return bound
         check_expiry(token, self.today(), f"the {name} token")
-        directory = self.directory
-        if directory is None:
-            named = os.environ.get("CARDEA_CREDENTIALS")
-            if not named:
-                raise CredentialUnavailable("this worker profile has no named credentials")
-            directory = Path(named)
-        secret = read_token(directory / name, f"the {name} credential")
+        secret = read_token(credentials_directory(self.directory) / name, f"the {name} credential")
         ends = datetime.combine(token.expires_on, time.min, tzinfo=UTC)
         return Credential(token=secret, expires_at=ends)
+
+
+def credentials_directory(directory: Path | None = None) -> Path:
+    """The worker profile's named credentials: `$CARDEA_CREDENTIALS`, unless given."""
+    if directory is not None:
+        return directory
+    named = os.environ.get("CARDEA_CREDENTIALS")
+    if not named:
+        raise CredentialUnavailable("this worker profile has no named credentials")
+    return Path(named)
 
 
 def profile_token() -> str:

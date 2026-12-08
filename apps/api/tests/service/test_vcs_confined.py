@@ -37,8 +37,10 @@ import cardea
 from cardea.hosts import launcher, operation_worker
 from cardea.kernel.models import OperationState
 from cardea.service.confined import Workers
+from cardea.service.credentials import Credentials
 from cardea.service.database import Fault
 from cardea.service.kernel import Kernel
+from cardea.service.models import CredentialsConfig
 from cardea.service.operation_runtime import OperationRuntime
 from cardea.service.operations import OperationRejected, Registry
 
@@ -687,6 +689,108 @@ def test_the_worker_chooses_the_callers_token_and_neither_leaks(
     assert set(host.authorizations[seen:]) == {f"Bearer {REVIEWER}"}
     for token in (AUTHOR, REVIEWER):
         assert all(token not in json.dumps(r.model_dump(mode="json")) for r in results)
+        assert_token_absent(kernel, helper, session, caplog, token=token)
+
+
+# Credential bindings (ADR-043): the kernel names the profile credential, the worker reads it
+
+TEAM = "planted-team-token-not-real-0123456789abcdefghij"
+QA = "planted-qa-token-not-real-0123456789abcdefghijklm"
+
+
+def bind(kernel: Kernel, bindings: list[dict[str, Any]] | None) -> None:
+    """The host's bindings: each secret is a credential the `vcs` profile loads, by name."""
+    secrets = {
+        f"gh-{name}": {"name": f"github-{name}"}
+        for name in ("author", "reviewer", "team", "qa", "gone")
+    }
+    kernel.credentials = (
+        Credentials(CredentialsConfig.model_validate({"secrets": secrets, "bindings": bindings}))
+        if bindings is not None
+        else None
+    )
+
+
+def test_bindings_choose_the_token_per_purpose_and_the_package_chooses_without_them(
+    kernel: Kernel,
+    session: FakeSession,
+    host: FakeGitHub,
+    helper: LocalVcsHost,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG")
+    use_named_tokens(helper, tmp_path, {"eng.dev": "github-author"})
+    # The package's own configuration: the developers author as `github-author` and their
+    # reviews go out as `github-reviewer` (ADR-037's `review_pools`).
+    config = Path(helper.env["CARDEA_VCS_CONFIG"])
+    document = json.loads(config.read_text())
+    document["credentials"]["review_pools"] = {"eng.dev": "github-reviewer"}
+    config.write_text(json.dumps(document))
+    for name, token in (("github-team", TEAM), ("github-qa", QA)):
+        (tmp_path / "credentials" / name).write_text(token + "\n")
+        (tmp_path / "credentials" / name).chmod(0o600)
+    # Three pull requests, since a head is reviewed once.
+    ship: list[tuple[str, dict[str, Any]]] = []
+    for number in (1, 2, 3):
+        branch = f"agent/eng/bound-{number}"
+        change = make_change(kernel, tmp_path, message=f"Bound change {number}")
+        ship += [
+            ("vcs-push_branch", {"repository": "cardea", "branch": branch, **change}),
+            (
+                "vcs-open_change",
+                {"repository": "cardea", "head": branch, "base": "main", "title": f"B{number}"},
+            ),
+        ]
+    reviewing = iter(range(1, 4))
+
+    def review() -> tuple[str, dict[str, Any]]:
+        arguments = {"repository": "cardea", "event": "COMMENT", "body": "ok"}
+        number = next(reviewing)
+        return "vcs-review", {**arguments, "number": number, "client_key": f"review-{number}"}
+
+    def tokens_of(steps: list[tuple[str, dict[str, Any]]]) -> set[str]:
+        before = len(host.authorizations)
+        task_id, state, results = run_calls(kernel, session, steps)
+        assert state == "succeeded", [text(r) for r in results]
+        assert not any(r.is_error for r in results), [text(r) for r in results]
+        return {a.removeprefix("Bearer ") for a in host.authorizations[before:]}
+
+    # Without a kernel binding the package's pools and review_pools choose, as before.
+    bind(kernel, None)
+    assert tokens_of(ship) == {AUTHOR}
+    assert tokens_of([("vcs-read_change", {"repository": "cardea", "number": 1})]) == {AUTHOR}
+    assert tokens_of([review()]) == {REVIEWER}
+    # With bindings: `vcs:review` for the pool, `vcs` for everyone, each by its own purpose.
+    bind(
+        kernel,
+        [
+            {"purpose": "vcs", "default": True, "secret": "gh-qa"},
+            {"purpose": "vcs:review", "pool": "eng.dev", "namespace": "eng", "secret": "gh-team"},
+        ],
+    )
+    assert tokens_of([("vcs-read_change", {"repository": "cardea", "number": 1})]) == {QA}
+    assert tokens_of([review()]) == {TEAM}
+    # A purpose without its own binding falls back to the `vcs` one, never to the pools'.
+    bind(kernel, [{"purpose": "vcs", "default": True, "secret": "gh-qa"}])
+    assert tokens_of([review()]) == {QA}
+    # The receipt names the credential, never its value.
+    with kernel.database.read() as conn:
+        recorded = conn.exec_driver_sql(
+            "SELECT json_extract(snapshot,'$.request.arguments.context.credential') "
+            "FROM operations WHERE json_extract(snapshot,'$.request.name')='vcs.review' "
+            "ORDER BY json_extract(snapshot,'$.request.arguments.arguments.number')"
+        ).all()
+    assert [r[0] for r in recorded] == [None, "github-team", "github-qa"]
+    # A binding whose credential the profile never loaded refuses the call, sending nothing.
+    bind(kernel, [{"purpose": "vcs", "default": True, "secret": "gh-gone"}])
+    before = len(host.authorizations)
+    _, _, results = run_calls(
+        kernel, session, [("vcs-read_change", {"repository": "cardea", "number": 1})]
+    )
+    assert results[0].is_error and "credential_unavailable" in text(results[0])
+    assert len(host.authorizations) == before
+    for token in (AUTHOR, REVIEWER, TEAM, QA):
         assert_token_absent(kernel, helper, session, caplog, token=token)
 
 

@@ -55,9 +55,9 @@ def message_id(effect_key: str, domain: str) -> str:
     return f"<cardea.{effect_key}@{domain}>"
 
 
-def _password(endpoint: Endpoint) -> str:
+def _password(endpoint: Endpoint, bound: str | None = None) -> str:
     try:
-        return secret(endpoint.password_file)
+        return bound or secret(endpoint.password_file)
     except CredentialUnavailable as missing:
         raise Refused(str(missing), "credential_unavailable") from None
 
@@ -79,7 +79,7 @@ class SmtpImap:
             client.starttls(context=self.tls)
         return client
 
-    def _send(self, message: Outgoing) -> Sent:
+    def _send(self, message: Outgoing, key: str | None = None) -> Sent:
         identity = message_id(message.effect_key, self.config.message_id_domain)
         mail = EmailMessage()
         mail["From"] = self.config.from_address
@@ -96,7 +96,7 @@ class SmtpImap:
                 subtype=subtype,
                 filename=attachment.filename,
             )
-        password = _password(self.config.smtp)
+        password = _password(self.config.smtp, key)
         try:
             client = self._smtp()
         except (OSError, smtplib.SMTPException):
@@ -125,12 +125,12 @@ class SmtpImap:
                 raise Refused("The SMTP server refused the recipient")
         return Sent(thread_id=identity, message_id=identity)
 
-    async def send(self, message: Outgoing) -> Sent:
-        return await asyncio.to_thread(self._send, message)
+    async def send(self, message: Outgoing, *, key: str | None = None) -> Sent:
+        return await asyncio.to_thread(self._send, message, key)
 
     # Reading
 
-    def _imap(self) -> imaplib.IMAP4:
+    def _imap(self, key: str | None = None) -> imaplib.IMAP4:
         endpoint: ImapEndpoint = self.config.imap
         timeout = self.config.timeout_seconds
         client: imaplib.IMAP4
@@ -142,7 +142,7 @@ class SmtpImap:
             client = imaplib.IMAP4(endpoint.host, endpoint.port, timeout=timeout)
             if endpoint.security == "starttls":
                 client.starttls(ssl_context=self.tls)
-        client.login(endpoint.username, _password(endpoint))
+        client.login(endpoint.username, _password(endpoint, key))
         return client
 
     @staticmethod
@@ -263,12 +263,12 @@ class SmtpImap:
         newest matches: mail from anyone else is never fetched."""
         return await asyncio.to_thread(self._inbound_poll, senders, since, known)
 
-    def _find(self, effect_key: str) -> Sent | None:
+    def _find(self, effect_key: str, key: str | None = None) -> Sent | None:
         folder = self.config.imap.sent_folder
         if folder is None:
             raise ReconcileUnavailable("no sent folder is configured")
         identity = message_id(effect_key, self.config.message_id_domain)
-        client = self._imap()
+        client = self._imap(key)
         try:
             status, _ = client.select(f'"{folder}"', readonly=True)
             if status != "OK":
@@ -279,8 +279,8 @@ class SmtpImap:
                 client.logout()
         return Sent(thread_id=identity, message_id=identity) if found else None
 
-    async def find_sent(self, effect_key: str) -> Sent | None:
-        return await asyncio.to_thread(self._find, effect_key)
+    async def find_sent(self, effect_key: str, *, key: str | None = None) -> Sent | None:
+        return await asyncio.to_thread(self._find, effect_key, key)
 
 
 def _since(date: str, since: datetime) -> bool:

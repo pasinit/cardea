@@ -106,7 +106,12 @@ class SessionResult(HarnessResult):
 
 
 class ClaudeAgentSession:
-    """Claude Agent SDK session with every built-in tool and setting source disabled."""
+    """Claude Agent SDK session with every built-in tool and setting source disabled.
+
+    It holds exactly one credential, or none when it is `keyless`: a request that carries
+    `model_url` is served by the kernel's model proxy (ADR-043), and the session then gets that
+    URL and the attempt token in place of any key. A keyless session only runs in proxy mode.
+    """
 
     def __init__(
         self,
@@ -114,12 +119,23 @@ class ClaudeAgentSession:
         model: str | None,
         api_key: str | None = None,
         oauth_token: str | None = None,
+        keyless: bool = False,
     ) -> None:
-        if (api_key is None) == (oauth_token is None):
+        if keyless:
+            if api_key is not None or oauth_token is not None:
+                raise ValueError("A keyless session holds no credential")
+        elif (api_key is None) == (oauth_token is None):
             raise ValueError("Select exactly one credential")
         self.model = model
         self.api_key = api_key
         self.oauth_token = oauth_token
+        self.keyless = keyless
+
+    @property
+    def subscription(self) -> bool:
+        """Whether the session holds a Claude subscription token of its own. Through the
+        kernel's model proxy it then runs in pass-through mode (ADR-043)."""
+        return self.oauth_token is not None
 
     def options(self, request: HarnessRequest, workdir: Path) -> dict[str, Any]:
         server: dict[str, Any] = {
@@ -135,6 +151,8 @@ class ClaudeAgentSession:
         if timeout is not None:
             server["timeout"] = timeout
         mcp_tools = [f"mcp__{SERVER_NAME}__{name}" for name in request.tool_names]
+        if self.keyless and request.model_url is None:
+            raise ValueError("No credential and no model proxy: the session cannot reach the model")
         space = request.workspace
         return {
             "system_prompt": request.system_prompt
@@ -160,8 +178,7 @@ class ClaudeAgentSession:
             "env": {
                 **{name: "" for name in os.environ if name not in INHERITED},
                 "HOME": str(workdir),
-                "ANTHROPIC_API_KEY": self.api_key or "",
-                "CLAUDE_CODE_OAUTH_TOKEN": self.oauth_token or "",
+                **self.model_environment(request),
                 "ENABLE_TOOL_SEARCH": "false",
                 "DISABLE_AUTOUPDATER": "1",
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
@@ -182,6 +199,34 @@ class ClaudeAgentSession:
                     else {}
                 ),
             },
+        }
+
+    def model_environment(self, request: HarnessRequest) -> dict[str, str]:
+        """How the CLI reaches the model: the kernel's proxy, with the attempt's token as its
+        bearer and no key at all; the proxy with the session's own subscription token, the
+        attempt proved by a custom header (pass-through); or the session's own credential
+        straight to the provider (compatibility, no proxy)."""
+        if request.model_url is not None and request.model_passthrough:
+            if self.oauth_token is None:
+                raise ValueError("Pass-through needs the session's own subscription token")
+            return {
+                "ANTHROPIC_BASE_URL": request.model_url,
+                "CLAUDE_CODE_OAUTH_TOKEN": self.oauth_token,
+                "ANTHROPIC_API_KEY": "",
+                # Claude Code sends this beside its own `Authorization`; the proxy needs it
+                # to know which attempt the call is for, and drops it before forwarding.
+                "ANTHROPIC_CUSTOM_HEADERS": f"x-cardea-attempt: {request.mcp_token}",
+            }
+        if request.model_url is not None:
+            return {
+                "ANTHROPIC_BASE_URL": request.model_url,
+                "ANTHROPIC_AUTH_TOKEN": request.mcp_token,
+                "ANTHROPIC_API_KEY": "",
+                "CLAUDE_CODE_OAUTH_TOKEN": "",
+            }
+        return {
+            "ANTHROPIC_API_KEY": self.api_key or "",
+            "CLAUDE_CODE_OAUTH_TOKEN": self.oauth_token or "",
         }
 
     async def run(self, request: HarnessRequest) -> HarnessResult:

@@ -29,6 +29,7 @@ from cardea.service import (
     replies,
     spend,
 )
+from cardea.service import calls as call_records
 from cardea.service.approval_requests import waiting_for, withdraw
 from cardea.service.auth import IdentityProvider, Proof
 from cardea.service.board import Board
@@ -41,6 +42,7 @@ from cardea.service.confined import (
     confined_reconciler,
     job_id,
 )
+from cardea.service.credentials import Credentials
 from cardea.service.database import Database, Fault, borrow
 from cardea.service.harnesses import Catalog, Harnesses, check_harness_grants
 from cardea.service.mailbox import BUILTIN
@@ -58,6 +60,7 @@ from cardea.service.models import (
     BaseHostTaskRequest,
     ContentGateConfig,
     DelegationTaskRequest,
+    Egress,
     EventTriggers,
     HostObjectTaskRequest,
     ObjectPermission,
@@ -76,7 +79,9 @@ from cardea.service.operations import (
     FollowOn,
     Handler,
     OperationContext,
+    OperationRejected,
     Reconciler,
+    Reconciliation,
     Registry,
     check_context,
 )
@@ -160,8 +165,10 @@ def provision(
         elif rule.operation.startswith("mail:"):
             # Mail grants name addresses (ADR-034); recipients resolve when mail is sent.
             continue
-        elif rule.operation.startswith("repo:"):
-            # Repository aliases are host configuration of the vcs operations (ADR-037).
+        elif rule.operation.startswith(("repo:", "http:")):
+            # Repository aliases are host configuration of the vcs operations (ADR-037); an
+            # `http:<upstream>` grant names an egress upstream of the host's configuration
+            # (ADR-043).
             continue
         elif rule.operation.startswith("board:"):
             # Board grants name an action of the message board (board 3).
@@ -496,6 +503,13 @@ class Kernel:
         self.receipt_export: ReceiptExport | None = None
         # Host-owner rules that flag command records (ADR-042), compiled at start.
         self.command_rules: tuple[commands.Rule, ...] = ()
+        # Per-principal secrets and bindings (ADR-043). Unset, every call keeps choosing its
+        # key the way it did before bindings existed.
+        self.credentials: Credentials | None = None
+        # HTTP upstreams the tool endpoint's egress route may call for agents (ADR-043).
+        self.egress: Egress | None = None
+        # What model calls in flight may still cost, held against each run's budget (ADR-043).
+        self.budget_holds = call_records.Holds()
         # Set once this process has launched DBOS (`Runtime.launch`); readiness reports it.
         self.workflows_launched = False
         # Unfinished tasks of a profile whose adapters are missing could never recover.
@@ -701,7 +715,18 @@ class Kernel:
             return confined_reconciler(
                 self.workers, binding.executor, binding.reconciler, binding.timeout_seconds
             )
-        return self.operations.reconciler(name)
+        reconciler = self.operations.reconciler(name)
+        if reconciler is None:
+            return None
+
+        async def reconcile(
+            arguments: dict[str, JsonValue], context: OperationContext
+        ) -> Reconciliation:
+            # The key the call itself used: its name is in the receipt (ADR-043).
+            bound = replace(context, read_credential=self._secret_reader(context))
+            return await reconciler(arguments, bound)
+
+        return reconcile
 
     def handler(self, name: str) -> Handler:
         if name in RECORD_OPERATIONS:
@@ -764,10 +789,30 @@ class Kernel:
             check = partial(content_gate.enforce, self.database, self.content_gate, context)
             count = partial(replies.count_calls, self.database, context, name)
             return await handler(
-                arguments, replace(context, check_content=check, count_calls=count)
+                arguments,
+                replace(
+                    context,
+                    check_content=check,
+                    count_calls=count,
+                    read_credential=self._secret_reader(context),
+                ),
             )
 
         return gated
+
+    def _secret_reader(self, context: OperationContext) -> Callable[[], str] | None:
+        """How an in-process operation reads the kernel secret its binding chose (ADR-043)."""
+        credentials, name = self.credentials, context.credential
+        if credentials is None or name is None:
+            return None
+
+        def read() -> str:
+            try:
+                return credentials.read(name).value
+            except Fault as unreadable:
+                raise OperationRejected(unreadable.message, "credential_unavailable") from None
+
+        return read
 
     def worker_watch(self, task_id: str, lease_id: str) -> str | None:
         """Why a running confined worker must stop now, if it must."""
