@@ -40,9 +40,18 @@ class HarnessWorkspace(_Frozen):
     # the session unpacks into ./memory before it starts. The archive never travels in the
     # request document: a confined session gets it as a staged input file.
     memory_url: str | None = None
-    # Where the session's hooks send command records (ADR-042); same bearer token. Unset,
-    # nothing is recorded.
+    # Where the session's hooks send command records (ADR-042), and the bearer token of that
+    # route alone. The token is the worker's: never an environment variable, argument or
+    # MCP setting of the session's tools, and never in the workspace. Unset, nothing is
+    # recorded.
     commands_url: str | None = None
+    commands_token: str | None = Field(default=None, repr=False)
+
+    @model_validator(mode="after")
+    def _commands_together(self) -> Self:
+        if (self.commands_url is None) != (self.commands_token is None):
+            raise ValueError("commands_url and commands_token are set together")
+        return self
 
 
 class HarnessRequest(_Frozen):

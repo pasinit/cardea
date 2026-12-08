@@ -188,7 +188,13 @@ class ClaudeAgentSession:
         from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 
         activity = activities.current()
-        activity.redact(request.mcp_token, self.api_key, self.oauth_token)
+        space = request.workspace
+        activity.redact(
+            request.mcp_token,
+            self.api_key,
+            self.oauth_token,
+            space.commands_token if space is not None else None,
+        )
         began = time.monotonic()
         with tempfile.TemporaryDirectory(prefix="cardea-session-") as directory:
             os.chmod(directory, 0o700)
@@ -203,10 +209,9 @@ class ClaudeAgentSession:
                 activity.event("workspace ready", repositories=len(request.workspace.repositories))
             # Every tool call of a workspace session is recorded (ADR-042): by hooks that
             # run in this process, which the agent's shell cannot reach.
-            space = request.workspace
             recorder = (
-                CommandRecorder(space.commands_url, request.mcp_token, activity=activity)
-                if space is not None and space.commands_url
+                CommandRecorder(space.commands_url, space.commands_token, activity=activity)
+                if space is not None and space.commands_url and space.commands_token
                 else None
             )
             options = ClaudeAgentOptions(

@@ -5,16 +5,26 @@ session worker registers Claude Agent SDK hooks for every tool call; the SDK cal
 the worker's own process over its control channel, so nothing the agent runs in its shell
 can reach or disable them. `PreToolUse` notes when a call began; `PostToolUse` and
 `PostToolUseFailure` each produce one `CommandRecord`. The recorder sends records in
-batches to the attempt's tool endpoint (`POST /commands`, same bearer token), where the
-kernel stores them under the attempt's lease and assigns their sequence.
+batches to the attempt's tool endpoint (`POST /commands`), where the kernel stores them
+under the attempt's lease and assigns their sequence.
+
+`POST /commands` takes a bearer token of its own, which only the worker holds. The tool
+token is in the agent's shell environment and in the CLI's MCP configuration, so it cannot
+vouch for a record: the agent could post one under the id of a call it is running, so that
+the worker's real record is taken for a repeat, or fill the attempt's bound with noise. The
+commands token reaches the worker in its request and goes nowhere else: not to the CLI's
+environment, arguments or MCP configuration, and not into the workspace.
 
 Recording is diagnostic only. Every hook returns an empty result, which neither blocks nor
 changes a tool call, and a failure to record or to send is logged and never raised.
 
 A tool's input is bounded text: the command for `Bash`, the path for file tools, compact
-JSON for the rest. Calls to the run's own MCP tools are recorded too, marked `mcp`, but
-without their input: each already has a receipt that holds its arguments (in the redacted
-form the content gate leaves), and a second copy here could carry text it refused.
+JSON for the rest. The worker sends up to 16 KiB of it, so that the kernel's rules see more
+than it stores (2 KiB); an input cut at 16 KiB is marked, and the kernel flags it.
+
+Calls to the run's own MCP tools are recorded too, marked `mcp`, but without their input:
+each already has a receipt that holds its arguments (in the redacted form the content gate
+leaves), and a second copy here could carry text it refused.
 """
 
 import asyncio
@@ -37,8 +47,13 @@ if TYPE_CHECKING:
     from claude_agent_sdk import HookContext, HookJSONOutput, HookMatcher
     from claude_agent_sdk.types import HookEvent
 
-# One record's input, in UTF-8 bytes.
-MAX_INPUT_BYTES = 2048
+# One record's input as the worker sends it, in UTF-8 bytes: what the kernel's rules see.
+MAX_INPUT_BYTES = 16384
+# What the kernel stores of it.
+STORED_INPUT_BYTES = 2048
+# Added by the kernel to a record whose input the worker had to cut: the rules saw only the
+# part before the cut. Reserved: a configured rule cannot take the name.
+OVERSIZED_FLAG = "input_oversized"
 # One batch: records, and bytes of its JSON body.
 MAX_BATCH_RECORDS = 256
 MAX_BATCH_BYTES = 262144
@@ -46,6 +61,7 @@ MAX_BATCH_BYTES = 262144
 MAX_RECORDS_PER_ATTEMPT = 10000
 # Records waiting to be sent when the kernel cannot be reached; later ones are dropped.
 MAX_PENDING = 2048
+MAX_PENDING_BYTES = 4 * 1048576
 # Started calls waiting for their end; a stuck session cannot grow it without bound.
 MAX_STARTED = 1024
 FLUSH_SECONDS = 2.0
@@ -65,7 +81,9 @@ class CommandRecord(BaseModel):
     # The harness's own id of the call; a record sent twice is stored once.
     call_id: Annotated[str, Field(max_length=128)] = ""
     tool: Annotated[str, Field(min_length=1, max_length=200)]
+    # Up to 16 KiB; the kernel runs its rules on all of it and stores the first 2 KiB.
     input: str
+    # The worker cut the input at 16 KiB.
     input_truncated: bool
     failed: bool
     # As the harness reports it: only a failed `Bash` call carries one.
@@ -152,7 +170,7 @@ class CommandRecorder:
     def __init__(
         self,
         url: str,
-        token: str,
+        commands_token: str,
         *,
         interval: float = FLUSH_SECONDS,
         send: Callable[[bytes], int] | None = None,
@@ -160,7 +178,7 @@ class CommandRecorder:
     ) -> None:
         self.interval = interval
         self.activity = activity if activity is not None else activities.current()
-        self._send = send if send is not None else (lambda body: post(url, token, body))
+        self._send = send if send is not None else (lambda body: post(url, commands_token, body))
         self._started: dict[str, float] = {}
         # Encoded records waiting to be sent, in order, and their total size.
         self._pending: list[bytes] = []
@@ -212,7 +230,7 @@ class CommandRecorder:
         try:
             record = self.build(event, tool_use_id, output, failed=failed).model_dump_json()
             self.recorded += 1
-            if len(self._pending) >= MAX_PENDING:
+            if len(self._pending) >= MAX_PENDING or self._pending_bytes >= MAX_PENDING_BYTES:
                 self.dropped += 1
                 return
             full = self._pending_bytes
@@ -249,7 +267,7 @@ class CommandRecorder:
         mcp = tool.startswith(MCP_PREFIX)
         text, cut = ("", False)
         if not mcp:
-            # Registered secrets and credential-shaped text never reach the kernel's store.
+            # Registered secrets and credential-shaped text never reach the kernel.
             text, cut = capped(
                 self.activity.scrub(input_text(tool, event.get("tool_input"))), MAX_INPUT_BYTES
             )

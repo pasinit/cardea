@@ -7,8 +7,12 @@ kernel, not the session, assigns each record's `seq` and receive time. An attemp
 most `MAX_RECORDS_PER_ATTEMPT` records; later ones are dropped and counted.
 
 Host-owner rules (`ServiceConfig.command_rules`) are evaluated here, when a record is
-stored, and the names of the rules that match become the record's flags. A flag is an
-observation: nothing is refused or changed because of it.
+received, and the names of the rules that match become the record's flags. A flag is an
+observation: nothing is refused or changed because of it. The rules see the whole input
+the worker sent (up to 16 KiB); the kernel stores the first 2 KiB of it. An input the
+worker had to cut gets the built-in flag `input_oversized`, so that padding past what the
+rules saw shows. Rules run before the write transaction opens: they work on text the agent
+controls, and must never hold the store's write lock.
 """
 
 import re
@@ -17,7 +21,14 @@ from typing import Any, NamedTuple
 import sqlalchemy as sa
 from pydantic import ValidationError
 
-from cardea.runtime.commands import MAX_RECORDS_PER_ATTEMPT, CommandBatch, CommandRecord
+from cardea.runtime.commands import (
+    MAX_RECORDS_PER_ATTEMPT,
+    OVERSIZED_FLAG,
+    STORED_INPUT_BYTES,
+    CommandBatch,
+    CommandRecord,
+    capped,
+)
 from cardea.service.database import Database, borrow
 from cardea.service.models import CommandRule, now
 
@@ -36,12 +47,14 @@ def compile_rules(rules: list[CommandRule]) -> tuple[Rule, ...]:
 
 
 def flags_for(rules: tuple[Rule, ...], record: CommandRecord) -> list[str]:
-    """Names of the rules that match a record, in configuration order."""
-    return [
+    """Names of the rules that match a record, in configuration order, then `input_oversized`
+    if the worker cut the input."""
+    flags = [
         rule.name
         for rule in rules
         if (rule.tool is None or rule.tool == record.tool) and rule.pattern.search(record.input)
     ]
+    return [*flags, OVERSIZED_FLAG] if record.input_truncated else flags
 
 
 def store(
@@ -62,6 +75,13 @@ def store(
         batch = CommandBatch.model_validate_json(body)
     except ValidationError:
         raise ValueError("invalid_command_batch") from None
+    # Flags from the whole input, text and cut computed before the write lock is taken.
+    prepared = []
+    for record in batch.records:
+        text, cut = capped(record.input, STORED_INPUT_BYTES)
+        prepared.append(
+            (record, text, cut or record.input_truncated, ",".join(flags_for(rules, record)))
+        )
     stored = repeated = dropped = 0
     at = now()
     with database.engine.begin() as conn, borrow(conn) as tx:
@@ -77,7 +97,7 @@ def store(
                 "SELECT COALESCE(MAX(seq),0) FROM run_commands WHERE task_id=?", (task_id,)
             ).scalar_one()
         )
-        for record in batch.records:
+        for record, text, cut, flags in prepared:
             if held >= MAX_RECORDS_PER_ATTEMPT:
                 dropped += 1
                 continue
@@ -93,15 +113,15 @@ def store(
                     at.isoformat(),
                     record.call_id,
                     record.tool,
-                    record.input,
-                    int(record.input_truncated),
+                    text,
+                    int(cut),
                     int(record.failed),
                     record.exit_code,
                     record.duration_ms,
                     record.output_bytes,
                     record.output_sha256,
                     int(record.mcp),
-                    ",".join(flags_for(rules, record)),
+                    flags,
                 ),
             ).rowcount
             if added:

@@ -860,7 +860,7 @@ class AgentRunRuntime:
             socket=socket,
         ) as endpoint:
             # Defence in depth: the token is never logged, and is scrubbed from harness output.
-            self._current(task_id).redact(endpoint.token)
+            self._current(task_id).redact(endpoint.token, endpoint.commands_token)
             session_request = HarnessRequest(
                 system_prompt=self._system_prompt(request),
                 prompt=self._prompt(request, attempt, journal, context, approvals, resumed),
@@ -882,6 +882,7 @@ class AgentRunRuntime:
                         upload_url=endpoint.upload_url,
                         memory_url=endpoint.memory_url,
                         commands_url=endpoint.commands_url,
+                        commands_token=endpoint.commands_token,
                     )
                     if request.workspace is not None
                     else None

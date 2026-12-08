@@ -1024,7 +1024,9 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
     ) -> dict[str, Any]:
         """The tool calls of a workspace session, in order, with the host owner's flags
         (ADR-042): one size-bounded page; pass `commands_next` as `after` for the next."""
-        if after and not after.isdigit():
+        # A sequence number: ASCII digits only (`str.isdigit` also accepts `²`), within SQLite's
+        # integer range.
+        if after and not (after.isascii() and after.isdigit() and int(after) < 2**63):
             raise Fault("invalid_cursor", "Cursor does not name a record of this run", 400)
         with kernel.database.read() as conn:
             principal = proof.resolve(conn)

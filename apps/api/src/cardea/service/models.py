@@ -25,6 +25,7 @@ from pydantic import (
 )
 
 from cardea.kernel.models import Identifier, ObjectVersion, OperationName, Task, Timestamp
+from cardea.runtime.commands import OVERSIZED_FLAG
 from cardea.service.approvals import HostApprovals
 from cardea.service.schedule import validate_schedule, zone
 
@@ -736,6 +737,8 @@ class CommandRule(Record):
 
     @model_validator(mode="after")
     def compiles(self) -> Self:
+        if self.name == OVERSIZED_FLAG:
+            raise ValueError(f"command rule name {OVERSIZED_FLAG!r} is reserved")
         try:
             re.compile(self.pattern)
         except re.error as error:

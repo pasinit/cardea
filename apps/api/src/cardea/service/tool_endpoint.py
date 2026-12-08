@@ -5,7 +5,8 @@ the installed operations the run exposes. Authority is not checked here: every c
 handed to the run, which re-checks the lease and live ceiling before any dispatch. A run
 with a workspace also gets `POST /objects` (a change bundle), `POST /memory` (the member's
 notes), `POST /commands` (the session's command records, ADR-042) and `GET /artifacts/<call>`,
-each stored or served by the run under the attempt's lease.
+each stored or served by the run under the attempt's lease. Command records take a bearer
+token of their own, held by the session worker alone, which opens nothing else.
 
 For a worker with no route to any address (the `workspace` network policy, ADR-042) it
 listens on a per-attempt Unix socket instead, owner-only, which the host helper binds into the
@@ -50,7 +51,8 @@ Upload = Callable[[bytes], Awaitable[dict[str, Any]]]
 UPLOAD_PATH = "/objects"
 # A member's memory archive (cardea-memory save); same token, same size bound.
 MEMORY_PATH = "/memory"
-# A session's command records (ADR-042); same token, batches of at most 256 KiB.
+# A session's command records (ADR-042): batches of at most 256 KiB, under a token of their
+# own that only the session worker holds (the tool token is in the agent's shell).
 COMMANDS_PATH = "/commands"
 MAX_UPLOAD_BYTES = 8 * 1048576
 # The artifacts the run's own tool calls returned, for `cardea-artifact get <call>`: a
@@ -99,13 +101,18 @@ def operation_name(tool: str) -> str:
 
 
 class _Bearer:
-    def __init__(self, app: ASGIApp, token: str) -> None:
+    """Requires the attempt's bearer token. A path in `scoped` takes its own token instead,
+    and the attempt's token does not open it (nor its token any other path)."""
+
+    def __init__(self, app: ASGIApp, token: str, scoped: dict[str, str] | None = None) -> None:
         self.app, self.expected = app, f"Bearer {token}".encode()
+        self.scoped = {path: f"Bearer {value}".encode() for path, value in (scoped or {}).items()}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
             supplied = dict(scope.get("headers", [])).get(b"authorization", b"")
-            if not hmac.compare_digest(supplied, self.expected):
+            expected = self.scoped.get(str(scope.get("path", "")), self.expected)
+            if not hmac.compare_digest(supplied, expected):
                 await send({"type": "http.response.start", "status": 401, "headers": []})
                 await send({"type": "http.response.body", "body": b""})
                 return
@@ -283,6 +290,8 @@ class ToolEndpoint:
         # and not on TCP. The URLs then name the address the unit's bridge gives the socket.
         self.socket = socket
         self.token = secrets.token_urlsafe(32)
+        # The one token `POST /commands` accepts; never given to the session's tools.
+        self.commands_token = secrets.token_urlsafe(32)
         self.tools = tools
         self.call = call
         # Set only for a run with a workspace; otherwise `POST /objects` is 404.
@@ -354,7 +363,7 @@ class ToolEndpoint:
         )
         fetch = self._fetch if self.read_artifact is not None else None
         uploads = _Uploads(_Abandonment(app), self.upload, self.memory, fetch, self.commands)
-        return _Bearer(uploads, self.token)
+        return _Bearer(uploads, self.token, {COMMANDS_PATH: self.commands_token})
 
     async def _show_images(self, result: types.CallToolResult) -> types.CallToolResult:
         """Add a successful result's PNG artifacts as MCP image content (tiles within the

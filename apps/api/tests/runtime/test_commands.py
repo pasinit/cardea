@@ -246,19 +246,24 @@ def test_a_cardea_tool_is_recorded_without_its_arguments() -> None:
     assert record["input_truncated"] is False
 
 
-def test_an_input_is_cut_at_two_kib_on_a_character_boundary() -> None:
+def test_an_input_is_sent_up_to_sixteen_kib_and_cut_on_a_character_boundary() -> None:
     kernel = Kernel()
 
     async def scenario() -> None:
         found = recorder(kernel)
-        await found.after(after("Bash", {"command": "é" * 3000}, "ok"), "t", CONTEXT)
+        # Past the 2 KiB the kernel stores: the rules still see it all.
+        await found.after(after("Bash", {"command": "x" * 5000}, "ok", call="a"), "a", CONTEXT)
+        await found.after(after("Bash", {"command": "é" * 10000}, "ok", call="b"), "b", CONTEXT)
         await found.flush()
 
     asyncio.run(scenario())
-    (record,) = kernel.records
-    assert record["input_truncated"] is True
-    assert len(record["input"].encode()) <= MAX_INPUT_BYTES == 2048
-    assert record["input"] == "é" * 1024
+    whole, cut = kernel.records
+    assert whole["input"] == "x" * 5000 and whole["input_truncated"] is False
+    assert cut["input_truncated"] is True
+    assert len(cut["input"].encode()) <= MAX_INPUT_BYTES == 16384
+    assert cut["input"] == "é" * 8192
+    for body in kernel.bodies:
+        assert len(body) <= MAX_BATCH_BYTES
 
 
 def test_secrets_never_reach_the_record() -> None:
@@ -321,7 +326,7 @@ def test_a_record_is_checked_against_its_bounds() -> None:
     }
     assert CommandRecord.model_validate(good).exit_code is None
     for bad in (
-        {**good, "input": "é" * 1025},
+        {**good, "input": "é" * (MAX_INPUT_BYTES // 2 + 1)},
         {**good, "output_sha256": "x" * 64},
         {**good, "duration_ms": -1},
         {**good, "extra": 1},
@@ -528,6 +533,18 @@ while True:
         send({"type": "control_response", "response": {
             "subtype": "success", "request_id": message["request_id"], "response": {}}})
     elif message.get("type") == "user":
+        # What the CLI, and so the agent's shell, is given: environment, arguments and the
+        # files of its working directory.
+        files = {}
+        for root, _, names in os.walk(os.getcwd()):
+            for name in names:
+                path = os.path.join(root, name)
+                try:
+                    files[path] = open(path, errors="replace").read(1 << 20)
+                except OSError:
+                    pass
+        with open(os.path.join(HERE, "seen.json"), "w") as out:
+            json.dump({"env": dict(os.environ), "argv": sys.argv, "files": files}, out)
         hook("PreToolUse", "t1", tool_name="Bash", tool_input={"command": "make test"})
         hook("PostToolUse", "t1", tool_name="Bash", tool_input={"command": "make test"},
              tool_response={"stdout": "ok\n", "stderr": "", "interrupted": False}, duration_ms=41)
@@ -573,15 +590,21 @@ def test_a_workspace_session_records_its_calls_through_the_sdk_hooks(
     async def no_call(*_: Any) -> Any:
         raise AssertionError("the stand-in CLI never calls a Cardea tool")
 
+    endpoint_tokens: dict[str, str] = {}
     with ToolEndpoint([], no_call, commands=record) as endpoint:
+        endpoint_tokens |= {"tool": endpoint.token, "commands": endpoint.commands_token}
         space = HarnessWorkspace(
             repositories=(),
             upload_url=endpoint.upload_url,
             commands_url=endpoint.commands_url,
+            commands_token=endpoint.commands_token,
         )
         session = ClaudeAgentSession(model="m", oauth_token="secret-token")
-        result = asyncio.run(
-            session.run(harness_request(workspace=space, mcp_token=endpoint.token))
+        request = harness_request(workspace=space, mcp_token=endpoint.token)
+        result = asyncio.run(session.run(request))
+        # Not in the options either: environment, MCP servers, prompt, anything.
+        assert endpoint.commands_token not in json.dumps(
+            session.options(request, tmp_path), default=str
         )
     assert result.success and result.text == "done"
     records = [r for body in received for r in json.loads(body)["records"]]
@@ -597,6 +620,15 @@ def test_a_workspace_session_records_its_calls_through_the_sdk_hooks(
     replies = json.loads((tmp_path / "replies.json").read_text())
     assert len(replies) == 6 and all(r["subtype"] == "success" for r in replies)
     assert all(r["response"] == {} for r in replies)
+    # What the CLI saw, which is all the agent's shell can see: the tool token is there (it
+    # is how `cardea-change` uploads), but the commands token never is. If it were, the
+    # shell could forge a record under a call's id, or fill the attempt's bound with noise.
+    seen = json.loads((tmp_path / "seen.json").read_text())
+    assert endpoint_tokens["tool"] in json.dumps(seen["env"])
+    assert seen["env"]["CARDEA_UPLOAD_TOKEN"] == endpoint_tokens["tool"]
+    assert endpoint_tokens["commands"] != endpoint_tokens["tool"]
+    assert seen["files"], "the working directory has the workspace's tools"
+    assert endpoint_tokens["commands"] not in json.dumps(seen)
 
 
 def test_hooks_are_registered_only_for_a_session_with_a_commands_route(
@@ -622,6 +654,7 @@ def test_hooks_are_registered_only_for_a_session_with_a_commands_route(
         repositories=(),
         upload_url="http://127.0.0.1:1/objects",
         commands_url="http://127.0.0.1:1/c",
+        commands_token="commands-token-0123456789",
     )
     for request in (harness_request(), harness_request(workspace=plain)):
         asyncio.run(session.run(request))
@@ -632,3 +665,53 @@ def test_hooks_are_registered_only_for_a_session_with_a_commands_route(
         "PostToolUse",
         "PostToolUseFailure",
     }
+
+
+def test_the_commands_url_and_token_come_together_and_the_token_is_not_shown() -> None:
+    upload = "http://127.0.0.1:1/objects"
+    with pytest.raises(ValidationError, match="together"):
+        HarnessWorkspace(repositories=(), upload_url=upload, commands_url="http://127.0.0.1:1/c")
+    with pytest.raises(ValidationError, match="together"):
+        HarnessWorkspace(repositories=(), upload_url=upload, commands_token="commands-token-0123")
+    space = HarnessWorkspace(
+        repositories=(),
+        upload_url=upload,
+        commands_url="http://127.0.0.1:1/c",
+        commands_token="commands-token-0123456789",
+    )
+    assert "commands-token-0123456789" not in repr(space)
+    # It does travel in the request document, which is how a confined worker receives it.
+    document = harness_request(workspace=space).model_dump(mode="json")
+    assert document["workspace"]["commands_token"] == "commands-token-0123456789"
+
+
+def test_the_worker_scrubs_the_commands_token_from_its_logs() -> None:
+    from cardea.hosts import session_worker
+
+    class Capture:
+        requests: list[HarnessRequest] = []
+
+        async def run(self, request: HarnessRequest) -> Any:
+            self.requests.append(request)
+            raise RuntimeError("stop")
+
+    space = HarnessWorkspace(
+        repositories=(),
+        upload_url="http://127.0.0.1:1/objects",
+        commands_url="http://127.0.0.1:1/c",
+        commands_token="commands-token-0123456789",
+    )
+    document = {"request": harness_request(workspace=space).model_dump(mode="json")}
+    attempt = AttemptActivity("worker", 0)
+    capture = Capture()
+    session_worker.KINDS["capture"] = lambda document: capture
+    try:
+        result = session_worker.run(document, "capture", attempt)
+    finally:
+        del session_worker.KINDS["capture"]
+    assert result.failure_reason == "harness_error"
+    assert capture.requests[0].workspace is not None
+    assert (
+        attempt.scrub("sent commands-token-0123456789 to the kernel")
+        == "sent [redacted] to the kernel"
+    )
