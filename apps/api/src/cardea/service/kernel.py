@@ -19,6 +19,7 @@ from cardea.runtime.agent_session import AgentSession
 from cardea.service import (
     approval_requests,
     artifacts,
+    commands,
     content_gate,
     context_sources,
     host_budget,
@@ -493,6 +494,8 @@ class Kernel:
         self.content_gate: ContentGateConfig | None = None
         # Settled receipts exported as OTel spans (ADR-041); unset, or unavailable, is off.
         self.receipt_export: ReceiptExport | None = None
+        # Host-owner rules that flag command records (ADR-042), compiled at start.
+        self.command_rules: tuple[commands.Rule, ...] = ()
         # Set once this process has launched DBOS (`Runtime.launch`); readiness reports it.
         self.workflows_launched = False
         # Unfinished tasks of a profile whose adapters are missing could never recover.

@@ -20,6 +20,7 @@ from cardea.kernel.store import StoreError
 from cardea.service import (
     approval_requests,
     board_owner,
+    commands,
     groups,
     health,
     host_budget,
@@ -93,6 +94,7 @@ from cardea.service.responses import (
     ReconcileResult,
     RecordHistory,
     ReleaseRequest,
+    RunCommands,
     RunOutput,
     RunView,
     StatusCalls,
@@ -981,6 +983,7 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
                 documents[suffix], truncated[suffix] = pages.bounded_document(document)
             consumed = mailbox.consumed_by(conn, task_id)
             costs = spend.view(conn, task_id)
+            recorded = commands.summary(conn, task_id)
             # In the order they were made: an agent run's context calls come first.
             receipts = sorted(
                 tx.list_operations(task_id), key=lambda r: (r.created_at, r.request.operation_id)
@@ -1001,6 +1004,7 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
             "verification_truncated": truncated["verification"],
             "calls_total": len(receipts),
             "calls_next": "",
+            **recorded,
         }
         calls, cursor = pages.page(
             pages.after(receipts, lambda r: r.request.operation_id, after),
@@ -1010,6 +1014,32 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
             limit,
         )
         return {**envelope, "calls": calls, "calls_next": cursor}
+
+    @app.get("/v0.2/tasks/{task_id}/run/commands", response_model=RunCommands)
+    def run_commands(
+        task_id: TaskID,
+        proof: Credential,
+        after: Annotated[str, Query(max_length=20)] = "",
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    ) -> dict[str, Any]:
+        """The tool calls of a workspace session, in order, with the host owner's flags
+        (ADR-042): one size-bounded page; pass `commands_next` as `after` for the next."""
+        if after and not after.isdigit():
+            raise Fault("invalid_cursor", "Cursor does not name a record of this run", 400)
+        with kernel.database.read() as conn:
+            principal = proof.resolve(conn)
+            Policy(conn).access(principal, task_id, "tasks.inspect")
+            counts = commands.summary(conn, task_id)
+            # One more than the page, so a following page is noticed.
+            rows = commands.listing(conn, task_id, int(after or 0), limit + 1)
+        envelope = {
+            "schema_version": "0.2",
+            "task_id": task_id,
+            **counts,
+            "commands_next": "",
+        }
+        page, cursor = pages.page(rows, lambda r: str(r["seq"]), lambda r: r, envelope, limit)
+        return {**envelope, "commands": page, "commands_next": cursor}
 
     @app.get("/v0.2/triggers", response_model=TriggerList)
     def triggers(

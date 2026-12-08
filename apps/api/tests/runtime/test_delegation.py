@@ -526,6 +526,9 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
         ).scalar_one()
         for table in (
             "receipt_export_cursor",
+            "run_commands",
+            "run_command_drops",
+            "command_export_cursor",
             "board_fts",
             "board_markers",
             "board_owner_marker",

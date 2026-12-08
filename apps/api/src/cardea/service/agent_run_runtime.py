@@ -42,6 +42,7 @@ from cardea.service import (
     approval_requests,
     artifacts,
     claims,
+    commands,
     confined,
     context_sources,
     invocation,
@@ -830,6 +831,9 @@ class AgentRunRuntime:
         tool_timeout = self._tool_timeout(request, lease, timeout)
         upload = self._upload(task_id, lease.lease_id, request) if request.workspace else None
         remember = self._remember(task_id, lease.lease_id, request) if request.workspace else None
+        record = (
+            self._record_commands(task_id, lease.lease_id, attempt) if request.workspace else None
+        )
         recalled = (
             memory.latest(self.kernel.database, request.namespace, request.agent_id)
             if request.workspace
@@ -848,6 +852,7 @@ class AgentRunRuntime:
             self.kernel.endpoint_host,
             upload=upload,
             memory=remember,
+            commands=record,
             read_artifact=(
                 partial(artifacts.read, self.kernel.database) if request.workspace else None
             ),
@@ -876,6 +881,7 @@ class AgentRunRuntime:
                         repositories=request.workspace.repositories,
                         upload_url=endpoint.upload_url,
                         memory_url=endpoint.memory_url,
+                        commands_url=endpoint.commands_url,
                     )
                     if request.workspace is not None
                     else None
@@ -956,6 +962,28 @@ class AgentRunRuntime:
                 raise ValueError(error.code) from None
 
         return save
+
+    def _record_commands(
+        self, task_id: str, lease_id: str, attempt: int
+    ) -> Callable[[bytes], Awaitable[dict[str, Any]]]:
+        """The workspace session's command records (ADR-042), stored under the attempt's
+        lease and flagged by the host owner's rules. Refusals come back as `ValueError`."""
+
+        async def record(body: bytes) -> dict[str, Any]:
+            try:
+                return await asyncio.to_thread(
+                    commands.store,
+                    self.kernel.database,
+                    self.kernel.command_rules,
+                    task_id,
+                    lease_id,
+                    attempt,
+                    body,
+                )
+            except StoreError as error:
+                raise ValueError(error.code) from None
+
+        return record
 
     def _tool_timeout(
         self, request: AgentRunRequest, lease: DispatchLease, session_timeout: float

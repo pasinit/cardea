@@ -40,6 +40,9 @@ class HarnessWorkspace(_Frozen):
     # the session unpacks into ./memory before it starts. The archive never travels in the
     # request document: a confined session gets it as a staged input file.
     memory_url: str | None = None
+    # Where the session's hooks send command records (ADR-042); same bearer token. Unset,
+    # nothing is recorded.
+    commands_url: str | None = None
 
 
 class HarnessRequest(_Frozen):

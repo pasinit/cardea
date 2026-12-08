@@ -20,7 +20,7 @@ from cardea.hosts.debian import DebianHost
 from cardea.runtime.agent_session import ClaudeAgentSession
 from cardea.runtime.harness import Harness
 from cardea.runtime.opencode import OpenCodeHarness, Price
-from cardea.service import board, journal, mailbox, owner_notice, repositories
+from cardea.service import board, commands, journal, mailbox, owner_notice, repositories
 from cardea.service import harnesses as registry
 from cardea.service.app import create_app
 from cardea.service.auth import Authentication, IdentityProvider
@@ -336,6 +336,7 @@ def serve(
             kernel.event_triggers = config.event_triggers
             kernel.content_gate = config.content_gate
             kernel.receipt_export = receipt_export(config)
+            kernel.command_rules = commands.compile_rules(config.command_rules)
             if config.agent_session:
                 kernel.session_limit = config.agent_session.concurrent_sessions
             elif harnesses is not None:

@@ -2,7 +2,10 @@
 
 It listens on loopback only, requires a random per-attempt bearer token, and serves exactly
 the installed operations the run exposes. Authority is not checked here: every call is
-handed to the run, which re-checks the lease and live ceiling before any dispatch.
+handed to the run, which re-checks the lease and live ceiling before any dispatch. A run
+with a workspace also gets `POST /objects` (a change bundle), `POST /memory` (the member's
+notes), `POST /commands` (the session's command records, ADR-042) and `GET /artifacts/<call>`,
+each stored or served by the run under the attempt's lease.
 
 For a worker with no route to any address (the `workspace` network policy, ADR-042) it
 listens on a per-attempt Unix socket instead, owner-only, which the host helper binds into the
@@ -36,6 +39,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from cardea.hosts import launcher
+from cardea.runtime.commands import MAX_BATCH_BYTES
 from cardea.service import loopback, tool_images
 
 # A call: tool name, arguments, and whether its client has given up on it.
@@ -46,6 +50,8 @@ Upload = Callable[[bytes], Awaitable[dict[str, Any]]]
 UPLOAD_PATH = "/objects"
 # A member's memory archive (cardea-memory save); same token, same size bound.
 MEMORY_PATH = "/memory"
+# A session's command records (ADR-042); same token, batches of at most 256 KiB.
+COMMANDS_PATH = "/commands"
 MAX_UPLOAD_BYTES = 8 * 1048576
 # The artifacts the run's own tool calls returned, for `cardea-artifact get <call>`: a
 # workspace member saves them as files (screenshots it then opens with its file tools).
@@ -126,8 +132,12 @@ class _Uploads:
         upload: Upload | None,
         memory: Upload | None = None,
         fetch: Callable[[str], dict[str, Any] | None] | None = None,
+        commands: Upload | None = None,
     ) -> None:
-        self.app, self.routes = app, {UPLOAD_PATH: upload, MEMORY_PATH: memory}
+        self.app = app
+        self.routes = {UPLOAD_PATH: upload, MEMORY_PATH: memory, COMMANDS_PATH: commands}
+        # Body bound per route; a route not listed takes `MAX_UPLOAD_BYTES`.
+        self.limits = {COMMANDS_PATH: MAX_BATCH_BYTES}
         self.fetch = fetch
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -156,14 +166,15 @@ class _Uploads:
             return
         chunks: list[bytes] = []
         size = 0
+        limit = self.limits.get(scope["path"], MAX_UPLOAD_BYTES)
         while True:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
             chunk = message.get("body", b"")
             size += len(chunk)
-            if size > MAX_UPLOAD_BYTES:
-                await _reply(send, 413, {"error": "upload_too_large", "limit": MAX_UPLOAD_BYTES})
+            if size > limit:
+                await _reply(send, 413, {"error": "upload_too_large", "limit": limit})
                 return
             chunks.append(chunk)
             if not message.get("more_body", False):
@@ -264,6 +275,7 @@ class ToolEndpoint:
         read_artifact: ReadArtifact | None = None,
         images: ReadArtifact | None = None,
         socket: Path | None = None,
+        commands: Upload | None = None,
     ) -> None:
         # The one loopback address a confined session may reach (ADR-028).
         self.host = host
@@ -276,6 +288,9 @@ class ToolEndpoint:
         # Set only for a run with a workspace; otherwise `POST /objects` is 404.
         self.upload = upload
         self.memory = memory
+        # Set only for a run with a workspace: `POST /commands` stores a batch of command
+        # records, or raises `ValueError` for one it refuses (ADR-042).
+        self.commands = commands
         # Set only for a run with a workspace: each call's artifacts by call id (`c1`, ...).
         self.read_artifact = read_artifact
         self.fetchable: dict[str, dict[str, dict[str, Any]]] = {}
@@ -299,6 +314,10 @@ class ToolEndpoint:
     @property
     def memory_url(self) -> str:
         return f"http://{self.host}:{self.port}{MEMORY_PATH}"
+
+    @property
+    def commands_url(self) -> str:
+        return f"http://{self.host}:{self.port}{COMMANDS_PATH}"
 
     def _app(self) -> ASGIApp:
         tools = self.tools
@@ -334,7 +353,8 @@ class ToolEndpoint:
             json_response=True, stateless_http=True, host=self.host, transport_security=security
         )
         fetch = self._fetch if self.read_artifact is not None else None
-        return _Bearer(_Uploads(_Abandonment(app), self.upload, self.memory, fetch), self.token)
+        uploads = _Uploads(_Abandonment(app), self.upload, self.memory, fetch, self.commands)
+        return _Bearer(uploads, self.token)
 
     async def _show_images(self, result: types.CallToolResult) -> types.CallToolResult:
         """Add a successful result's PNG artifacts as MCP image content (tiles within the
