@@ -525,6 +525,7 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
             "SELECT snapshot FROM operations WHERE task_id=?", (task,)
         ).scalar_one()
         for table in (
+            "receipt_export_cursor",
             "board_fts",
             "board_markers",
             "board_owner_marker",

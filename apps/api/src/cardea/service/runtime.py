@@ -2,9 +2,10 @@
 
 import asyncio
 import logging
+import threading
 import time
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import rfc8785
@@ -43,16 +44,59 @@ from cardea.service.kernel import (
     WORKFLOW,
     Kernel,
 )
-from cardea.service.models import TaskRequest, now
+from cardea.service.models import ReceiptExport, TaskRequest, now
 from cardea.service.operation_runtime import OperationRuntime
 from cardea.service.policy import Policy
 from cardea.service.profiles import AGENT_APPROVAL_WORKFLOW, APPROVAL_WORKFLOW
 from cardea.service.triggers import Scheduler
 
+if TYPE_CHECKING:
+    from cardea.service.receipt_export import ReceiptExporter
+
 TRIGGER_WORKFLOW = "cardea.m6.triggers"
 TRIGGER_SCHEDULE = "cardea-triggers"
 
 log = logging.getLogger(__name__)
+
+
+class ReceiptExportTick:
+    """The minute tick's receipt export (ADR-041), never a cause of a failed tick.
+
+    One exporter per kernel process, created on first use. The exporter module is imported
+    only when export is configured. A pass still running when the next tick fires (a slow
+    or unreachable endpoint) makes that tick skip, so two passes never send the same batch.
+    """
+
+    def __init__(self, kernel: Kernel) -> None:
+        self.kernel = kernel
+        self.exporter: ReceiptExporter | None = None
+        self.running = threading.Lock()
+
+    def tick(self) -> dict[str, int]:
+        config = self.kernel.receipt_export
+        if config is None:
+            return {}
+        if not self.running.acquire(blocking=False):
+            return {"busy": 1}
+        try:
+            return self._tick(config)
+        finally:
+            self.running.release()
+
+    def _tick(self, config: ReceiptExport) -> dict[str, int]:
+        try:
+            if self.exporter is None:
+                from cardea.service.receipt_export import ReceiptExporter
+
+                self.exporter = ReceiptExporter(self.kernel, config)
+            return self.exporter.tick()
+        except Exception as error:
+            # The class name only: a message could carry receipt content or the endpoint.
+            log.error(
+                "receipt export failed",
+                extra={"code": "receipt_export_failed", "reason": type(error).__name__},
+            )
+            return {}
 
 
 class Runtime:
@@ -161,6 +205,14 @@ class Runtime:
         def window_checks() -> dict[str, str]:
             return group_windows.tick(kernel)
 
+        self.receipt_exports = ReceiptExportTick(kernel)
+
+        # Appended after the existing steps: a tick recovered from before this step existed
+        # replays steps 1-4 from their records and runs this one fresh (ADR-041).
+        @DBOS.step(name="cardea.m41.receipt_export.tick", retries_allowed=False)
+        def receipt_export() -> dict[str, int]:
+            return self.receipt_exports.tick()
+
         # DBOS owns the clock (ADR-024): one schedule, no second scheduler or queue.
         # Slot identity, misfire and timezone semantics live in `triggers`/`schedule`.
         # The same tick expires overdue approval requests (ADR-036), at most a minute late.
@@ -176,8 +228,12 @@ class Runtime:
                     try:
                         approval_expiry()
                     finally:
-                        # Windowed pool expectations are checked at window close (ADR-034).
-                        window_checks()
+                        try:
+                            # Windowed pool expectations are checked at window close (ADR-034).
+                            window_checks()
+                        finally:
+                            # Last, so a slow or failing export never delays the steps above.
+                            receipt_export()
 
         self.tick_triggers = tick_triggers
 

@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "recorded_date": "2026-12-08",
+  "decision": "ADR-041: receipt trace export over OTLP and asynchronous judges in self-hosted MLflow",
+  "interpretation": "Observations, not acceptance. The judge model was a loopback stub with a fixed verdict; no real LLM judged anything. The Cardea exporter did not exist yet: spans were written by the fit scripts with the plain OpenTelemetry SDK in the shape the exporter is specified to send.",
+  "reproduce": "experiments/receipt-export-fit/README.md (stub_llm.py, then mlflow server, then fit.py, then fit2.py)",
+  "environment": {
+    "os": "macOS (Darwin 25)",
+    "python": "3.12.0",
+    "mlflow_backend_store": "SQLite",
+    "mlflow_auth": "off",
+    "server_env": {
+      "MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES": "http,https",
+      "MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS": "true",
+      "MLFLOW_ONLINE_SCORING_DEFAULT_TRACE_COMPLETION_BUFFER_SECONDS": "5"
+    },
+    "installed": {
+      "mlflow": "3.18.0",
+      "opentelemetry-sdk": "1.46.1",
+      "opentelemetry-exporter-otlp-proto-http": "1.46.1"
+    },
+    "note": "The fit client used OpenTelemetry 1.46.1, pulled in by MLflow unpinned. Cardea pins 1.45.2; mlflow==3.18.0 with the 1.45.2 pins resolves (uv pip compile, 2026-12-08) but was not run."
+  },
+  "sources": {
+    "mlflow": "https://github.com/mlflow/mlflow (PyPI 3.18.0, uploaded 2026-11-03, Apache-2.0)",
+    "opentelemetry-python": "https://github.com/open-telemetry/opentelemetry-python (PyPI opentelemetry-sdk and opentelemetry-exporter-otlp-proto-http 1.45.2, 2026-10-29, Apache-2.0; 1.45.3 2026-12-01 and 1.46.0 2026-12-04 skipped as under two weeks old)",
+    "otel_genai_semconv": "https://opentelemetry.io/docs/specs/semconv/gen-ai/",
+    "langfuse": "https://github.com/langfuse/langfuse (v4.94.0, 2026-12-04; MIT outside ee/ directories)",
+    "arize_phoenix": "https://github.com/Arize-ai/phoenix (arize-phoenix-v22.1.0, 2026-11-26; Elastic License 2.0)"
+  },
+  "observations": {
+    "otlp_ingest": {
+      "endpoint": "POST <server>/v1/traces",
+      "header": "x-mlflow-experiment-id",
+      "result": "plain OTel SDK spans accepted into the named experiment",
+      "genai_translation": {
+        "execute_tool span": "gen_ai.tool.call.arguments and gen_ai.tool.call.result become span inputs and outputs",
+        "invoke_agent root": "gen_ai.input.messages and gen_ai.output.messages become the trace request and response"
+      },
+      "custom_attributes": "cardea.* attributes kept on the span"
+    },
+    "automatic_evaluation": {
+      "api": "make_judge(...).register(experiment_id).start(sampling_config=ScorerSamplingConfig(sample_rate, filter_string))",
+      "runner": "the server's job runner, about once a minute, asynchronous to ingest",
+      "model_requirement": "gateway:/<endpoint> only; another model fails with 'Automatic evaluation is only supported for scorers that use gateway models'",
+      "gateway": {
+        "provider_key": "stored encrypted in the MLflow server",
+        "api_base": "accepted for the openai provider (run); reported for the anthropic provider (not run)",
+        "default_refusals": "http scheme and private-IP api_base, relaxed only for the loopback stub",
+        "kek_warning": "MLFLOW_CRYPTO_KEK_PASSPHRASE not set: the server encrypts secrets with a default passphrase and warns that this is unsafe for any shared or remote server"
+      },
+      "judge_request_recorded_by_stub": {
+        "calls": 2,
+        "path": "/v1/chat/completions",
+        "system": "fixed judge preamble plus the judge instructions",
+        "response_format": "json_schema with required integer result and string rationale",
+        "user": "'inputs:' and 'outputs:' rendered as JSON"
+      }
+    },
+    "granularity": {
+      "run_1_one_trace_per_run": "the judge was given only the root: the run objective as inputs and the final message ('Opened PR #12') as outputs; the two execute_tool children were not judged",
+      "run_2_one_trace_per_receipt": "the judge was given the call itself: inputs {\"branch\": \"agent/web/rec-1\"}, outputs {\"sha\": \"abc123\"}",
+      "consequence": "export one trace per receipt"
+    },
+    "filtering": {
+      "span.attributes.`cardea.agent.pool` = 'web-team.dev'": 0,
+      "root attributes mlflow.traceTag.<key>": "became trace tags",
+      "tags.`cardea.agent.pool` = 'web-team.dev'": 2,
+      "tags.`cardea.operation` = 'vcs.push_branch'": 1,
+      "judge filter tags.`cardea.operation.effect` = 'effect'": "effect trace scored (effect_quality = 4, with rationale); read trace still unscored after one more scheduler tick"
+    },
+    "assessments": {
+      "run_1": "tool_call_quality = 4 on the run trace",
+      "run_2": "effect_quality = 4 on the vcs.push_branch trace only"
+    }
+  },
+  "caveats": [
+    "A judge scores only traces that arrive after it is started; there is no backfill (seen in the end-to-end run: a trace logged minutes before a judge started was never scored). The documentation describes a one-hour window; the observed behaviour is stricter. History needs batch mlflow.genai.evaluate.",
+    "Automatic evaluation runs LLM judges only, not code-based scorers.",
+    "The trace-completion buffer defaults to 300 s; the test set 5 s.",
+    "Limits described in Databricks-hosted documentation (20 scorers, a Databricks-hosted default judge model) do not apply to a self-hosted server and were not observed."
+  ],
+  "not_run": [
+    "a real LLM judge",
+    "a PostgreSQL backend store",
+    "MLflow authentication",
+    "load or retention",
+    "the Cardea exporter end to end",
+    "OpenTelemetry 1.45.2 on the client side",
+    "the anthropic gateway provider",
+    "Langfuse and Arize Phoenix",
+    "Debian"
+  ],
+  "choice": "self-hosted MLflow 3.18.0 as the judge and monitoring backend; Cardea exports one OTLP/HTTP span per settled receipt"
+}

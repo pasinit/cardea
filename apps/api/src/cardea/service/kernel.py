@@ -63,6 +63,7 @@ from cardea.service.models import (
     OperationTaskRequest,
     Permission,
     Provisioning,
+    ReceiptExport,
     Signal,
     TaskRequest,
     TaskView,
@@ -490,6 +491,8 @@ class Kernel:
         self.event_triggers = EventTriggers()
         # What may leave the host (ADR-037 decision 4); unset refuses every check.
         self.content_gate: ContentGateConfig | None = None
+        # Settled receipts exported as OTel spans (ADR-041); unset, or unavailable, is off.
+        self.receipt_export: ReceiptExport | None = None
         # Set once this process has launched DBOS (`Runtime.launch`); readiness reports it.
         self.workflows_launched = False
         # Unfinished tasks of a profile whose adapters are missing could never recover.
