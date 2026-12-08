@@ -293,7 +293,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -333,6 +334,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -2471,7 +2476,8 @@
                 "models.invoke",
                 "tasks.delegate",
                 "tasks.schedule",
-                "groups.manage"
+                "groups.manage",
+                "objectives.manage"
               ],
               "type": "string"
             },
@@ -3495,7 +3501,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -3535,6 +3542,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -3623,7 +3634,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -3663,6 +3675,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -4214,7 +4230,8 @@
                 "models.invoke",
                 "tasks.delegate",
                 "tasks.schedule",
-                "groups.manage"
+                "groups.manage",
+                "objectives.manage"
               ],
               "type": "string"
             },
@@ -4375,7 +4392,8 @@
                 "models.invoke",
                 "tasks.delegate",
                 "tasks.schedule",
-                "groups.manage"
+                "groups.manage",
+                "objectives.manage"
               ],
               "type": "string"
             },
@@ -4557,6 +4575,35 @@
         "type": "object"
       },
       "JsonValue": {},
+      "JudgedCriterion": {
+        "additionalProperties": false,
+        "description": "A statement in prose, decided by the verifier.",
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "judged",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "JudgedCriterion",
+        "type": "object"
+      },
       "KernelEvent": {
         "additionalProperties": false,
         "properties": {
@@ -5292,6 +5339,381 @@
         "title": "ObjectVersion",
         "type": "object"
       },
+      "ObjectiveRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v0.2/objectives`: the owner sets an objective.",
+        "properties": {
+          "client_key": {
+            "description": "Idempotency key: a repeat with the same key and body returns the objective already created; with a different body it is refused with request_conflict.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Client Key",
+            "type": "string"
+          },
+          "criteria": {
+            "description": "At most 16, with at least one observed (`receipt` or `record`).",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "judged": "#/components/schemas/JudgedCriterion",
+                  "receipt": "#/components/schemas/ReceiptCriterion",
+                  "record": "#/components/schemas/RecordCriterion"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ReceiptCriterion"
+                },
+                {
+                  "$ref": "#/components/schemas/RecordCriterion"
+                },
+                {
+                  "$ref": "#/components/schemas/JudgedCriterion"
+                }
+              ]
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Criteria",
+            "type": "array"
+          },
+          "deadline_seconds": {
+            "default": 86400,
+            "maximum": 2592000.0,
+            "minimum": 60.0,
+            "title": "Deadline Seconds",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/Address",
+            "description": "Who answers for it: a member of one of your groups (instance), or a pool of one."
+          },
+          "max_rounds": {
+            "default": 3,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Max Rounds",
+            "type": "integer"
+          },
+          "namespace": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Namespace",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "verifier": {
+            "description": "The pool `<group>.<pool>` that decides the judged criteria.",
+            "pattern": "^[a-z][a-z0-9-]{0,39}\\.[a-z][a-z0-9-]{0,31}$",
+            "title": "Verifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "client_key",
+          "title",
+          "description",
+          "criteria",
+          "lead",
+          "verifier"
+        ],
+        "title": "ObjectiveRequest",
+        "type": "object"
+      },
+      "ObjectiveRound": {
+        "additionalProperties": false,
+        "description": "One submission of an objective and how it was decided.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "deadline": {
+            "description": "When a round nobody decided fails with verifier_timeout.",
+            "title": "Deadline",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Evidence references the submitter gave.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "failing": {
+            "description": "IDs of the criteria that failed.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Failing",
+            "type": "array"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "observed_criteria, judged_criteria, verifier_timeout or cancelled; null for a round that passed or is verifying.",
+            "title": "Failure"
+          },
+          "observed": {
+            "description": "The kernel's result for each observed criterion: id, value (pass|fail), rationale, source `kernel` and the receipts it found.",
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Observed",
+            "type": "array"
+          },
+          "round": {
+            "title": "Round",
+            "type": "integer"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "kernel",
+                  "verifier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decided the round: the kernel (observed criteria, a timeout, a cancellation) or the verifier; null while it is verifying.",
+            "title": "Source"
+          },
+          "state": {
+            "enum": [
+              "verifying",
+              "passed",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "submitted_at": {
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitter": {
+            "title": "Submitter",
+            "type": "string"
+          },
+          "summary": {
+            "description": "The submitter's own text: quoted data, not instructions.",
+            "title": "Summary",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The verifier's result for each judged criterion: id, value (pass|fail), rationale, source `verifier` and evidence references.",
+            "title": "Verdict"
+          },
+          "verdict_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict By"
+          }
+        },
+        "required": [
+          "round",
+          "state",
+          "source",
+          "failure",
+          "submitter",
+          "submitted_at",
+          "deadline",
+          "closed_at",
+          "failing",
+          "summary",
+          "evidence",
+          "observed",
+          "verdict",
+          "verdict_by"
+        ],
+        "title": "ObjectiveRound",
+        "type": "object"
+      },
+      "ObjectiveView": {
+        "additionalProperties": false,
+        "description": "`GET /v0.2/objectives/{id}`: an objective with its criteria, rounds and verdicts.",
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "criteria": {
+            "description": "Each with an `id` and a `kind`: receipt, record (observed) or judged.",
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "deadline_seconds": {
+            "title": "Deadline Seconds",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "lead": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Who answers for it: one of instance or pool.",
+            "title": "Lead",
+            "type": "object"
+          },
+          "max_rounds": {
+            "title": "Max Rounds",
+            "type": "integer"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "objective_id": {
+            "title": "Objective Id",
+            "type": "string"
+          },
+          "owner": {
+            "description": "The supervisor who set the objective.",
+            "title": "Owner",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "round": {
+            "description": "Submissions so far.",
+            "title": "Round",
+            "type": "integer"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectiveRound"
+            },
+            "title": "Rounds",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "verifying",
+              "passed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          },
+          "verifier": {
+            "description": "The pool `<group>.<pool>` that decides judged criteria.",
+            "title": "Verifier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "objective_id",
+          "namespace",
+          "parent_id",
+          "owner",
+          "lead",
+          "verifier",
+          "title",
+          "description",
+          "criteria",
+          "state",
+          "round",
+          "max_rounds",
+          "deadline_seconds",
+          "created_at",
+          "updated_at",
+          "rounds"
+        ],
+        "title": "ObjectiveView",
+        "type": "object"
+      },
       "OperationCatalog": {
         "additionalProperties": false,
         "description": "`GET /v0.2/operations`: what the caller may do in a namespace under the live ceiling.",
@@ -5537,7 +5959,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -5577,6 +6000,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -6637,6 +7064,84 @@
         "title": "ReadinessCheck",
         "type": "object"
       },
+      "ReceiptCriterion": {
+        "additionalProperties": false,
+        "description": "At least `min` successful receipts of `operation` in the objective's namespace, settled\nsince the objective was created, whose arguments `match` and whose output `output_match`\n(RFC 6901 pointers with exact values, as run expectations, ADR-029). Distinct applied\neffects count once.",
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "receipt",
+            "title": "Kind",
+            "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "maxProperties": 8,
+                "minProperties": 1,
+                "patternProperties": {
+                  "^(/([^~/]|~[01])*)+$": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  }
+                },
+                "propertyNames": {
+                  "maxLength": 256
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "min": {
+            "default": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Min",
+            "type": "integer"
+          },
+          "operation": {
+            "maxLength": 128,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_match": {
+            "anyOf": [
+              {
+                "maxProperties": 8,
+                "minProperties": 1,
+                "patternProperties": {
+                  "^(/([^~/]|~[01])*)+$": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  }
+                },
+                "propertyNames": {
+                  "maxLength": 256
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Match"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "operation"
+        ],
+        "title": "ReceiptCriterion",
+        "type": "object"
+      },
       "ReceiptRequirement": {
         "additionalProperties": false,
         "description": "Evidence a transition needs: a successful call of `operation` by the caller.\n\n`same_task` accepts a call of the caller's own task (its run). `same_caller` accepts one\nof any task of the same agent principal within `window_seconds` before the transition.\nThe cited call must name this record: its `record_id` argument, or an idempotency\ncontext `<record_id>.<epoch>`.\n\n`result` (ADR-034 amendment, 2026-11-16) is a CEL guard over the cited call's output,\nas `result`: for example `result.passed == true` accepts only a passing `env.try`\nrun. It has the record guards' limits (no comprehension macros), so an operation\nthat wants such a guard reports a summary field. False, an error, or a receipt with\nno output refuses the transition (`receipt_result_refused`).\n\n`sets` (2026-11-21) copies values from the cited call's output into the record's data,\nas `{field: JSON pointer}`: for example `{\"change\": \"/number\"}` records the pull\nrequest a `vcs.open_change` call opened. The new data must still match the schema; a\npointer the output lacks refuses the transition (`receipt_result_refused`).",
@@ -6725,6 +7230,46 @@
           "state"
         ],
         "title": "ReconcileResult",
+        "type": "object"
+      },
+      "RecordCriterion": {
+        "additionalProperties": false,
+        "description": "The record is in `state` when the round is submitted.",
+        "properties": {
+          "collection": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "title": "Collection",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "record",
+            "title": "Kind",
+            "type": "string"
+          },
+          "record_id": {
+            "pattern": "^rec-[0-9a-f]{32}$",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "state": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "collection",
+          "record_id",
+          "state"
+        ],
+        "title": "RecordCriterion",
         "type": "object"
       },
       "RecordEvent": {
@@ -10045,7 +10590,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -10085,6 +10631,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -10202,7 +10752,8 @@
                     "models.invoke",
                     "tasks.delegate",
                     "tasks.schedule",
-                    "groups.manage"
+                    "groups.manage",
+                    "objectives.manage"
                   ],
                   "type": "string"
                 },
@@ -10242,6 +10793,10 @@
                 },
                 {
                   "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^objectives:(read|create|submit|verdict)$",
                   "type": "string"
                 }
               ]
@@ -19040,6 +19595,504 @@
           }
         ],
         "summary": "Read Mail"
+      }
+    },
+    "/v0.2/objectives": {
+      "post": {
+        "description": "The owner sets an objective (ADR-045): acceptance criteria with at least one\nobserved, a lead, and the verifier pool that decides the judged ones. The caller and\nthe platform must hold `objectives.manage` in the namespace; the client key makes a\nrepeat return the objective already created.",
+        "operationId": "create_objective_v0_2_objectives_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObjectiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectiveView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Objective"
+      }
+    },
+    "/v0.2/objectives/{objective_id}": {
+      "get": {
+        "description": "An objective with its criteria, rounds and verdicts. Only its owner, its lead and\nits verifier pool see it; anyone else gets 404.",
+        "operationId": "get_objective_v0_2_objectives__objective_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "objective_id",
+            "required": true,
+            "schema": {
+              "pattern": "^obj-[0-9a-f]{32}$",
+              "title": "Objective Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectiveView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Objective"
+      }
+    },
+    "/v0.2/objectives/{objective_id}/cancel": {
+      "post": {
+        "description": "The owner withdraws an objective; a round still being verified closes as failed.\nRepeating it changes nothing.",
+        "operationId": "cancel_objective_v0_2_objectives__objective_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "objective_id",
+            "required": true,
+            "schema": {
+              "pattern": "^obj-[0-9a-f]{32}$",
+              "title": "Objective Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectiveView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Objective"
       }
     },
     "/v0.2/operation-tasks": {

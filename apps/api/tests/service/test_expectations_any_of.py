@@ -12,7 +12,7 @@ from cardea.runtime.agent_session import SessionRequest, SessionResult
 from cardea.service.agent_run_runtime import AgentRunRuntime
 from cardea.service.database import borrow
 from cardea.service.kernel import Kernel
-from cardea.service.models import AgentRunRequest, WindowExpectation
+from cardea.service.models import AgentRunRequest, WindowExpectation, matches
 
 kernel, session, tools = runs.kernel, runs.session, runs.tools
 LEAD = "lead@example.invalid"
@@ -138,3 +138,28 @@ def test_invalid_alternatives_are_refused(entry: dict[str, Any]) -> None:
 def test_invalid_window_alternatives_are_refused(entry: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         WindowExpectation.model_validate(entry)
+
+
+def test_a_match_compares_json_values_with_their_types() -> None:
+    """A boolean is not the number 1, in a match and inside the values it names."""
+    assert matches({"/passed": True}, {"passed": True})
+    assert not matches({"/passed": 1}, {"passed": True})
+    assert not matches({"/passed": True}, {"passed": 1})
+    assert not matches({"/passed": False}, {"passed": 0})
+    assert matches({"/count": 1}, {"count": 1.0})  # numbers compare numerically
+    assert not matches({"/count": "1"}, {"count": 1})
+    assert not matches({"/flags": [True]}, {"flags": [1]})
+    assert not matches({"/nested": {"ok": 1}}, {"nested": {"ok": True}})
+    assert matches(
+        {"/nested": {"ok": True, "xs": [1, "a"]}}, {"nested": {"ok": True, "xs": [1, "a"]}}
+    )
+    assert not matches({"/nested": {"ok": True}}, {"nested": {"ok": True, "extra": 1}})
+    assert matches({"/gone": None}, {"gone": None}) and not matches({"/gone": None}, {})
+
+
+def test_an_expectation_counts_a_boolean_only_for_a_boolean() -> None:
+    from cardea.service.models import Expectation
+
+    flagged = Expectation(operation="mail.send", match={"/urgent": True})
+    assert matches(flagged.match, {"urgent": True})
+    assert not matches(flagged.match, {"urgent": 1})

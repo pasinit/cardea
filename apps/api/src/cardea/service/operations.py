@@ -62,6 +62,8 @@ RESERVED_PREFIXES = (
     "runs.",
     # Built-in approval operations (ADR-036 slice 4).
     "approvals.",
+    # Built-in objective operations (ADR-045).
+    "objectives.",
 )
 BUILTIN_PREFIXES = ("mailbox.", "runs.", "vcs.refresh")
 # Room in a receipt's 64 KiB result document for the output and its wrapper keys.
@@ -500,12 +502,14 @@ class Registry:
         from cardea.service.approval_requests import DECIDE_DESCRIPTOR
         from cardea.service.artifact_claims import DESCRIPTORS as CLAIMS
         from cardea.service.board import DESCRIPTORS as BOARD
+        from cardea.service.objectives import DESCRIPTORS as OBJECTIVES
         from cardea.service.records import DESCRIPTORS
 
-        # Built-in record (ADR-034) and approval (ADR-036) operations are always installed;
-        # the kernel binds their handlers, so they are not entry points.
+        # Built-in record (ADR-034), approval (ADR-036), board and objective (ADR-045)
+        # operations are always installed; the kernel binds their handlers, so they are not
+        # entry points.
         self.descriptors: dict[str, OperationDescriptor] = {
-            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD, *CLAIMS)
+            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD, *CLAIMS, *OBJECTIVES)
         }
         for descriptor in descriptors:
             if descriptor.name in self.descriptors:
@@ -646,13 +650,23 @@ class Registry:
             # grants (ADR-034) name collections, which are documents checked at each call;
             # mail grants name addresses, resolved when mail is sent. An approve grant
             # (ADR-036) names an installed operation; a board grant names an action of the
-            # board and a claims grant one of the artifact claims (ADR-044).
+            # board, a claims grant one of the artifact claims (ADR-044) and an objectives
+            # grant an action on objectives (ADR-045).
             if grant.startswith(APPROVE_GRANT_PREFIX):
                 resource = grant.removeprefix(APPROVE_GRANT_PREFIX)
                 if not resource.startswith(RECORD_GRANT_PREFIX):
                     self.get(resource)
             elif grant not in KERNEL_RIGHTS and not grant.startswith(
-                ("harness:", "mail:", "repo:", "http:", "board:", "claims:", RECORD_GRANT_PREFIX)
+                (
+                    "harness:",
+                    "mail:",
+                    "repo:",
+                    "http:",
+                    "board:",
+                    "claims:",
+                    "objectives:",
+                    RECORD_GRANT_PREFIX,
+                )
             ):
                 self.get(grant)
 

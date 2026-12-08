@@ -307,6 +307,7 @@ def test_m1_restore_migrates_charges_without_rewriting_receipt(
             "SELECT snapshot FROM operations WHERE task_id=?", (task,)
         ).scalar_one()
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
+        conn.exec_driver_sql("DROP INDEX operations_succeeded_by_name")
         for table in (
             "receipt_export_cursor",
             "run_commands",
@@ -315,6 +316,8 @@ def test_m1_restore_migrates_charges_without_rewriting_receipt(
             "model_calls",
             "egress_calls",
             "artifact_claims",
+            "objective_rounds",
+            "objectives",
             "board_fts",
             "board_markers",
             "board_owner_marker",
@@ -387,6 +390,7 @@ def test_failed_m2_migration_is_atomic(kernel: Kernel) -> None:
 
     with kernel.database.engine.begin() as conn:
         conn.exec_driver_sql("DROP INDEX task_bindings_by_agent")
+        conn.exec_driver_sql("DROP INDEX operations_succeeded_by_name")
         for table in (
             "receipt_export_cursor",
             "run_commands",
@@ -395,6 +399,8 @@ def test_failed_m2_migration_is_atomic(kernel: Kernel) -> None:
             "model_calls",
             "egress_calls",
             "artifact_claims",
+            "objective_rounds",
+            "objectives",
             "board_fts",
             "board_markers",
             "board_owner_marker",

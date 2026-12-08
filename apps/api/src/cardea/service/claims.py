@@ -106,9 +106,10 @@ def mark_progress(conn: sa.Connection, holder: str, at: datetime) -> int:
     return len(rows)
 
 
-# Coordination is not progress on claimed work: mail and the shared records are how members
-# talk about work, so only a write to the claimed record itself counts among them.
-COORDINATION = ("mailbox.", "records.", "claims.")
+# Coordination is not progress on claimed work: mail, the shared records, artifact claims and
+# the objectives are how members talk about work, so only a write to the claimed record itself
+# counts among them.
+COORDINATION = ("mailbox.", "records.", "claims.", "objectives.")
 RECORD_WRITES = frozenset({"records.update", "records.transition"})
 
 

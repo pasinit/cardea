@@ -86,7 +86,20 @@ Checked 2026-12-08.
 ## Implementation status
 
 - **Selected:** this decision.
-- **Implemented:** not yet.
+- **Implemented (2026-12-08, portable tests only):** all of the decision and its eight acceptance tests, in `cardea.service.objectives` and migration `m35_objectives`.
+  - The tables, the states and the criteria (`receipt`, `record`, `judged`); the owner's HTTP routes (`POST /v0.2/objectives`, `POST /v0.2/objectives/{id}/cancel`, `GET /v0.2/objectives/{id}`); the built-in operations `objectives.get|list|create|submit|verdict` with the grants `objectives:read|create|submit|verdict`; the right `objectives.manage`.
+  - The journal events `cardea.objective.submitted` and `cardea.objective.verdict` (the submitter, or the verifier, as `actor`, and the `verifier` attribute for a trigger's filter), the kernel mail to the submitter, the deadline sweep on the minute tick, and the optional `verifier` pool of the team kit.
+  - Acceptance tests 1 to 8 are `test_1_…` to `test_8_…` in `apps/api/tests/service/test_objectives.py`; the team kit is tested in `test_team_kit.py`.
+  - **Added by the implementation:**
+    - Byte caps on a definition (20 KiB), a submission (6 KiB) and a verdict (12 KiB), measured with the kernel's `canonical_json`, the measure of a receipt's document (it escapes non-ASCII text, so an emoji counts 12 bytes). An operation's output is checked, and long text clipped (`truncated: true`), before its transaction commits, so a call that could not return its result changes nothing. `objectives.list` pages by size.
+    - `max_rounds` of at most 6; at most 32 children per objective and 3 levels.
+    - A verdict after its deadline is refused (`verdict_late`) and the next tick fails the round. A cancelled objective's open round closes with a `cardea.objective.verdict` event (outcome `cancelled`) and mail to its submitter.
+    - The verifier pool must hold `objectives:verdict`, and an instance lead must be a member of one of the owner's groups.
+    - A run started by a `cardea.objective.submitted` event decides only that objective and round (`verdict_not_woken`); a run started another way is bound by its pool and grants alone.
+    - `objectives.get` and `objectives.list` answer only to the parties: the lead (the agent, or a member of the lead pool), the verifier pool and the lead of an ancestor objective. Anyone else sees what an absent objective shows.
+    - A `receipt` criterion reads the successful receipts of its operation through the index `operations_succeeded_by_name`, newest first and page by page, until it has the count it needs or the receipts since the objective was created run out; it runs before the transaction that decides the round. Boolean and number values are compared as JSON types (`matches`, which run expectations share).
+    - An `objectives.create` repeated by one run with the same parent and title returns the first child, and `client_key` makes `POST /v0.2/objectives` repeat-safe.
+  - **Not done:** the exporter adds nothing of its own, so a verdict is exported as the receipt of `objectives.verdict`, with no attributes for the criteria; the owner is not mailed when an objective passes or fails; cancelling an objective leaves its children as they are.
 - **Verified on Debian:** nothing.
 
 ## Revisit

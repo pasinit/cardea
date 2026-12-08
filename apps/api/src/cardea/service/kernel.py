@@ -54,6 +54,8 @@ from cardea.service.models import (
     CLAIMS_OPERATIONS,
     DEFAULT_MAX_TASK_REQUEST_BYTES,
     DISABLED_REQUEST_PREFIX,
+    OBJECTIVE_GRANT_PREFIX,
+    OBJECTIVE_OPERATIONS,
     RECORD_GRANT_PREFIX,
     RECORD_OPERATIONS,
     AgentRunRequest,
@@ -76,6 +78,7 @@ from cardea.service.models import (
     TriggerSpec,
     now,
 )
+from cardea.service.objectives import Objectives
 from cardea.service.operations import (
     KERNEL_RIGHTS,
     FollowOn,
@@ -177,6 +180,9 @@ def provision(
             continue
         elif rule.operation.startswith("claims:"):
             # Claims grants name an action on artifact claims (ADR-044).
+            continue
+        elif rule.operation.startswith(OBJECTIVE_GRANT_PREFIX):
+            # Objective grants name an action on objectives (ADR-045).
             continue
         elif rule.operation.startswith(RECORD_GRANT_PREFIX):
             # Collections are supervisor documents; a grant may precede its collection.
@@ -487,6 +493,8 @@ class Kernel:
         self.board = Board(database)
         # Built-in claims on artifacts (ADR-044), bound to this store.
         self.artifact_claims = ArtifactClaims(database)
+        # Built-in objective operations (ADR-045), bound to this store.
+        self.objectives = Objectives(database, self.operations)
         self.recent_runs = context_sources.RecentRuns(database)
         # Installed agent harnesses (ADR-033). A lone `session` is the ADR-027 configuration,
         # served as the implicit `claude-sdk` entry so there is one code path.
@@ -710,6 +718,8 @@ class Kernel:
             return self.board.reconciler(name)
         if name in CLAIMS_OPERATIONS:
             return self.artifact_claims.reconciler(name)
+        if name in OBJECTIVE_OPERATIONS:
+            return self.objectives.reconciler(name)
         if name in APPROVAL_OPERATIONS:
             return approval_requests.decide_reconciler(self)
         binding = self.operations.get(name).cardea
@@ -744,6 +754,8 @@ class Kernel:
             return self._gated(self.board.handler(name), name)
         if name in CLAIMS_OPERATIONS:
             return self.artifact_claims.handler(name)
+        if name in OBJECTIVE_OPERATIONS:
+            return self.objectives.handler(name)
         if name == context_sources.RECENT:
             return self.recent_runs.handler
         if name in APPROVAL_OPERATIONS:

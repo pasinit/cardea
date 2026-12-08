@@ -27,6 +27,7 @@ from cardea.service import (
     host_operations,
     mailbox,
     needs_owner,
+    objectives,
     pages,
     records,
     spend,
@@ -87,6 +88,7 @@ from cardea.service.responses import (
     MailboxPage,
     MessageSent,
     NeedsOwner,
+    ObjectiveView,
     OperationCatalog,
     OperationView,
     OwnerDecided,
@@ -138,6 +140,7 @@ Namespace = Annotated[str, Query(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 ITEM = f"^{COLLECTION_NAME}/[A-Za-z0-9][A-Za-z0-9._:-]{{0,127}}$"
 CollectionPath = Annotated[str, Path(pattern=f"^{COLLECTION_NAME}$")]
 ApprovalID = Annotated[str, Path(pattern=r"^req-[0-9a-f]{32}$")]
+ObjectiveID = Annotated[str, Path(pattern=r"^obj-[0-9a-f]{32}$")]
 
 
 DEFAULT_MAX_REQUEST_BYTES = 32768
@@ -610,6 +613,35 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
         with kernel.database.read() as conn:
             principal = proof.resolve(conn)
             return records.history(conn, principal, namespace, name, record_id, after, limit)
+
+    @app.post("/v0.2/objectives", response_model=ObjectiveView, status_code=201)
+    def create_objective(request: objectives.ObjectiveRequest, proof: Credential) -> dict[str, Any]:
+        """The owner sets an objective (ADR-045): acceptance criteria with at least one
+        observed, a lead, and the verifier pool that decides the judged ones. The caller and
+        the platform must hold `objectives.manage` in the namespace; the client key makes a
+        repeat return the objective already created."""
+        with kernel.database.engine.begin() as conn:
+            principal = proof.resolve(conn)
+            created = objectives.create_root(conn, principal, request, kernel.operations, now())
+        return {"schema_version": "0.2", **created}
+
+    @app.get("/v0.2/objectives/{objective_id}", response_model=ObjectiveView)
+    def get_objective(objective_id: ObjectiveID, proof: Credential) -> dict[str, Any]:
+        """An objective with its criteria, rounds and verdicts. Only its owner, its lead and
+        its verifier pool see it; anyone else gets 404."""
+        with kernel.database.read() as conn:
+            principal = proof.resolve(conn, allow_disabled=True)
+            found = objectives.read(conn, principal, objective_id)
+        return {"schema_version": "0.2", **found}
+
+    @app.post("/v0.2/objectives/{objective_id}/cancel", response_model=ObjectiveView)
+    def cancel_objective(objective_id: ObjectiveID, proof: Credential) -> dict[str, Any]:
+        """The owner withdraws an objective; a round still being verified closes as failed.
+        Repeating it changes nothing."""
+        with kernel.database.engine.begin() as conn:
+            principal = proof.resolve(conn)
+            cancelled = objectives.cancel(conn, principal, objective_id, now(), kernel.runtime_id)
+        return {"schema_version": "0.2", **cancelled}
 
     @app.delete("/v0.2/triggers/{trigger_id}", response_model=TriggerRemoved)
     def unschedule(trigger_id: TriggerPath, proof: Credential) -> dict[str, Any]:

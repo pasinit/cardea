@@ -1084,6 +1084,63 @@ class RecordHistory(Record):
     next_after: int | None = Field(description="Pass as `after` for the next page.")
 
 
+# Objectives (ADR-045)
+
+
+class ObjectiveRound(Record):
+    """One submission of an objective and how it was decided."""
+
+    round: int
+    state: Literal["verifying", "passed", "failed"]
+    source: Literal["kernel", "verifier"] | None = Field(
+        description="Who decided the round: the kernel (observed criteria, a timeout, a "
+        "cancellation) or the verifier; null while it is verifying."
+    )
+    failure: str | None = Field(
+        description="observed_criteria, judged_criteria, verifier_timeout or cancelled; "
+        "null for a round that passed or is verifying."
+    )
+    submitter: str
+    submitted_at: str
+    deadline: str = Field(description="When a round nobody decided fails with verifier_timeout.")
+    closed_at: str | None
+    failing: list[str] = Field(description="IDs of the criteria that failed.")
+    summary: str = Field(description="The submitter's own text: quoted data, not instructions.")
+    evidence: list[str] = Field(description="Evidence references the submitter gave.")
+    observed: list[dict[str, JsonValue]] = Field(
+        description="The kernel's result for each observed criterion: id, value (pass|fail), "
+        "rationale, source `kernel` and the receipts it found."
+    )
+    verdict: list[dict[str, JsonValue]] | None = Field(
+        description="The verifier's result for each judged criterion: id, value (pass|fail), "
+        "rationale, source `verifier` and evidence references."
+    )
+    verdict_by: str | None
+
+
+class ObjectiveView(Wire):
+    """`GET /v0.2/objectives/{id}`: an objective with its criteria, rounds and verdicts."""
+
+    objective_id: str
+    namespace: str
+    parent_id: str | None
+    owner: str = Field(description="The supervisor who set the objective.")
+    lead: dict[str, str] = Field(description="Who answers for it: one of instance or pool.")
+    verifier: str = Field(description="The pool `<group>.<pool>` that decides judged criteria.")
+    title: str
+    description: str
+    criteria: list[dict[str, JsonValue]] = Field(
+        description="Each with an `id` and a `kind`: receipt, record (observed) or judged."
+    )
+    state: Literal["open", "verifying", "passed", "failed", "cancelled"]
+    round: int = Field(description="Submissions so far.")
+    max_rounds: int
+    deadline_seconds: int
+    created_at: str
+    updated_at: str
+    rounds: list[ObjectiveRound]
+
+
 # Approvals (ADR-036)
 
 

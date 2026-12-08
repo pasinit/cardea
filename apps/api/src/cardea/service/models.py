@@ -48,6 +48,8 @@ Right = Literal[
     "tasks.schedule",
     # Supervisor-managed agent groups and collections (ADR-034).
     "groups.manage",
+    # Create and cancel objectives with acceptance criteria and a verifier (ADR-045).
+    "objectives.manage",
 ]
 
 # An installed agent harness (ADR-033) and a provider model id it may run.
@@ -139,9 +141,30 @@ ClaimsGrant = Annotated[str, Field(strict=True, pattern=r"^claims:(read|acquire|
 CLAIMS_OPERATIONS: frozenset[str] = frozenset(
     {"claims.acquire", "claims.release", "claims.list", "claims.force_release"}
 )
+# The objective operations (ADR-045). Their authority is the grant `objectives:read`,
+# `objectives:create`, `objectives:submit` or `objectives:verdict` under the live ceiling,
+# checked at every call; the operation name itself is not a grant. Creating and cancelling
+# a root objective is the owner's HTTP route and needs the right `objectives.manage`.
+OBJECTIVE_GRANT_PREFIX = "objectives:"
+ObjectiveGrant = Annotated[
+    str, Field(strict=True, pattern=r"^objectives:(read|create|submit|verdict)$")
+]
+OBJECTIVE_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "objectives.get",
+        "objectives.list",
+        "objectives.create",
+        "objectives.submit",
+        "objectives.verdict",
+    }
+)
 # Built-in operations whose name is not itself a grant.
 BUILTIN_OPERATIONS: frozenset[str] = (
-    RECORD_OPERATIONS | APPROVAL_OPERATIONS | BOARD_OPERATIONS | CLAIMS_OPERATIONS
+    RECORD_OPERATIONS
+    | APPROVAL_OPERATIONS
+    | BOARD_OPERATIONS
+    | CLAIMS_OPERATIONS
+    | OBJECTIVE_OPERATIONS
 )
 
 
@@ -174,6 +197,7 @@ Grant = (
     | HttpGrant
     | BoardGrant
     | ClaimsGrant
+    | ObjectiveGrant
 )
 RepoAlias = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,63}$")]
 
@@ -350,6 +374,9 @@ class OperationTaskRequest(TaskRequest):
         elif self.operation in CLAIMS_OPERATIONS:
             if not any(g.startswith(CLAIMS_GRANT_PREFIX) for g in self.grants):
                 raise ValueError("Claims operations require a claims:<action> grant")
+        elif self.operation in OBJECTIVE_OPERATIONS:
+            if not any(g.startswith(OBJECTIVE_GRANT_PREFIX) for g in self.grants):
+                raise ValueError("Objective operations require an objectives:<action> grant")
         elif self.operation not in self.grants:
             raise ValueError("Installed operation requires an explicit grant")
         return self
@@ -372,15 +399,32 @@ def omit_unset(document: Any, *keys: str) -> Any:
     return document
 
 
+def same_value(actual: object, expected: object) -> bool:
+    """JSON equality with types kept apart: a boolean equals only a boolean (Python's
+    `1 == True` is not JSON's), numbers compare numerically, containers member by member."""
+    if isinstance(actual, bool) or isinstance(expected, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            same_value(actual[key], expected[key]) for key in actual
+        )
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            same_value(a, e) for a, e in zip(actual, expected, strict=True)
+        )
+    return bool(actual == expected)
+
+
 def matches(match: Mapping[str, Any] | None, arguments: object) -> bool:
-    """Whether a call's arguments have the exact values an expectation names (RFC 6901)."""
+    """Whether a call's arguments have the exact values an expectation names (RFC 6901),
+    compared as JSON values (`same_value`)."""
     if not match:
         return True
     if not isinstance(arguments, dict):
         return False
     for pointer, expected in match.items():
         try:
-            if jsonpointer.resolve_pointer(arguments, pointer) != expected:
+            if not same_value(jsonpointer.resolve_pointer(arguments, pointer), expected):
                 return False
         except jsonpointer.JsonPointerException:
             return False
