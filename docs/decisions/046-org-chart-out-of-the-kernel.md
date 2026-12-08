@@ -1,0 +1,115 @@
+# ADR-046: The Org Chart Moves Out of the Kernel
+
+- **Date / owner / milestones:** 2026-12-08; kernel and service maintainers. Amends the shared records and state machines of [ADR-034](034-agent-groups-and-shared-records.md) (decisions 2 and 3, and the turn, reminder and owner amendments of 2026-12-05 and 2026-12-06). Part of the swarm direction: the kernel offers primitives (objectives, claims, records, mail, receipts, budgets), and a lead agent, or a team kit, decides how work is organised.
+- **Status:** selected. Implementation and verification are tracked in [Implementation status](#implementation-status).
+- **Affected components:** [operation broker](../components/operation-broker.md), the team kit (`deploy/team-kit`).
+
+## Requirement
+
+ADR-034 says the kernel "contains no workflow vocabulary. It has no roles, reviews, assignments, orders or states of its own". Since then, several amendments put one team's process into kernel code:
+
+| Kernel code | Team process it hardcodes |
+|---|---|
+| `waiting.py` | The roles `dev`, `ux`, `pe`, `tl`, `owner` and `merger`. The collection `work` and its states. Review order: the item's `required_reviewers`, defaulting to `tl`. `REQUEST_CHANGES` goes to `dev`; the last approval goes to `merger`. A role is read from a pool's name suffix. |
+| `operation_runtime.py` | `vcs.open_change`, `vcs.push_branch` and `vcs.review` move the turn. |
+| `records.py` | A transition citing `vcs.hand_over` into `in_review` restarts review. |
+| `turns.py` | Hourly reminders, at most six, for `work` items waiting on `tl`, `pe` or `ux`. They wake the pool named like the role. |
+| `needs_owner.py` | The owner's queue is `work` items waiting on `owner`. Mock detection (`mock v<N>` in the title, `mock_version`, `mock_url`). Decisions are written to the `decisions` collection titled `Mock approved: <record_id> v<N>`. Afterwards the turn passes to `tl`. |
+| `owner_notice.py` | Emails the owner about `work` items waiting on `owner`. |
+| `responses.py` | `waiting_on` is a closed enum of those six roles. |
+
+A team organised differently cannot use any of this, and a lead agent that splits an objective its own way gets none of it. A swarm must be able to choose its own organisation.
+
+1. **No workflow vocabulary in kernel code.** No role names, no collection names, no operation names of an operations package, no title patterns. The kernel keeps the mechanisms, and a collection's configuration names everything.
+2. **The same behaviour for today's teams.** A team kit configuration reproduces exactly what the deployed teams have today:
+   - the turn moves on the same events;
+   - the same reminders fire;
+   - the owner's queue, decision titles and notices are unchanged.
+
+   An existing store keeps working across the upgrade without a re-apply.
+3. **Configuration is checked when applied.** A turn configuration that names unknown states, values or fields is refused at apply, like the rest of a collection.
+
+**Trust boundary.** Unchanged. Turn configuration is supervisor-applied collection configuration (ADR-034). Nothing in it grants authority: it only says which data fields the kernel writes when events it already records happen.
+
+**Acceptance tests.**
+1. With the team kit's configuration, every existing test of turns, reminders, the owner's queue, owner decisions and owner notices passes unchanged.
+2. A collection with a different turn configuration (other values, other operations, other pools, no owner) behaves per its configuration; nothing refers to `work`, `tl` or `vcs.*`.
+3. A collection without a turn configuration gets no turn fields, reminders or owner queue.
+4. Apply refuses a turn configuration that names an unknown state, a value outside `values`, a field outside the collection's schema or a pool name that is not an identifier.
+5. An upgraded store whose `work` collection predates this change keeps its turn behaviour (migration).
+6. No kernel module outside the migration names `work`, `decisions`, `tl`, `pe`, `ux`, `dev`, `owner`, `merger`, `mock` or a `vcs.*` operation in turn, reminder or owner code. A test greps for them.
+
+## Candidates and primary evidence
+
+Checked 2026-12-08. The question is whether a standard or an engine should carry the configurable part, or whether ADR-034's configured state machines should be extended.
+
+| Candidate | What it offers | Fit |
+|---|---|---|
+| [SCXML](https://www.w3.org/TR/scxml/) (W3C Recommendation, 2015) | Statecharts with events, guarded transitions and `<assign>` to a data model. | **Semantics borrowed.** A turn rule is an event-triggered assignment to the record's data, as SCXML's `<transition event>` with `<assign>`. The collection's state machine is already flat and configured (ADR-034 decision 3); a statechart interpreter would replace it, not extend it. |
+| [BPMN 2.0](https://www.omg.org/spec/BPMN/2.0.2/) engines: [SpiffWorkflow](https://github.com/sartography/SpiffWorkflow) (Python, LGPL-3.0), [Camunda](https://camunda.com/) and [Flowable](https://www.flowable.com/) (JVM) | Full process engines: user tasks, lanes (roles), timers and their own persistence. | **Rejected for this change.** Adopting one moves state ownership out of the kernel store and transactions. ADR-021's process-engine question stays open for company processes. Turns here are a few fields on records the kernel already owns. |
+| [Serverless Workflow](https://serverlessworkflow.io/) (CNCF) | A DSL for orchestrating functions and events. | **Rejected.** It orchestrates calls, and the kernel's calls are already receipted operations; it has no notion of a record's turn. |
+| GitHub [required reviews](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-pull-request-reviews-before-merging) and [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) | An approval chain: required approvers, approvals recorded, a change request dismissing an approval. | **Semantics adopted** for the approval chain: approvals collect per approver, a change request removes the requester's approval and returns the turn, completion passes the turn on. |
+| [CEL](https://github.com/google/cel-spec) (already used for guards, ADR-034 and ADR-036) | Expressions over records and arguments. | **Reused** for event matching (`match` with exact values, as ADR-029). No new expression language. |
+
+## Decision
+
+1. **A `turn` block on a collection** (`CollectionSpec.turn`, the model in `apps/api/src/cardea/service/turn_spec.py`), absent by default:
+   - **`values`**: the allowed turn values, identifiers, at most 16.
+   - **`live_states`**: states in which events move the turn. **`board_states`**: states in which boards show it. Both are subsets of the collection's states. A terminal state clears the turn, as today.
+   - **`hold_argument`** (default `waiting_on`): the transition argument that sets the turn directly (a hold or a question). It is validated against `values`.
+   - **`chain`**: an ordered approval chain.
+     - `required_field` (a list field in the item's data) and `default_required`: the approvers needed.
+     - `approved_field`: where approvals collect.
+     - `approver`: how the caller is named. `pool_suffix` is the last segment of its pool; it must be one of `values`.
+     - `start`: operations that restart the chain at the first required approver.
+     - `approve` and `request_changes`: an operation, plus exact `match` values on its arguments.
+     - `on_changes`: the value after a change request.
+     - `on_complete`: the value after the last approval.
+     - `restart`: a transition into a state that cites one of the given operations restarts the chain.
+
+     Semantics follow GitHub's required reviews.
+   - **`reminders`**:
+     - `pools` maps a turn value to a pool name;
+     - `every_seconds` and `max` set the cadence.
+
+     Each due interval wakes the first active member of that pool in the holder's group, as `turns.py` does today.
+   - **`owner`**:
+     - `value`: the turn value that means "the group's supervisor";
+     - `hand_to`: the value after an owner decision;
+     - `decisions_collection`: where decisions are written;
+     - `approval`: a `label`, `version_field`, `url_field` and `title_pattern`, for items that ask the owner to approve a versioned artifact.
+
+     Decision titles are `"<Label> approved: <record_id> v<N>"`, `"<Label> changes requested: <record_id> v<N>"` and `"Owner answer: <record_id>"`. With label `mock` they are exactly today's titles. Owner notices use `value` and `live_states`.
+2. **Kernel code reads the block.**
+   - `waiting`, `turns`, `needs_owner`, `owner_notice`, `operation_runtime`, `records`, `group_overview` and `team_status` take every name from the collection's `turn` block, never from constants.
+   - A settled operation that names a `record_id` moves that record's turn if its collection's chain lists the operation. Record IDs are unique across collections.
+   - `waiting_on` in responses is a string.
+3. **The team kit renders today's process** as the `work` collection's `turn` block:
+   - values `dev`, `ux`, `pe`, `tl`, `owner`, `merger`;
+   - the `vcs.*` chain;
+   - reminders for `tl`, `pe` and `ux`;
+   - owner `owner` with `hand_to: tl`, `decisions`, label `mock`.
+4. **Migration** (one revision): a stored collection named `work` whose states include `in_progress` and `in_review`, and which has no `turn` block, gets exactly that block. The migration is data; it is the only place the old names remain.
+
+## Integration
+
+- **Authority.** Unchanged; nothing in a turn block authorises anything.
+- **Compatibility.**
+  - The migration gives existing stores their behaviour.
+  - A collection spec without `turn` keeps its digest (the field is left out when absent).
+  - `waiting_on` widens from an enum to a string in responses, so clients that matched the enum still see the same values.
+- **Team kit.** Its instructions and CEL guards still name `tl`, `owner` and the rest. That is the team kit's own vocabulary, where it belongs.
+- **Not in this change.**
+  - The team kit's move to a lead plus workers working from objectives (ADR-045) is team-kit work, not kernel work.
+  - `team_status` still builds its "changes" section from `vcs.*` receipts. That is an operations package's vocabulary, not the org chart, and is left for a separate change.
+
+## Implementation status
+
+- **Selected:** this decision.
+- **Implemented:** not yet.
+- **Verified on Debian:** nothing.
+
+## Revisit
+
+- If a team needs turns on more than one field, or approval chains with quorums, extend `chain` rather than adding code paths.
+- If company processes need timers, lanes and human tasks across systems, revisit a BPMN engine under ADR-021.
