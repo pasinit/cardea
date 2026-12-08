@@ -18,7 +18,7 @@ Use `systemctl restart cardea-kernel` or reboot the host. DBOS recovers the **cu
 
 ## Upgrade
 
-The verified compatibility path is package `0.1.0-1` / schema `m4_001` to `0.1.0-2` / schema `m5_001`, keeping DBOS `3.0.0` and workflow version `cardea-m1-v1`. Later service schemas, up to the current head `m30_mailbox_dead_actions`, have portable migration tests only; no package upgrade across them has run on Debian (see the [Debian acceptance checklist](acceptance/debian-adr-034-037.md)). Arbitrary future dependencies, runtime versions and host versions require another fit test.
+The verified compatibility path is package `0.1.0-1` / schema `m4_001` to `0.1.0-2` / schema `m5_001`, keeping DBOS `3.0.0` and workflow version `cardea-m1-v1`. Later service schemas, up to the current head `m31_receipt_export`, have portable migration tests only; no package upgrade across them has run on Debian (see the [Debian acceptance checklist](acceptance/debian-adr-034-037.md)). Arbitrary future dependencies, runtime versions and host versions require another fit test.
 
 1. Arrange a maintenance window, stop admissions and reconcile outstanding work. Stop with `systemctl stop cardea-kernel`.
 2. As `cardea-kernel`, run `cardea backup /private/path/pre-upgrade.sqlite3 --config /etc/cardea/config.json`. The destination must not already exist.
@@ -243,6 +243,73 @@ The `cardea-email-ops` package installs `email.send`, which lets an agent role e
   - **IMAP reads.** IMAP fetches only messages whose `From` names a configured address. AgentMail opens only those in full.
 - **Mailbox access.** With SMTP/IMAP, the operation reads only messages whose `In-Reply-To` or `References` name a Cardea Message-ID, in a folder opened read-only, and never changes a flag. A mailbox or app password usually grants the whole mailbox, so that narrowing is the only guard: prefer a dedicated mailbox. AgentMail gives the team its own inbox.
 - **Recovery.** An interrupted send is `outcome_unknown`. The reconciler looks for it at the provider without sending: by its label with AgentMail, or in `sent_folder` with IMAP. Without a `sent_folder`, an interrupted SMTP send stays uncertain until you settle it by hand.
+
+## Receipt export to MLflow (ADR-041)
+
+The kernel can export each settled operation receipt as one OpenTelemetry trace over OTLP/HTTP, so that a self-hosted MLflow server can run LLM judges on it ([ADR-041](decisions/041-receipt-trace-export-and-gate-judges.md)). This is quality monitoring only: export never blocks or changes a call, and nothing a judge writes reaches grants, approvals or task state. Configure it under `receipt_export` in the service configuration:
+
+```json
+"receipt_export": {
+  "endpoint": "http://127.0.0.1:5000/v1/traces",
+  "headers": {"x-mlflow-experiment-id": "<experiment id>"},
+  "authorization_file": null,
+  "include_content": false,
+  "content_bytes": 4096,
+  "mlflow_trace_tags": true,
+  "batch": 200,
+  "timeout_seconds": 5
+}
+```
+
+- **Off by default.** Without `receipt_export` nothing is exported. The minute tick sends up to `batch` (1–1000) receipts after the existing trigger, journal, approval and window steps, so a slow or failing export never delays them. A failure is logged as `receipt export failed` (or `read failed`, `skipped`) with the exception's class name only, never its message, and retried on the next tick. A pass still running when the next tick fires makes that tick skip.
+- **Endpoint.** `https`, or `http` to `127.0.0.1`, `::1` or `localhost` only. The URL takes no credentials, query or fragment. `headers` are plain headers (at most 8). An `Authorization` header is refused there: put its whole value in `authorization_file`, a private file (mode `0600`, owned by the kernel account) that is checked at startup like other private files.
+- **Content is opt-in.** By default a trace carries metadata only. `include_content: true` adds each call's arguments and result, and the run's objective, each capped at `content_bytes` (256–16384). That content is then also visible to the judge's model provider.
+- **Trace tags.** With `mlflow_trace_tags: true`, every `cardea.*` dimension (operation, effect class, namespace, group, pool, agent, model and the rest) also becomes a filterable MLflow trace tag, for example `` tags.`cardea.agent.pool` = 'web-team.dev' ``.
+- **Dependencies.** Export needs the pinned `opentelemetry-sdk` and `opentelemetry-exporter-otlp-proto-http` packages. The updater does not install new dependencies, so run `uv sync` in `apps/api` (or install the package release that carries them) before enabling export. If they are missing, the kernel logs `receipt_export_unavailable` once at startup and runs with export off.
+- **No backfill.** When export is first enabled, the exporter starts from the newest existing event. Receipts settled before then are never exported. Judging that history in batch with `mlflow.genai.evaluate` needs it exported some other way, which Cardea does not do.
+
+### Running MLflow next to the kernel
+
+Run a self-hosted MLflow server on the same host, bound to loopback, with a SQLite or PostgreSQL backend store:
+
+```sh
+MLFLOW_CRYPTO_KEK_PASSPHRASE=<private passphrase> \
+mlflow server --host 127.0.0.1 --port 5000 \
+  --backend-store-uri sqlite:////var/lib/mlflow/mlflow.db \
+  --default-artifact-root /var/lib/mlflow/artifacts
+```
+
+Create an experiment and point `endpoint` at `http://127.0.0.1:5000/v1/traces`, with its id in the `x-mlflow-experiment-id` header. Set `MLFLOW_CRYPTO_KEK_PASSPHRASE` on the MLflow server before creating any gateway secret. Without it, MLflow encrypts gateway keys with a default passphrase and logs a warning. Store the passphrase like any other host secret, outside the repository.
+
+### Judges
+
+Judges, their sampling and their model endpoints are MLflow configuration, not Cardea configuration.
+
+- **Gateway models only.** Automatic evaluation runs only judges whose model is an MLflow AI Gateway endpoint (`gateway:/<name>`). The provider key is stored encrypted in the MLflow server, never in Cardea. Create the gateway endpoint first (the fit scripts in [`experiments/receipt-export-fit`](../experiments/receipt-export-fit/README.md) show one way), then the judge:
+
+  ```python
+  from mlflow.genai.judges import make_judge
+  from mlflow.genai.scorers import ScorerSamplingConfig
+
+  judge = make_judge(
+      name="tool_call_quality",
+      instructions="... {{ inputs }} ... {{ outputs }} ...",
+      model="gateway:/<name>",
+      feedback_value_type=int,
+  )
+  registered = judge.register(experiment_id=experiment_id)
+  registered.start(
+      experiment_id=experiment_id,
+      sampling_config=ScorerSamplingConfig(
+          sample_rate=0.2,
+          filter_string="tags.`cardea.operation.effect` = 'effect'",
+      ),
+  )
+  ```
+
+  The filter needs `mlflow_trace_tags: true`.
+- **What they score.** One trace per receipt. The server runs started judges about once a minute, after a trace-completion buffer (300 s by default). A judge scores only traces that arrive after it is started; it never backfills. Filters match tag values as exported, so a state filter is lowercase: `` tags.`cardea.receipt.state` = 'failed' ``.
+- **Verdicts.** Each verdict is an MLflow assessment on the trace, in MLflow's own store. Cardea never reads them back.
 
 ## Error codes
 

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import jsonpointer  # type: ignore[import-untyped]  # ships no type information
@@ -666,6 +667,50 @@ class EventTriggers(Record):
     timestamp_tolerance_seconds: Annotated[int, Field(strict=True, ge=1, le=300)] = 300
 
 
+class ReceiptExport(Record):
+    """Settled receipts exported as OpenTelemetry spans for non-blocking judges (ADR-041).
+
+    Off unless configured. Export never blocks or changes a call: it reads the kernel's own
+    `operation.transitioned` events after they commit and sends them over OTLP/HTTP.
+    """
+
+    # OTLP/HTTP traces URL, for example a self-hosted MLflow server's `.../v1/traces`.
+    # `https`, or `http` to a loopback address only.
+    endpoint: Annotated[str, Field(min_length=8, max_length=2048)]
+    # Plain request headers, such as `x-mlflow-experiment-id`. Credentials never go here.
+    headers: Annotated[
+        dict[
+            Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{1,64}$")],
+            Annotated[str, Field(min_length=1, max_length=256, pattern=r"^[\x20-\x7e]+$")],
+        ],
+        Field(max_length=8),
+    ] = Field(default_factory=dict)
+    # Private file (0600, the service's) holding the whole `Authorization` header value.
+    authorization_file: Path | None = None
+    # Include each call's arguments and result (`gen_ai.tool.call.arguments|result`), and
+    # the run's objective, each capped at `content_bytes`. Off: metadata only.
+    include_content: Annotated[bool, Field(strict=True)] = False
+    content_bytes: Annotated[int, Field(strict=True, ge=256, le=16384)] = 4096
+    # Also set every `cardea.*` dimension as a root-span `mlflow.traceTag.<key>` attribute,
+    # which MLflow turns into a filterable trace tag.
+    mlflow_trace_tags: Annotated[bool, Field(strict=True)] = False
+    # Receipts sent per tick, and the OTLP request timeout.
+    batch: Annotated[int, Field(strict=True, ge=1, le=1000)] = 200
+    timeout_seconds: Annotated[float, Field(gt=0, le=30)] = 5.0
+
+    @model_validator(mode="after")
+    def safe_endpoint(self) -> Self:
+        parsed = urlsplit(self.endpoint)
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("receipt_export.endpoint takes no credentials, query or fragment")
+        loopback = parsed.hostname in {"127.0.0.1", "::1", "localhost"}
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and loopback):
+            raise ValueError("receipt_export.endpoint must be https, or http to loopback")
+        if any(name.lower() == "authorization" for name in self.headers):
+            raise ValueError("Put the Authorization value in receipt_export.authorization_file")
+        return self
+
+
 class ContentGateConfig(Record):
     """Host-owner configuration of the gate. Every file is private (0600, the service's)."""
 
@@ -722,6 +767,8 @@ class ServiceConfig(Record):
     # What may leave the host (ADR-037 decision 4); operations that send to a repository
     # host refuse every call while it is not configured.
     content_gate: ContentGateConfig | None = None
+    # Settled receipts as OTel spans for non-blocking quality judges (ADR-041); off if unset.
+    receipt_export: ReceiptExport | None = None
 
     @model_validator(mode="after")
     def one_harness_source(self) -> Self:

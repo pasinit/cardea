@@ -43,6 +43,7 @@ Each record states the requirement, the open-source candidates considered, fit e
 | [038](038-throwaway-test-environments.md) | Throwaway Test Environments for Agent Teams (accepted; process tier) |
 | [039](039-external-email-operations.md) | External Email Operations: `email.send` with AgentMail and SMTP/IMAP adapters, and kernel reply polling (implemented; portable tests only, live smoke step written but not run) |
 | [040](040-team-setup-command.md) | One Setup Command from a Fresh Debian Host to a Running Team (implemented; portable tests only; reuse evaluation provisional) |
+| [041](041-receipt-trace-export-and-gate-judges.md) | Receipt Trace Export and Judges at the Gates: settled receipts as OTLP spans, judged asynchronously in self-hosted MLflow (selected; implemented in part: the exporter; portable tests only) |
 
 **Verified on Debian** means a run on the supported Debian host, recorded as evidence in the ADR. The milestone ADRs up to ADR-019 record their own Debian evidence. From ADR-023 on, nothing is verified on Debian yet: "portable tests only" above means the tests pass on the development platforms and in CI, and nothing more. The [Debian acceptance checklist](../acceptance/debian-adr-034-037.md) lists what must run to verify ADR-034, ADR-035, ADR-036 and the ADR-023 amendment.
 

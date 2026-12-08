@@ -30,7 +30,7 @@ from cardea.service.database import Database, Fault, borrow, private_file, servi
 from cardea.service.host_runtime import HostRuntime
 from cardea.service.kernel import Kernel
 from cardea.service.logs import configure_logging
-from cardea.service.models import NetworkListener, ServiceConfig, now
+from cardea.service.models import NetworkListener, ReceiptExport, ServiceConfig, now
 from cardea.service.operation_runtime import OperationRuntime
 from cardea.service.operations import Registry
 from cardea.service.replies import ReplyPoller
@@ -102,6 +102,27 @@ def tls_context(network: NetworkListener) -> ssl.SSLContext:
     except (ssl.SSLError, ValueError):
         raise Fault("tls_configuration", "TLS certificate, key or CA is invalid", 500) from None
     return context
+
+
+def receipt_export(config: ServiceConfig) -> ReceiptExport | None:
+    """The export settings the kernel runs with (ADR-041).
+
+    The authorization file fails startup like every other private file. Missing OTel
+    packages (a host updated without `uv sync`) only turn export off: export is quality
+    monitoring, never a reason for the kernel to stop.
+    """
+    chosen = config.receipt_export
+    if chosen is None:
+        return None
+    if chosen.authorization_file is not None:
+        private_file(chosen.authorization_file)
+    try:
+        import opentelemetry.exporter.otlp.proto.http.trace_exporter  # noqa: F401
+        import opentelemetry.sdk.trace  # noqa: F401
+    except ImportError:
+        log.error("receipt export off", extra={"code": "receipt_export_unavailable"})
+        return None
+    return chosen
 
 
 def bind_network(host: str, port: int) -> socket.socket:
@@ -300,6 +321,7 @@ def serve(
             kernel.agent_tools = config.agent_tools
             kernel.event_triggers = config.event_triggers
             kernel.content_gate = config.content_gate
+            kernel.receipt_export = receipt_export(config)
             if config.agent_session:
                 kernel.session_limit = config.agent_session.concurrent_sessions
             elif harnesses is not None:
