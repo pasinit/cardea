@@ -1929,7 +1929,7 @@ def ready(
 
     try:
         kernel = connect(host)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - a status report answers, never raises
         return {"reached": False, "error": type(error).__name__}
     try:
         # Each check is bounded (8 s) and they run together; leave room beyond that.
@@ -1941,7 +1941,7 @@ def ready(
         }
     except ClientError as error:
         return {"reached": True, "status": error.status, "error": error.code}
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - a status report answers, never raises
         return {"reached": False, "error": type(error).__name__}
     finally:
         kernel.close()
@@ -1982,7 +1982,7 @@ def active_runs(host: dict[str, Any]) -> list[str]:
     raises: the kill switch must not depend on the kernel answering."""
     try:
         return running(overview(host))
-    except Exception:
+    except Exception:  # noqa: BLE001 - a status report answers, never raises
         return []
 
 
@@ -2071,7 +2071,7 @@ def pause(host: dict[str, Any], reason: str | None = None) -> list[str]:
     Afterwards the reason and the last failures are kept for `status`, best effort too."""
     try:
         before = overview(host)
-    except Exception:
+    except Exception:  # noqa: BLE001 - a status report answers, never raises
         before = {}
     runs = running(before)
     provision(host, paused=True)
@@ -2108,7 +2108,7 @@ def stop(host: dict[str, Any]) -> tuple[list[str], str | None]:
             kernel.request("DELETE", f"/groups/{group}", params={"namespace": namespace})
         finally:
             kernel.close()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - a status report answers, never raises
         problem = f"{type(error).__name__}: {error}"
     finally:
         provision(host, paused=True)
@@ -2169,8 +2169,10 @@ def status(host: dict[str, Any], today: date | None = None) -> list[str]:
         record = read_pause_record(host)
         since = f" since {record['paused_at']}" if record.get("paused_at") else ""
         return [
-            "team paused: the supervisor is disabled, so no run is admitted and the kernel "
-            "cancelled the runs that were unfinished when it was paused",
+            (
+                "team paused: the supervisor is disabled, so no run is admitted and the kernel "
+                "cancelled the runs that were unfinished when it was paused"
+            ),
             f"pause reason{since}: {record.get('reason') or 'not recorded'}",
             *tokens,
             *failure_lines(
@@ -2192,7 +2194,10 @@ def dashboard(host: dict[str, Any], port: int) -> None:
     namespace, group, _, _ = _names(host)
     kernel = client(host)
     try:
-        record: Callable[[], dict[str, Any]] = lambda: read_pause_record(host)  # noqa: E731
+
+        def record() -> dict[str, Any]:
+            return read_pause_record(host)
+
         page.serve(page.KernelBackend(kernel.request, namespace, group, record), port)
     finally:
         kernel.close()
