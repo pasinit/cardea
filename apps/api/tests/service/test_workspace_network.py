@@ -184,6 +184,50 @@ def test_a_confined_session_with_a_workspace_starts_in_the_workspace_profile() -
     ]
 
 
+def test_a_per_agent_cache_is_keyed_by_the_principal_the_helper_is_told_not_the_worker() -> None:
+    class AgentHost(WorkerHost):
+        def start_confined(
+            self,
+            job: str,
+            content: bytes,
+            deadline: float,
+            profile: str,
+            worker: str,
+            inputs: list[dict[str, str]] | None = None,
+            agent: str | None = None,
+        ) -> None:
+            super().start_confined(job, content, deadline, profile, worker)
+            self.starts[-1]["agent"] = agent
+
+    host = AgentHost()
+    host.outcome = finished({"output": {"text": "done", "success": True, "turns": 1}})
+    harness = confined(host)
+    host.installed["profiles"]["workspace"]["cache_per_agent"] = True
+    assert harness.workers.keys_cache_by_agent("workspace")
+    assert not harness.workers.keys_cache_by_agent("session")
+    assert not harness.workers.keys_cache_by_agent("missing")
+    space = HarnessWorkspace(repositories=("app",), upload_url="http://127.0.11.1:18211/objects")
+    asyncio.run(harness.run(harness_request(workspace=space, agent_id="eng.dev.0")))
+    # The session profile keeps one cache or none: it is not told, and nothing breaks for a
+    # host that does not take the argument.
+    asyncio.run(harness.run(harness_request(job_key="task-2:1", agent_id="eng.dev.0")))
+    asyncio.run(harness.run(harness_request(job_key="task-3:1", workspace=space)))
+    assert [(s["profile"], s["agent"]) for s in host.starts] == [
+        ("workspace", "eng.dev.0"),
+        ("session", None),
+        ("workspace", None),  # no principal: the helper refuses it for a per-agent profile
+    ]
+    # The principal reaches the helper only; the worker's own document does not carry it.
+    assert all("agent_id" not in s["payload"]["request"] for s in host.starts)
+
+
+def test_a_principal_is_one_directory_name_in_the_harness_request() -> None:
+    assert harness_request(agent_id="eng.dev:0-a").agent_id == "eng.dev:0-a"
+    for bad in ("", "..", "a/b", ".hidden", "a" * 129):
+        with pytest.raises(ValidationError):
+            harness_request(agent_id=bad)
+
+
 def test_a_workspace_run_listens_on_the_socket_the_helper_binds(
     kernel: Kernel, session: Any, sockets: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -191,12 +235,14 @@ def test_a_workspace_run_listens_on_the_socket_the_helper_binds(
     session reaches it by the address its profile bridges."""
     monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", sockets)
     seen: list[Any] = []
+    principals: list[str | None] = []
 
     class Session(ConfinedAgentSession):
         async def run(self, request: Any) -> HarnessResult:
             path = launcher.endpoint_socket(self.job(request.job_key))
             reply = over(path, "POST", "/mcp", request.mcp_token, json=LISTING, headers=ACCEPT)
             seen.append((request.mcp_url, path, reply.status_code, path.exists()))
+            principals.append(request.agent_id)
             return HarnessResult(text="done", success=True, turns=1)
 
     host = WorkerHost()
@@ -212,6 +258,8 @@ def test_a_workspace_run_listens_on_the_socket_the_helper_binds(
     assert url == f"http://{launcher.ENDPOINT_ADDRESS}:{launcher.ENDPOINT_PORT}/mcp"
     assert path.parent == sockets and status == 200 and existed
     assert not path.exists()  # removed with the attempt
+    # The attempt is told which agent principal it is, for a cache of that principal's own.
+    assert principals == ["agent"]
 
 
 @pytest.mark.loopback

@@ -2,6 +2,7 @@
 
 import configparser
 import json
+import os
 import re
 import shutil
 import socket
@@ -9,6 +10,7 @@ import ssl
 import subprocess
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography import x509
@@ -85,6 +87,27 @@ def test_worker_configuration_passes_the_helper_checks() -> None:
     assert git_workers
     for entry in git_workers:
         assert "/etc/ssl/certs" in entry["read_only"]
+
+
+def test_the_kit_workers_file_passes_the_helpers_whole_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Profiles and workers together, including that no profile shares a per-agent cache."""
+    path = tmp_path / "workers.json"
+    path.write_text((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    monkeypatch.setattr(launcher, "WORKERS_CONFIG", path)
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    real = Path.lstat
+
+    def owned_by_root(self: Path) -> os.stat_result:
+        info = real(self)
+        if self == path:
+            return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+        return info
+
+    monkeypatch.setattr(Path, "lstat", owned_by_root)
+    config = launcher.worker_config()
+    assert "workspace" in config["profiles"] and "agent-workspace" in config["workers"]
 
 
 def test_confined_config_names_an_installed_session_profile() -> None:
@@ -222,6 +245,12 @@ def test_proxy_config_is_standalone_and_denies_by_default() -> None:
         assert network in refused.split(), network
 
 
+def worker_env_links_copy(workers: dict[str, Any]) -> bool:
+    """The cache and the venv sit on different filesystems (host disk and the unit's tmpfs):
+    uv would warn on every install about hard links."""
+    return bool(workers["workers"]["agent-workspace"]["env"]["UV_LINK_MODE"] == "copy")
+
+
 def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -> None:
     """ADR-042: the model API and PyPI through a relay, a private loopback, the try profile's
     toolchain and a persistent cache, and the model's credential as the session profile has it."""
@@ -239,6 +268,14 @@ def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -
     assert network["policy"] == "workspace" and network["hosts"] == ["api.anthropic.com"]
     assert network["registries"] == ["pypi.org", "files.pythonhosted.org"]
     assert profile["cache"] == "workspace" and profile["jit"] is True
+    # Its cache is each agent's own, and never `try`'s: env.try is the gate (ADR-042).
+    assert profile["cache_per_agent"] is True
+    assert workers["profiles"]["try"]["cache"] != profile["cache"]
+    assert not workers["profiles"]["try"].get("cache_per_agent")
+    assert profile["cache"] not in {
+        p["cache"] for n, p in workers["profiles"].items() if n != "workspace" and "cache" in p
+    }
+    assert worker_env_links_copy(workers)
     # Until the model proxy replaces it (ADR-043), the same credential and host as `session`.
     session = workers["profiles"]["session"]
     assert profile["credential"] == session["credential"]

@@ -176,11 +176,17 @@ WORKSPACE_MB = (1, 8192)
 # A persistent tool cache (uv's packages, mypy's results) a profile may keep between jobs:
 # a host directory under CACHE_ROOT, owned by the worker account, bound writable at CACHE.
 # It only speeds jobs up; a job must not depend on what it holds.
+# A profile with `cache_per_agent` (ADR-042) keeps one such directory for each agent principal,
+# under CACHE_ROOT/<cache>/<agent>: a cache is code the next job runs, and uv does not support
+# a read-only one, so what one agent leaves in it must not reach another agent's sandbox.
 # Under the helper's own state directory: the only place it may write when it runs inside the
 # kernel service's namespace (ProtectSystem=strict leaves /var/cache read-only there).
 CACHE_ROOT = ROOT / "cache"
 CACHE = "/cache"
 CACHE_NAME = r"[a-z][a-z0-9-]{0,31}"
+# A per-agent cache's owner: an agent principal's identifier (cardea.kernel.models.Identifier).
+# No separator and no leading dot, so it is one directory name and never `.` or `..`.
+AGENT = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"
 # Packages of removed or older dependencies accumulate; past this a cache starts over empty,
 # which costs one cold job.
 CACHE_MAX_BYTES = 3 * 1024**3
@@ -267,6 +273,7 @@ def validate_profile(entry: object) -> dict[str, Any]:
         "workspace_mb",
         "inherit_workspace",
         "cache",
+        "cache_per_agent",
     }
     if not {*LIMITS, "network"} <= set(entry) <= {*LIMITS, "network", *optional}:
         raise ValueError("invalid_profile")
@@ -304,6 +311,9 @@ def validate_profile(entry: object) -> dict[str, Any]:
         raise ValueError("invalid_profile")
     cache = entry.get("cache")
     if cache is not None and (not isinstance(cache, str) or not re.fullmatch(CACHE_NAME, cache)):
+        raise ValueError("invalid_profile")
+    per_agent = entry.get("cache_per_agent", False)
+    if type(per_agent) is not bool or (per_agent and cache is None):
         raise ValueError("invalid_profile")
     concurrency = entry.get("concurrency", 1)
     if type(concurrency) is not int or not CONCURRENCY[0] <= concurrency <= CONCURRENCY[1]:
@@ -457,6 +467,13 @@ def worker_config() -> dict[str, Any]:
         raise ValueError("invalid_configuration")
     for entry in profiles.values():
         validate_profile(entry)
+    # A per-agent cache's directory holds the agents' own; another profile (above all `try`,
+    # whose runs are the gate) naming the same cache would share it with them.
+    shared = {
+        e["cache"] for e in profiles.values() if e.get("cache") and not e.get("cache_per_agent")
+    }
+    if any(e.get("cache_per_agent") and e["cache"] in shared for e in profiles.values()):
+        raise ValueError("invalid_configuration")
     for entry in workers.values():
         validate_worker(entry, profiles)
     return config
@@ -483,6 +500,8 @@ def installed_profiles() -> dict[str, Any]:
                 # Names only, never paths.
                 "credentials": sorted(entry.get("credentials") or {}),
                 "input_kb": entry.get("input_kb", 0),
+                # A job of such a profile names the agent principal whose cache it uses.
+                "cache_per_agent": entry.get("cache_per_agent", False),
                 "sha256": digest(entry),
             }
             for name, entry in config["profiles"].items()
@@ -516,10 +535,12 @@ def confined_command(
     worker: dict[str, Any],
     inputs: bool = False,
     workspace: Path | None = None,
+    agent: str | None = None,
 ) -> list[str]:
     """The M2 systemd + bubblewrap composition, parameterized only by host-owner values.
 
-    `workspace` is a host directory bound writable at `/work` (ADR-038 amendment)."""
+    `workspace` is a host directory bound writable at `/work` (ADR-038 amendment); `agent` the
+    principal whose cache a `cache_per_agent` profile binds at `/cache` (ADR-042)."""
     directory = ROOT / job
     unit = f"cardea-host-{job}.service"
     scratch = profile["scratch_mb"] * 1048576
@@ -598,7 +619,7 @@ def confined_command(
         binds += ["--bind", str(workspace), WORKSPACE]
         environment["CARDEA_WORKSPACE"] = WORKSPACE
     if profile.get("cache"):
-        binds += ["--bind", str(cache_dir(profile["cache"])), CACHE]
+        binds += ["--bind", str(cache_dir(profile["cache"], agent)), CACHE]
         environment |= {
             "XDG_CACHE_HOME": CACHE,
             "UV_CACHE_DIR": f"{CACHE}/uv",
@@ -1057,11 +1078,23 @@ def _size(path: Path) -> int:
     return total
 
 
-def cache_dir(name: str) -> Path:
-    """The profile's persistent cache directory, created private to the worker account."""
+def cache_dir(name: str, agent: str | None = None) -> Path:
+    """The profile's persistent cache directory, created private to the worker account.
+
+    With `agent` it is that principal's own, `<name>/<agent>` under a directory of root's that
+    others may only pass through; each starts over empty past `CACHE_MAX_BYTES`, as a profile's
+    single cache does."""
     account = pwd.getpwnam("cardea-worker")
     CACHE_ROOT.mkdir(mode=0o711, exist_ok=True)
     path = CACHE_ROOT / name
+    if agent is not None:
+        if path.is_symlink():
+            raise ValueError("unsafe_cache")
+        path.mkdir(mode=0o711, exist_ok=True)
+        if path.stat().st_uid != os.geteuid():
+            raise ValueError("unsafe_cache")
+        os.chmod(path, 0o711)
+        path /= agent
     if path.is_symlink():
         raise ValueError("unsafe_cache")
     if path.is_dir() and _size(path) > CACHE_MAX_BYTES:
@@ -1093,6 +1126,21 @@ def hand_over_workspace(work: Path) -> None:
     account = pwd.getpwnam("cardea-worker")
     os.chown(work, account.pw_uid, account.pw_gid, follow_symlinks=False)
     os.chmod(work, 0o700)
+
+
+def admit_agent(request: dict[str, Any], profile: dict[str, Any]) -> str | None:
+    """The agent principal a `cache_per_agent` job names, checked before anything starts.
+
+    Only such a profile takes one, and it always needs one: the cache is that principal's, so
+    the request must say whose, in a form that is one directory name."""
+    agent = request.get("agent")
+    if not profile.get("cache_per_agent"):
+        if agent is not None:
+            raise ValueError("agent_not_allowed")
+        return None
+    if not isinstance(agent, str) or not re.fullmatch(AGENT, agent):
+        raise ValueError("invalid_agent")
+    return agent
 
 
 def admit_endpoint(job: str, profile: dict[str, Any]) -> Path | None:
@@ -1327,6 +1375,7 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
         else {"action", "job", "input", "profile", "worker", "deadline"}
         | ({"inputs"} if "inputs" in request else set())
         | ({"workspace_from"} if "workspace_from" in request else set())
+        | ({"agent"} if "agent" in request else set())
         if action == "start_confined"
         else {"action", "job"}
     )
@@ -1353,6 +1402,7 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
         try:
             workspace = admit_workspace(job, request, profile)
             endpoint = admit_endpoint(job, profile)
+            agent = admit_agent(request, profile)
         except Exception as error:
             raise refusal(error) from error
         # The job may return at most its profile's `output_kb`, whatever the global ceiling.
@@ -1365,7 +1415,11 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
             hand_over_workspace(workspace)
         elif profile.get("workspace_mb"):
             workspace = make_workspace(directory, profile["workspace_mb"])
-        run(confined_command(job, request["deadline"], profile, worker, bool(staged), workspace))
+        run(
+            confined_command(
+                job, request["deadline"], profile, worker, bool(staged), workspace, agent
+            )
+        )
         return {"started": True}
     if action == "status":
         return status(job)

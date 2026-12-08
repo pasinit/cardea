@@ -27,6 +27,7 @@ import os
 import platform
 import shutil
 import socket
+import stat
 import threading
 import time
 import uuid
@@ -167,7 +168,12 @@ def write(root, files):
             stream.write(text)
 
 
-if name == "fixture":
+if name == "cache":
+    result["before"] = sorted(os.listdir("/cache"))
+    if argument["plant"]:
+        with open("/cache/planted", "w") as stream:
+            stream.write(argument["plant"])
+elif name == "fixture":
     root = "/tmp/fixture"
     write(root, argument["files"])
     env = {**os.environ, "PATH": "/usr/local/bin:/usr/bin", "HOME": "/tmp"}
@@ -357,7 +363,7 @@ SITE = {
 
 
 def inside_workspace(
-    name: str, worker: str = "workspace-probe", **arguments: Any
+    name: str, worker: str = "workspace-probe", agent: str = "eng.dev.0", **arguments: Any
 ) -> dict[str, Any]:
     """One probe in a `probe-workspace` unit, with the run's tool endpoint listening on the
     Unix socket the helper binds into it, as the kernel does for a session."""
@@ -396,6 +402,7 @@ def inside_workspace(
                 profile="probe-workspace",
                 worker=worker,
                 deadline=time.time() + 300,
+                agent=agent,
             )
         )
 
@@ -440,6 +447,24 @@ def test_a_fixture_project_installs_and_its_make_test_runs_in_the_workspace() ->
     seen = inside_workspace("fixture", "workspace-tools", files=FIXTURE)
     assert seen["returncode"] == 0, seen
     assert "fixture ran in the workspace" in seen["output"] and seen["cache"] > 0, seen
+
+
+@WORKSPACE
+def test_each_agent_has_a_cache_of_its_own_and_none_is_the_gates() -> None:
+    """ADR-042: a cache is code the next job runs, so what one agent leaves in it must not
+    reach another agent's sandbox, and `env.try`'s cache is never any of theirs."""
+    mine, other = (f"test-{uuid.uuid4().hex[:8]}" for _ in range(2))
+    first = inside_workspace("cache", "workspace-tools", agent=mine, plant="planted by me")
+    assert first["before"] == []
+    # The same principal finds its own file again; another sees an empty cache.
+    assert inside_workspace("cache", "workspace-tools", agent=mine, plant="")["before"] == [
+        "planted"
+    ]
+    assert inside_workspace("cache", "workspace-tools", agent=other, plant="")["before"] == []
+    base = launcher.CACHE_ROOT / "workspace"
+    assert (base / mine).is_dir() and (base / other).is_dir()
+    assert stat.S_IMODE(base.stat().st_mode) == 0o711 and not (base / "planted").exists()
+    assert launcher.CACHE_ROOT / "try" not in (base / mine).parents
 
 
 @WORKSPACE

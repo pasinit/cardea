@@ -18,6 +18,7 @@ A profile with `"policy": "workspace"` ([ADR-042](decisions/042-trust-at-the-wor
 
 - **Selection.** `agent_session.workspace_profile` and `workspace_worker` (or `confined.workspace` of a registry entry) name the profile for runs with a workspace. A run without one, and a host that names none, keep `session`.
 - **Refusals.** The helper refuses a start before staging when the attempt's socket is missing or not the kernel's own owner-only socket (`endpoint_socket_missing`, `unsafe_endpoint_socket`) or the profile's relay is not a root-made socket (`proxy_relay_missing`).
+- **Caches.** The profile keeps a `uv` and `mypy` cache for each agent principal (`cache_per_agent`; `/var/lib/cardea-host/cache/workspace/<agent id>`). A cache is code the next job runs, and uv has no read-only cache, so one agent's must not reach another's sandbox, and `env.try`'s (the gate) is never one of them. Each agent's directory is capped like any profile cache and starts over past the cap; the host owner removes a retired agent's directory. The helper refuses a start without a well-formed principal (`invalid_agent`) and a principal sent to a profile that does not key its cache by one (`agent_not_allowed`).
 - **Authority.** Unchanged. The session holds no repository credential, and what it runs in its workspace is its own claim: the merge gate still needs a passing `env.try` receipt for the head.
 
 ## Restart and reboot

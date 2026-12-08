@@ -51,7 +51,8 @@
       "installed": "six==1.16.0 through the proxy from PyPI",
       "output_in_same_call": "test_six (test_fixture.Fixture.test_six) ... ok",
       "persistent_cache_files_after_first_run": 17,
-      "python": "/usr/bin/python3 (UV_PYTHON_DOWNLOADS=never)"
+      "python": "/usr/bin/python3 (UV_PYTHON_DOWNLOADS=never)",
+      "cache": "the agent principal's own cache (/var/lib/cardea-host/cache/workspace/<agent id>)"
     },
     "acceptance_8_preview": {
       "serve": "exit 0, a server on the unit's 127.0.0.1",
@@ -65,7 +66,13 @@
       "other_port_on_127.0.11.1": "ConnectionRefusedError"
     },
     "cleanup": "no socat process, no cardea-host unit and no endpoint socket left after a job",
-    "two_units_at_once": "two workspace units ran the fixture's uv sync and make test at the same time against one relay, one squid port and one persistent cache: both exit 0"
+    "two_units_at_once": "two workspace units, for two agent principals, ran the fixture's uv sync and make test at the same time against one relay and one squid port, each filling its own cache (17 files each): both exit 0",
+    "per_agent_cache": {
+      "planted_by_agent_a": "a file written to /cache by one principal's unit is listed by that principal's next unit",
+      "seen_by_agent_b": "a different principal's unit lists an empty /cache",
+      "host_layout": "cache/workspace is root-owned 0711; cache/workspace/<agent id> is the worker account's 0700; the try profile's cache is not under it",
+      "bound": "each unit binds only its own principal's directory at /cache"
+    }
   },
   "not_tested": [
     "a model session through the relay (the VM has no model credential)",

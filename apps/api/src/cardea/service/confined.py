@@ -300,6 +300,12 @@ class Workers:
                 raise WorkerNotStarted(f"stopped before it started: {reason}")
             await asyncio.sleep(POLL_SECONDS)
 
+    def keys_cache_by_agent(self, profile: str) -> bool:
+        """Whether the profile keeps a cache for each agent principal (ADR-042): a job of it
+        names the principal to the helper."""
+        entry = self.installed().get("profiles", {}).get(profile, {})
+        return entry.get("cache_per_agent") is True
+
     def queue_timeout(self, profile: str) -> float:
         value = self.installed().get("profiles", {}).get(profile, {}).get("queue_timeout_seconds")
         return (
@@ -333,6 +339,7 @@ class Workers:
         watch: Watch | None = None,
         timeout_seconds: float | None = None,
         inputs: list[dict[str, str]] | None = None,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         """Wait for a profile slot, run, and return the worker's output."""
         status = await self.status_of(
@@ -344,6 +351,7 @@ class Workers:
             watch=watch,
             timeout_seconds=timeout_seconds,
             inputs=inputs,
+            agent=agent,
         )
         return _result(status)
 
@@ -360,6 +368,7 @@ class Workers:
         inputs: list[dict[str, str]] | None = None,
         workspace_from: str | None = None,
         keep: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         """Wait for a profile slot (bounded by the profile's queue timeout), then run.
 
@@ -378,7 +387,7 @@ class Workers:
             if timeout_seconds is not None:
                 deadline = min(deadline, time.time() + timeout_seconds)
             return await self._run(
-                job, payload, profile, worker, deadline, watch, inputs, workspace_from, keep
+                job, payload, profile, worker, deadline, watch, inputs, workspace_from, keep, agent
             )
         finally:
             if slot is not None:
@@ -395,12 +404,15 @@ class Workers:
         inputs: list[dict[str, str]] | None = None,
         workspace_from: str | None = None,
         keep: bool = False,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         content = json.dumps(payload, separators=(",", ":")).encode()
         # Only hosts that stage inputs are asked to: other hosts keep their signature.
         extra: dict[str, Any] = {"inputs": inputs} if inputs else {}
         if workspace_from is not None:
             extra["workspace_from"] = workspace_from
+        if agent is not None:
+            extra["agent"] = agent
         try:
             await asyncio.to_thread(
                 partial(self.host.start_confined, **extra), job, content, deadline, profile, worker
@@ -748,7 +760,7 @@ class ConfinedAgentSession:
                 {
                     "model": request.model or self.model,
                     "request": request.model_dump(
-                        mode="json", exclude={"model"}, exclude_none=True
+                        mode="json", exclude={"model", "agent_id"}, exclude_none=True
                     ),
                     **({"harness": self.settings} if self.settings is not None else {}),
                     **({"inputs": staged} if staged else {}),
@@ -757,6 +769,7 @@ class ConfinedAgentSession:
                 worker=worker,
                 deadline=time.time() + max(1.0, request.timeout_seconds),
                 inputs=files or None,
+                agent=request.agent_id if self.workers.keys_cache_by_agent(profile) else None,
             )
         except Fault as refused:
             activity.event("confined session refused", logging.WARNING, code=refused.code, job=job)

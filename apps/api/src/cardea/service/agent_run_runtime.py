@@ -869,6 +869,7 @@ class AgentRunRuntime:
                 timeout_seconds=timeout,
                 model=model or None,
                 job_key=f"{task_id}:{attempt}",
+                agent_id=request.agent_id,
                 traceparent=span.traceparent if (span := self.spans.get(task_id)) else "",
                 workspace=(
                     HarnessWorkspace(

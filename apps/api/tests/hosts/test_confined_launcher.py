@@ -1513,7 +1513,16 @@ def workspace_host(
     """The helper with a `workspace` profile whose relay is a socket of the test's own."""
     config = json.loads(json.dumps(CONFIG))
     config["profiles"]["workspace"] = {**WORKSPACE_PROFILE, "network": sockets.network()}
-    config["workers"]["agent-workspace"] = WORKSPACE_WORKER
+    # The same, with a cache of its own for each principal (ADR-042).
+    config["profiles"]["agented"] = {
+        **config["profiles"]["workspace"],
+        "cache": "agented",
+        "cache_per_agent": True,
+    }
+    config["workers"]["agent-workspace"] = {
+        **WORKSPACE_WORKER,
+        "profiles": ["workspace", "agented"],
+    }
     monkeypatch.setattr(launcher, "worker_config", lambda: config)
     monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=994, pw_gid=994))
     sockets.listen(sockets.relay, 0o660)
@@ -1754,3 +1763,163 @@ def test_the_profiles_report_a_workspace_relay_but_no_path_of_a_credential(
     reported = launcher.handle({"action": "profiles"})["profiles"]["workspace"]
     assert reported["network"] == sockets.network() and reported["credential"] is True
     assert "/etc/cardea/credentials" not in json.dumps(reported)
+
+
+# A cache for each agent principal (ADR-042): the cache is code the next job runs, and uv has no
+# read-only cache, so one agent's must not reach another's sandbox, and the gate's never.
+PER_AGENT = {**WORKSPACE_PROFILE, "cache": "workspace", "cache_per_agent": True}
+
+
+@pytest.fixture
+def cache_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[tuple[Path, int, int]]:
+    """A cache root of the test's own; returns what the helper handed to the worker account."""
+    monkeypatch.setattr(launcher, "CACHE_ROOT", tmp_path / "cache")
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=994, pw_gid=994))
+    owned: list[tuple[Path, int, int]] = []
+    monkeypatch.setattr(os, "chown", lambda p, u, g, **k: owned.append((Path(p), u, g)))
+    return owned
+
+
+def test_a_per_agent_profile_must_have_a_cache() -> None:
+    assert launcher.validate_profile(PER_AGENT) is PER_AGENT
+    for bad in (
+        {**WORKSPACE_PROFILE, "cache_per_agent": True},  # no cache to key
+        {**PER_AGENT, "cache_per_agent": "yes"},
+        {**PER_AGENT, "cache_per_agent": 1},
+    ):
+        with pytest.raises(ValueError, match="invalid_profile"):
+            launcher.validate_profile(bad)
+
+
+def test_no_profile_may_share_a_per_agent_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`try` is the gate: its cache is its own, and no other profile may name a per-agent
+    profile's cache and so share the directory of the agents' own."""
+
+    def installed(*profiles: dict[str, Any]) -> dict[str, Any]:
+        config = json.loads(json.dumps(CONFIG))
+        for index, profile in enumerate(profiles):
+            config["profiles"][f"cached-{index}"] = profile
+        path = tmp_path / f"workers-{len(profiles)}-{profiles[-1].get('cache')}.json"
+        path.write_text(json.dumps(config))
+        monkeypatch.setattr(launcher, "WORKERS_CONFIG", path)
+        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        real = Path.lstat
+
+        def owned_by_root(self: Path) -> os.stat_result:
+            info = real(self)
+            if self == path:
+                return os.stat_result((info.st_mode & ~0o022, *info[1:4], 0, *info[5:]))
+            return info
+
+        monkeypatch.setattr(Path, "lstat", owned_by_root)
+        return launcher.worker_config()
+
+    try_profile = {**FETCHING, "cache": "try"}
+    assert installed(try_profile, PER_AGENT)["profiles"]["cached-1"] == PER_AGENT
+    with pytest.raises(ValueError, match="invalid_configuration"):
+        installed({**FETCHING, "cache": "workspace"}, PER_AGENT)
+    # Two per-agent profiles may share one root of per-agent directories: both are keyed.
+    assert installed(PER_AGENT, {**PER_AGENT, "memory_mb": 2048})
+
+
+def test_a_per_agent_cache_is_one_private_directory_for_each_principal(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "cache"
+    first = launcher.cache_dir("workspace", "eng.dev.0")
+    second = launcher.cache_dir("workspace", "eng.dev.1")
+    gate = launcher.cache_dir("try")
+    assert first == root / "workspace" / "eng.dev.0" and second == root / "workspace/eng.dev.1"
+    # The gate's cache is nowhere under the agents'.
+    assert gate == root / "try" and root / "workspace" not in gate.parents
+    # Each principal's is the worker account's and private; the directory above is root's, to
+    # pass through only, and nothing is shared between two principals' directories.
+    assert cache_root == [(first, 994, 994), (second, 994, 994), (gate, 994, 994)]
+    assert stat.S_IMODE(first.stat().st_mode) == 0o700
+    assert stat.S_IMODE((root / "workspace").stat().st_mode) == 0o711
+    assert first != second and first not in second.parents and second not in first.parents
+    # Past the cap one principal starts over; the other's cache stays.
+    (first / "planted.whl").write_bytes(b"x" * 64)
+    (second / "kept.whl").write_bytes(b"x" * 8)
+    monkeypatch.setattr(launcher, "CACHE_MAX_BYTES", 32)
+    assert not (launcher.cache_dir("workspace", "eng.dev.0") / "planted.whl").exists()
+    assert (launcher.cache_dir("workspace", "eng.dev.1") / "kept.whl").exists()
+
+
+def test_a_per_agent_cache_is_not_followed_through_a_link_or_a_foreign_directory(
+    cache_root: list[tuple[Path, int, int]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "cache"
+    launcher.cache_dir("workspace", "a")
+    (root / "workspace" / "link").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("workspace", "link")
+    (root / "elsewhere").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("elsewhere", "a")
+    # A directory of the agents' caches that root does not own is not trusted either.
+    monkeypatch.setattr(os, "geteuid", lambda: os.getuid() + 1)
+    with pytest.raises(ValueError, match="unsafe_cache"):
+        launcher.cache_dir("workspace", "a")
+
+
+@pytest.mark.parametrize("agent", ["..", ".", "a/b", "../a", ".hidden", "", "a b", "a" * 129, 7])
+def test_a_per_agent_job_names_its_principal_as_one_directory_name(
+    workspace_host: list[list[str]], sockets: Sockets, agent: Any
+) -> None:
+    job = "1" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
+        launcher.handle(start(job, "agented", "agent-workspace", agent=agent))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+def test_a_per_agent_profile_needs_a_principal_and_no_other_profile_takes_one(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "2" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    with pytest.raises(launcher.Rejected, match="^invalid_agent$"):
+        launcher.handle(start(job, "agented", "agent-workspace"))
+    with pytest.raises(launcher.Rejected, match="^agent_not_allowed$"):
+        launcher.handle(start(job, "workspace", "agent-workspace", agent="eng.dev.0"))
+    with pytest.raises(launcher.Rejected, match="^agent_not_allowed$"):
+        launcher.handle(start("3" * 32, "session", "agent", agent="eng.dev.0"))
+    assert workspace_host == []
+
+
+def test_the_unit_binds_the_principals_cache_and_no_other(
+    workspace_host: list[list[str]],
+    sockets: Sockets,
+    cache_root: list[tuple[Path, int, int]],
+    tmp_path: Path,
+) -> None:
+    for number, agent in enumerate(("eng.dev.0", "eng.dev.1")):
+        job = f"{number}" * 32
+        sockets.listen(sockets.endpoints / f"{job}.sock")
+        assert launcher.handle(start(job, "agented", "agent-workspace", agent=agent)) == {
+            "started": True
+        }
+    first, second = workspace_host
+    for command, agent in ((first, "eng.dev.0"), (second, "eng.dev.1")):
+        source = str(tmp_path / "cache" / "agented" / agent)
+        at = command.index(source)
+        assert command[at - 1 : at + 2] == ["--bind", source, "/cache"]
+        env = environment(command)
+        assert env["UV_CACHE_DIR"] == "/cache/uv" and env["XDG_CACHE_HOME"] == "/cache"
+        # One principal's directory in each unit, never the root of them or a sibling.
+        assert sum(arg.startswith(str(tmp_path / "cache")) for arg in command) == 1
+    assert not (tmp_path / "cache" / "agented" / "eng.dev.0").samefile(
+        tmp_path / "cache" / "agented" / "eng.dev.1"
+    )
+
+
+def test_the_profiles_say_which_ones_key_their_cache_by_principal(
+    workspace_host: list[list[str]],
+) -> None:
+    reported = launcher.handle({"action": "profiles"})["profiles"]
+    assert reported["agented"]["cache_per_agent"] is True
+    assert reported["workspace"]["cache_per_agent"] is False
+    assert reported["session"]["cache_per_agent"] is False

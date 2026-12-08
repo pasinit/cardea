@@ -26,6 +26,7 @@
       "wall_seconds": 3600,
       "scratch_mb": 2048,
       "cache": "workspace",
+      "cache_per_agent": true,
       "input_kb": 2048,
       "output_kb": 64,
       "network": {
