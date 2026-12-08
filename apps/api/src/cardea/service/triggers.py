@@ -270,6 +270,11 @@ class Scheduler:
 
         # Group drains converge on the same clock (ADR-034 decision 1.5).
         reconcile_all(self.kernel, self.clock())
+        from cardea.service.objectives import upkeep as objective_upkeep
+
+        # Rounds nobody decided by their deadline fail on it (ADR-045 decision 6). Appended
+        # after the steps above: it runs inside this one DBOS step, so no step is added.
+        objective_upkeep(self.kernel, self.clock())
         return outcomes
 
     def _state(self, conn: sa.Connection, trigger_id: str) -> sa.RowMapping | None:

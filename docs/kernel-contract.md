@@ -155,6 +155,8 @@ A task budget limits model invocation count/tokens, steps, wall time, tool time,
 
 A trusted installed application verifier checks declared postconditions against actual artifacts or observed state. It runs with bounded authority/resources. The agent cannot select an always-successful verifier to validate itself. Model judgments may provide supplementary evidence but do not replace observable checks in the MVP.
 
+[ADR-045](decisions/045-objectives-and-verifier.md) applies this rule to a whole objective: the owner names an independent verifier pool, the kernel evaluates the observed criteria (receipts and records) itself and decides first, and the verifier decides only the judged criteria, never as the submitter, so a model judgment never stands alone.
+
 An agent run's `expect` entries ([ADR-029](decisions/029-supervisor-schedules-expectations-and-run-evidence.md)) count distinct applied effects. An entry may be `any_of` alternatives (met when one is met; exceeded only when all are exceeded), and any entry may `match` exact argument values by RFC 6901 pointer.
 
 ## Error Codes

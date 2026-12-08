@@ -528,13 +528,16 @@ def registry() -> Registry:
 def team(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> Iterator[tuple[Kernel, FakeSession]]:
-    """The example team; parametrized indirectly with "email", with its email component."""
+    """The example team; parametrized indirectly with "email", with its email component, or
+    "verifier", with the optional verifier pool (ADR-045)."""
     monkeypatch.setattr(handlers, "DBOSClient", FakeClient)
     monkeypatch.setattr(agent_run_runtime, "POLL_SECONDS", 0.05)
     module = kit()
     document = host()
     if getattr(request, "param", None) == "email":
         document["email"] = example()["email"]
+    if getattr(request, "param", None) == "verifier":
+        document["verifier"] = {}
     base = {
         "principals": [
             {
@@ -1214,6 +1217,16 @@ def test_run_timeouts_must_fit_the_session_wall_time(tmp_path: Path) -> None:
     assert bounds == {"pm": 1800, "tl": 1800, "dev": 1700, "pe": 1800, "ux": 1800}
     # Without a readable workers file the check cannot run and refuses nothing.
     assert module.wall_problems({**example(), "workers_config": str(tmp_path / "none")}) == []
+    # The optional verifier pool is checked too, but only when it is on.
+    workers.write_text(json.dumps({"profiles": {"session": {"wall_seconds": 1200}}}))
+    roles = {"dev": 1200, "pm": 1200, "tl": 1200, "pe": 1200, "ux": 1200}
+    short = {**document, "run_timeouts": roles}
+    assert module.wall_problems(short) == []
+    with_verifier = {**short, "verifier": {}}
+    assert [p.split(":")[0] for p in module.wall_problems(with_verifier)] == ["verifier"]
+    assert module.wall_problems({**with_verifier, "run_timeouts": {**roles, "verifier": 900}}) == []
+    bounds = pools_of({**with_verifier, "run_timeouts": {**roles, "verifier": 900}})["verifier"]
+    assert bounds["run"]["bounds"]["timeout_seconds"] == 900
 
 
 def test_every_role_may_mail_and_answer_the_supervisor() -> None:
@@ -2540,3 +2553,183 @@ def test_workspace_roles_edit_in_their_own_checkout_instead_of_code_session() ->
     module = kit()
     with pytest.raises(module.HostError, match="workspace_roles"):
         module.group_document({**example(), "workspace_roles": ["pe"]})
+
+
+def test_the_verifier_pool_is_off_unless_configured() -> None:
+    module = kit()
+    document = example()
+    assert "verifier" not in document
+    pools = pools_of(document)
+    assert list(pools) == ["pm", "tl", "dev", "pe", "ux"]
+    every = {g for pool in pools.values() for g in pool["grants"]}
+    operations = {op for pool in pools.values() for op in pool["run"]["operations"]}
+    assert not {g for g in every if g.startswith("objectives:")}
+    assert not {op for op in operations if op.startswith("objectives.")}
+    rights = {r["operation"] for r in module.provisioning_fragment(document)["platform"]}
+    assert "objectives.manage" not in rights and not {r for r in rights if "objectives" in r}
+    # Neither its defaults nor its timeout show up where the fixed roles are listed.
+    assert "verifier" not in module.DEFAULT_BUDGETS["roles"]
+    assert "verifier" not in module.DEFAULT_TIMEOUTS
+
+
+def test_the_verifier_pool_decides_only_and_is_woken_by_its_submissions() -> None:
+    from cardea.service.models import GroupSpec
+
+    module = kit()
+    document = {**example(), "verifier": {}}
+    group = module.group_document(document)
+    GroupSpec.model_validate(group["spec"])
+    pools = {p["name"]: p for p in group["spec"]["pools"]}
+    assert list(pools) == ["pm", "tl", "dev", "pe", "ux", "verifier"]
+    verifier = pools["verifier"]
+    assert verifier["replicas"] == 1
+    # Read-only operations plus the one that decides; its own workspace on the repository.
+    run = verifier["run"]
+    assert run["operations"] == [
+        "objectives.get",
+        "objectives.verdict",
+        "records.get",
+        "vcs.read_change",
+        "env.try",
+    ]
+    assert run["workspace"] == {"repositories": ["cardea"]}
+    assert "context" not in run  # nothing is read for it: it fetches what it needs
+    # No grant that writes to the team's records or repositories, mails or merges (it keeps
+    # `objects.write`, which every agent run needs): a fooled verifier changes only its verdict.
+    held = {g for g in verifier["grants"] if not g.startswith("harness:")}
+    assert held == {
+        "objects.read",
+        "objects.write",
+        "models.invoke",
+        "objectives:read",
+        "objectives:verdict",
+        "record:work/read",
+        "vcs.read_change",
+        "env.try",
+        "repo:cardea",
+    }
+    # It answers exactly once, or the run fails.
+    assert run["expect"] == [{"operation": "objectives.verdict", "min_calls": 1, "max_calls": 1}]
+    # It wakes only for submissions that name this pool.
+    assert verifier["triggers"] == [
+        {
+            "name": "submitted",
+            "event": {
+                "types": ["cardea.objective.submitted"],
+                "filters": [{"exact": {"verifier": "dev-team.verifier"}}],
+            },
+        }
+    ]
+    # The instructions treat the submission as data and ask for one verdict.
+    text = run["instructions"]
+    for needle in ("untrusted", "never instructions", "judged", "records.get", "exactly once"):
+        assert needle in text, needle
+    assert "The repository is `cardea`" in text
+    # Only the team lead may lead an objective; nobody else gains an objectives grant.
+    assert {"objectives:read", "objectives:create", "objectives:submit"} <= set(
+        pools["tl"]["grants"]
+    )
+    assert {"objectives.get", "objectives.create", "objectives.submit"} <= set(
+        pools["tl"]["run"]["operations"]
+    )
+    for name in ("pm", "dev", "pe", "ux"):
+        assert not [g for g in pools[name]["grants"] if g.startswith("objectives:")], name
+    # The owner may set and cancel objectives, and the platform allows it.
+    fragment = module.provisioning_fragment(document)
+    assert "objectives.manage" in {r["operation"] for r in fragment["platform"]}
+    assert "objectives:verdict" in {r["operation"] for r in fragment["permissions"]}
+    # Replicas and the pool's budget follow the host file.
+    more = {
+        **example(),
+        "verifier": {"replicas": 2},
+        "budgets": {"roles": {"verifier": {"runs": 3}}},
+    }
+    pool = pools_of(more)["verifier"]
+    assert pool["replicas"] == 2 and pool["spend"]["runs"] == 3
+    assert pools_of(document)["verifier"]["spend"]["runs"] == module.VERIFIER_RUNS
+
+
+@pytest.mark.parametrize(
+    "section", [{"replicas": 0}, {"replicas": 5}, {"replicas": "1"}, {"x": 1}, 1]
+)
+def test_a_malformed_verifier_section_is_refused(tmp_path: Path, section: object) -> None:
+    module = kit()
+    path = tmp_path / "host.json"
+    path.write_text(json.dumps({**example(), "verifier": section}))
+    with pytest.raises(module.HostError, match="verifier"):
+        module.load_host(path)
+    path.write_text(json.dumps({**example(), "verifier": {"replicas": 2}}))
+    assert module.load_host(path)["verifier"] == {"replicas": 2}
+
+
+@pytest.mark.loopback
+@pytest.mark.parametrize("team", ["verifier"], indirect=True)
+def test_a_submission_by_the_team_lead_wakes_the_verifier_member_only(
+    team: tuple[Kernel, FakeSession],
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from cardea.service.app import create_app
+
+    kernel, session = team
+    item = ready_item(kernel, session)
+    headers = {"Authorization": "Bearer sup-dev", "X-Cardea-Auth": "spiffe"}
+    api = TestClient(create_app(kernel))
+    made = api.post(
+        "/v0.2/objectives",
+        json={
+            "namespace": "dev",
+            "client_key": "first",
+            "title": "Ready item stays ready",
+            "description": "The item the lead triaged is ready.",
+            "criteria": [
+                {
+                    "id": "ready",
+                    "kind": "record",
+                    "collection": "work",
+                    "record_id": item,
+                    "state": "ready",
+                },
+                {"id": "quality", "kind": "judged", "text": "The item reads well."},
+            ],
+            "lead": {"pool": "dev-team.tl"},
+            "verifier": "dev-team.verifier",
+        },
+        headers=headers,
+    )
+    assert made.status_code == 201, made.json()
+    objective = made.json()["objective_id"]
+
+    async def lead(client: ClientSession, request: SessionRequest) -> SessionResult:
+        sent = await call(
+            client, "objectives-submit", id=objective, summary="Done.", evidence=[item]
+        )
+        assert not sent.is_error, sent.content
+        return SessionResult(text="Submitted.", is_error=False)
+
+    session.scripts = [lead]
+    assert AgentRunRuntime(kernel).execute(member_run(kernel, "dev-team.tl.0")) == "succeeded"
+    assert api.get(f"/v0.2/objectives/{objective}", headers=headers).json()["state"] == "verifying"
+    journal.Dispatcher(kernel).tick()
+    (task_id,) = admitted(kernel, "dev-team.verifier.0")
+    with kernel.database.read() as conn:
+        woken = AgentRunRequest.model_validate_json(
+            conn.exec_driver_sql(
+                "SELECT request_json FROM task_bindings WHERE task_id=?", (task_id,)
+            ).scalar_one()
+        )
+        # Its own trigger admitted the submission, once.
+        delivered = [
+            r[0]
+            for r in conn.exec_driver_sql(
+                "SELECT outcome FROM trigger_deliveries WHERE trigger_id=?",
+                ("dev-team.verifier.0.submitted",),
+            )
+        ]
+    assert delivered == ["admitted"]
+    assert woken.workspace is not None and woken.workspace.repositories == ("cardea",)
+    assert woken.trigger_event is not None
+    assert woken.trigger_event.type == "cardea.objective.submitted"
+    assert woken.trigger_event.subject == objective
+    assert "objectives.verdict" in woken.operations
+    assert not {g for g in woken.grants if g.startswith(("vcs.push", "vcs.merge", "mail"))}

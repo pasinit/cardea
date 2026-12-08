@@ -59,6 +59,7 @@ errors answer 409. A request that fails schema validation answers
 | `credential_mismatch` | 403 | this session authenticated as {…}, not as the one it was started as | `cardea.service.agent_run_runtime` |
 | `credential_unavailable` | 500, 503 | The secret {…} is not a kernel secret; The secret {…} is empty; The secret {…} cannot be read (and 1 more) | `cardea.service.credentials` |
 | `credential_unbound` | 403 | no credential is bound for model:anthropic; no credential is bound for {…} | `cardea.service.agent_run_runtime` |
+| `criterion_operation_unknown` | 422 | Criterion {…} names an operation that is not installed | `cardea.service.objectives` |
 | `custom` | — | A pull request already exists for {…}:{…}. | `cardea_vcs_ops.fake` |
 | `dead_mail_not_found` | 404 | No such undeliverable mail | `cardea.service.needs_owner` |
 | `dead_mail_settled` | 409 | That mail was already retried or discarded | `cardea.service.needs_owner` |
@@ -134,6 +135,8 @@ errors answer 409. A request that fails schema validation answers
 | `invalid_transaction` | 409 | Store is closed or already in a transaction.; Cannot close an active transaction.; Transaction is closed, failed, or read-only. (and 1 more) | `cardea.kernel.store`, `cardea.service.database` |
 | `invalid_transition` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
 | `invalid_version` | 409 | Expected version must be a nonnegative integer. | `cardea.kernel.store` |
+| `lead_invalid` | 422 | A lead is an agent (instance) or a pool | `cardea.service.objectives` |
+| `lead_not_found` | 422 | {…} is not a member of a live group of the owner; No pool {…} of a live group of the owner | `cardea.service.objectives` |
 | `lease_not_expired` | 409 | Recovery requires an expired running lease. | `cardea.kernel.store` |
 | `lease_reused` | 409 | Dispatch lease IDs cannot be reused. | `cardea.kernel.store` |
 | `login_failed` | 401 | OIDC login could not be verified | `cardea.service.login` |
@@ -153,6 +156,10 @@ errors answer 409. A request that fails schema validation answers
 | `object_not_found` | 409 | Object does not exist.; Object version does not exist. | `cardea.kernel.store` |
 | `object_too_large` | 409 | Objects must be bytes of at most one MiB. | `cardea.kernel.store` |
 | `object_version_conflict` | 409 | Object version has changed. | `cardea.kernel.store` |
+| `objective_closed` | 409 | The objective is already {…} | `cardea.service.objectives` |
+| `objective_not_found` | 404 | No accessible objective | `cardea.service.objectives` |
+| `objective_too_large` | 422 | The objective's title, description and criteria are larger than their cap | `cardea.service.objectives` |
+| `objective_unobservable` | 422 | An objective needs at least one observed criterion (receipt or record) | `cardea.service.objectives` |
 | `operation_changed` | 403 | Operation was reinstalled | `cardea.service.agent_run_runtime` |
 | `operation_duplicate` | 500 | Operation is installed twice | `cardea.service.operations` |
 | `operation_handler_missing` | 500, 503 | Operation handler is not installed; Operation handler is not loaded; Reconciler is not loaded (and 2 more) | `cardea.service.operations` |
@@ -180,7 +187,7 @@ errors answer 409. A request that fails schema validation answers
 | `recovery_clock_regressed` | 409 | Restore requires a non-regressing clock | `cardea.service.admin` |
 | `recovery_lease_live` | 409 | Wait for copied worker leases to expire | `cardea.service.admin` |
 | `repositories_disagree` | 403 | {…} and {…} disagree about: {…} | `cardea.service.repositories` |
-| `request_conflict` | 409 | A kernel contract rule refused the change; Control request ID was used for another action; Request ID already has different arguments (and 1 more) | `cardea.kernel.lifecycle`, `cardea.service.kernel`, `cardea.service.mailbox` |
+| `request_conflict` | 409 | A kernel contract rule refused the change; Control request ID was used for another action; Request ID already has different arguments (and 2 more) | `cardea.kernel.lifecycle`, `cardea.service.kernel`, `cardea.service.mailbox`, `cardea.service.objectives` |
 | `request_scope_mismatch` | 409 | Request identity or deadline exceeds task. | `cardea.kernel.store` |
 | `request_too_large` | 413 | Request exceeds {…} bytes; Task request exceeds {…} bytes | `cardea.service.app`, `cardea.service.triggers` |
 | `response_too_large` | — | Use a smaller page | `cardea.service.app` |
@@ -233,6 +240,9 @@ errors answer 409. A request that fails schema validation answers
 | `usage_regression` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
 | `verification_failed` | 403, 409 | Peer omitted the expected artifact; Child has no terminal evidence; Peer artifact failed independent checks (and 1 more) | `cardea.runtime.a2a`, `cardea.service.delegation_runtime`, `cardea.service.operation_runtime` |
 | `verification_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
+| `verifier_conflict` | 422 | The verifier pool may not contain the lead; The verifier pool may not be the lead | `cardea.service.objectives` |
+| `verifier_not_found` | 422 | No pool {…} of a live group of the owner | `cardea.service.objectives` |
+| `verifier_not_granted` | 422 | Pool {…} does not hold {…} | `cardea.service.objectives` |
 | `wait_not_ready` | 409 | No matching event or elapsed timer. | `cardea.kernel.store` |
 | `waiting_on_invalid` | 400 | waiting_on must be one of {…} | `cardea.service.waiting` |
 | `worker_profile_not_installed` | 409 | The host owner has not installed this worker profile; Confined workers are not enabled on this host | `cardea.service.confined`, `cardea.service.kernel` |
@@ -308,9 +318,10 @@ used by the examples.
 | `input_digest_mismatch` | Staged input {…} does not match its digest | `cardea.hosts.operation_worker` |
 | `input_too_large` | The call's inputs exceed what a worker may take | `cardea.service.confined` |
 | `input_unavailable` | The job's inputs were not staged; A staged input is missing | `cardea.hosts.operation_worker` |
-| `invalid_arguments` | Invalid decision; A number argument must be a whole number; A post needs text (and 3 more) | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
+| `invalid_arguments` | Invalid decision; A number argument must be a whole number; A post needs text (and 3 more) | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea.service.objectives`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `invalid_query` | The search has no words | `cardea.service.board` |
 | `isolation_failed` | untrusted steps not contained: {…} | `cardea_coding_ops.session` |
+| `lead_not_found` | A child's lead is the caller or a member of its own group | `cardea.service.objectives` |
 | `member_draining` | A draining group member takes no new claims | `cardea.service.records` |
 | `merge_already_merged` | The pull request is already merged | `cardea_vcs_ops.ops` |
 | `merge_approval_stale` | An allowed reviewer approved an earlier head; a new approval is needed | `cardea_vcs_ops.ops` |
@@ -328,9 +339,15 @@ used by the examples.
 | `merge_not_opened` | No vcs.open_change receipt for this pull request | `cardea_vcs_ops.ops` |
 | `merge_not_opener` | Only the member that opened the pull request, the holder of its work item (with record_id) or the member it was handed over to may merge it | `cardea_vcs_ops.ops` |
 | `namespace_supervisor` | Only the namespace's supervisor may do this | `cardea.service.artifact_claims` |
+| `not_objective_lead` | Only the lead submits an objective; Only the parent's lead creates its child objectives | `cardea.service.objectives` |
+| `not_objective_verifier` | Only a member of the objective's verifier pool decides it | `cardea.service.objectives` |
+| `objective_limit` | An objective has at most {…} children; Objectives nest at most {…} levels deep | `cardea.service.objectives` |
+| `objective_not_found` | No such objective in this namespace | `cardea.service.objectives` |
+| `objective_not_open` | The objective is {…}; The parent is {…} | `cardea.service.objectives` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |
+| `output_too_large` | The objective is too large to return | `cardea.service.objectives` |
 | `post_not_found` | No such post | `cardea.service.board` |
 | `post_too_large` | A post may be at most {…} bytes | `cardea.service.board` |
 | `push_rejected` | — | `cardea_vcs_ops.ops` |
@@ -347,11 +364,20 @@ used by the examples.
 | `record_too_large` | data is {…} bytes; the collection allows {…} | `cardea.service.records` |
 | `repository_unknown` | No such repository alias on this host | `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `risk_limit` | The order would breach the desk limit | `cardea_reference_ops.__init__` |
+| `round_not_open` | The round is no longer open; No such round; The round is not open | `cardea.service.objectives` |
 | `snapshot_restored` | Historical execution sealed by snapshot recovery. | `cardea.service.admin` |
-| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea.service.records` |
+| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea.service.objectives`, `cardea.service.records` |
+| `submission_too_large` | A submission is at most {…} bytes | `cardea.service.objectives` |
 | `transition_not_allowed` | Transition {…} needs state {…}; the record is in {…} | `cardea.service.records` |
 | `transition_unknown` | Collection {…} has no transition "{…}"; {…}; "{…}" is a state, not a transition; {…}; {…} | `cardea.service.records` |
+| `verdict_by_submitter` | The submitter may not decide its own round | `cardea.service.objectives` |
+| `verdict_incomplete` | A verdict decides every judged criterion; missing: {…} | `cardea.service.objectives` |
+| `verdict_invalid` | A verdict names each judged criterion once and no other | `cardea.service.objectives` |
+| `verdict_late` | The round's deadline has passed; it fails with verifier_timeout | `cardea.service.objectives` |
+| `verdict_not_woken` | This run was started by another submission and decides only that one | `cardea.service.objectives` |
+| `verdict_too_large` | A verdict is at most {…} bytes | `cardea.service.objectives` |
 | `verification_failed` | Stored index or input versions failed checks.; result does not match the operation's output schema or size limit (at most 64 KiB is recorded) | `cardea.kernel.demo`, `cardea.service.invocation` |
+| `verifier_conflict` | The verifier pool may not contain the lead | `cardea.service.objectives` |
 | `version_conflict` | expected version {…}, record is at version {…} | `cardea.service.records` |
 | `worker_error` | {…} (HTTP {…}) | `cardea.service.confined` |
 | `worker_failed` | exit status {…}, systemd result {…} | `cardea.service.confined` |
