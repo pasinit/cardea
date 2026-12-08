@@ -13,9 +13,17 @@
         "profile": "session",
         "worker": "agent"
       },
+      "model_proxy": true,
       "default_model": "claude-sonnet-5-5",
       "models": {
-        "claude-sonnet-5-5": {}
+        "claude-sonnet-5-5": {
+          "price": {
+            "input_usd_per_mtok": 3.0,
+            "output_usd_per_mtok": 15.0,
+            "cache_read_usd_per_mtok": 0.3,
+            "cache_write_usd_per_mtok": 3.75
+          }
+        }
       }
     },
     {

@@ -25,6 +25,7 @@ from cardea.service.models import (
     AgentRunRequest,
     HarnessID,
     ModelID,
+    ModelPrice,
     Record,
     ServiceConfig,
     TaskRequest,
@@ -38,13 +39,6 @@ MAX_FILE = 65536
 def grant(harness_id: str) -> str:
     """The grant naming right `harness.use` on one harness: `harness:<id>`."""
     return GRANT_PREFIX + harness_id
-
-
-class ModelPrice(Record):
-    """USD per million tokens, used to meter harnesses that cannot report cost."""
-
-    input_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)]
-    output_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)]
 
 
 class ModelEntry(Record):
@@ -111,6 +105,12 @@ class HarnessEntry(Record):
     package: Package
     credential: Credential | None = None
     confined: Confinement | None = None
+    # The session reaches the model through the kernel's model proxy (ADR-043), which meters
+    # each call at the price of the model it names (so every model of the entry needs one) and
+    # enforces the run's budget. With an API key bound to the caller the session holds no key
+    # and the proxy adds it. A session bound to a subscription token keeps its own (its
+    # `oauth_token` credential, or its profile's) and the proxy only passes it through.
+    model_proxy: bool = False
     provider: Provider | None = None
     # None: the harness's own default, and no model may be selected.
     default_model: ModelID | None = None
@@ -124,11 +124,28 @@ class HarnessEntry(Record):
             raise ValueError(f"Harness {self.id}: a harness with models needs a default_model")
         if self.credential is not None and self.confined is not None:
             raise ValueError(f"Harness {self.id}: a confined harness's credential is its profile's")
+        if self.model_proxy and (
+            self.kind != "claude-agent-sdk"
+            or (self.credential is not None and self.credential.kind != "oauth_token")
+        ):
+            raise ValueError(
+                f"Harness {self.id}: only a Claude Agent SDK harness uses the model proxy, "
+                "and an API key reaches it through a binding, not a credential"
+            )
         if self.kind == "claude-agent-sdk":
             if self.provider is not None:
                 raise ValueError(f"Harness {self.id}: the Claude Agent SDK takes no provider")
-            if self.credential is None and self.confined is None:
-                raise ValueError(f"Harness {self.id}: needs a credential or a confined profile")
+            if self.credential is None and self.confined is None and not self.model_proxy:
+                raise ValueError(
+                    f"Harness {self.id}: needs a credential or a confined profile (or model_proxy)"
+                )
+            if self.model_proxy:
+                unpriced = [m for m, e in self.models.items() if e.price is None]
+                if not self.models or unpriced:
+                    raise ValueError(
+                        f"Harness {self.id}: the model proxy meters by price, so it needs "
+                        f"models and a price for each: {', '.join(sorted(unpriced))}"
+                    )
         else:
             if self.provider is None:
                 raise ValueError(f"Harness {self.id}: {self.kind} needs a provider base_url")
@@ -323,9 +340,16 @@ class Harnesses(Catalog):
         self.concurrent_sessions = concurrent_sessions
 
     @classmethod
-    def single(cls, harness: Harness, model: str | None = None) -> "Harnesses":
+    def single(
+        cls,
+        harness: Harness,
+        model: str | None = None,
+        *,
+        price: ModelPrice | None = None,
+        model_proxy: bool = False,
+    ) -> "Harnesses":
         """The ADR-027 `agent_session` configuration as an implicit `claude-sdk` entry."""
-        entry = implicit_entry(model)
+        entry = implicit_entry(model, price, model_proxy)
         catalog = Catalog({entry.id: entry}, entry.id, implicit=entry.id)
         return cls({entry.id: harness}, catalog)
 
@@ -356,8 +380,11 @@ def build(file: HarnessFile, builders: Mapping[str, Builder]) -> Harnesses:
 IMPLICIT_ID = "claude-sdk"
 
 
-def implicit_entry(model: str | None) -> HarnessEntry:
-    """Registry entry for the ADR-027 `agent_session` block (its credential stays there)."""
+def implicit_entry(
+    model: str | None, price: ModelPrice | None = None, model_proxy: bool = False
+) -> HarnessEntry:
+    """Registry entry for the ADR-027 `agent_session` block (its credential stays there, or
+    it is served by the model proxy and `price` meters its one model, ADR-043)."""
     return HarnessEntry.model_construct(
         id=IMPLICIT_ID,
         kind="claude-agent-sdk",
@@ -366,7 +393,8 @@ def implicit_entry(model: str | None) -> HarnessEntry:
         confined=None,
         provider=None,
         default_model=model,
-        models={model: ModelEntry()} if model else {},
+        models={model: ModelEntry(price=price)} if model else {},
+        model_proxy=model_proxy,
     )
 
 
@@ -398,6 +426,7 @@ def catalog(config: ServiceConfig) -> Catalog | None:
     if config.harnesses_file is not None:
         return Catalog.from_file(load(config.harnesses_file))
     if config.agent_session is not None:
-        entry = implicit_entry(config.agent_session.model)
+        chosen = config.agent_session
+        entry = implicit_entry(chosen.model, chosen.price, chosen.model_proxy)
         return Catalog({entry.id: entry}, entry.id, implicit=entry.id)
     return None

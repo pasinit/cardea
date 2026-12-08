@@ -52,7 +52,11 @@ def credential() -> str | None:
 
 def claude(document: dict[str, Any]) -> Harness:
     secret = credential()
+    request = document["request"]
     if secret is None:
+        if request.get("model_url") and not request.get("model_passthrough"):
+            # The kernel's model proxy serves this attempt (ADR-043): no key in this unit.
+            return ClaudeAgentSession(model=document["model"], keyless=True)
         raise Refused("harness_credential_missing")
     kind = os.environ.get("CARDEA_CREDENTIAL_KIND", "oauth_token")
     if kind == "api_key":

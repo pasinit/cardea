@@ -290,6 +290,7 @@ def validate_profile(entry: object) -> dict[str, Any]:
         "inherit_workspace",
         "cache",
         "cache_per_agent",
+        "model",
     }
     if not {*LIMITS, "network"} <= set(entry) <= {*LIMITS, "network", *optional}:
         raise ValueError("invalid_profile")
@@ -359,6 +360,20 @@ def validate_profile(entry: object) -> dict[str, Any]:
         or len(set(named.values())) != len(named)
     ):
         raise ValueError("invalid_profile")
+    # `model: proxy` (ADR-043): the session reaches the model only through the kernel's tool
+    # endpoint, so its egress proxy may allow no host at all. It loads no credential when the
+    # kernel adds an API key, or one subscription token the session sends as its own.
+    model = entry.get("model", "credential")
+    if model not in {"credential", "proxy"}:
+        raise ValueError("invalid_profile")
+    # A `workspace` profile keeps its package registries (the session's own checks install
+    # dependencies); the other policies have nothing but the model to reach.
+    if model == "proxy" and (
+        named is not None
+        or declared.get("policy") not in {"model_api_only", "workspace"}
+        or (declared.get("registries") and declared.get("policy") != "workspace")
+    ):
+        raise ValueError("invalid_profile")
     network = entry["network"]
     if not isinstance(network, dict) or network.get("policy") not in NETWORK:
         raise ValueError("invalid_network")
@@ -379,7 +394,7 @@ def validate_profile(entry: object) -> dict[str, Any]:
         not required <= set(network) <= {*required, "registries"}
         or not valid_registries(registries)
         or not isinstance(hosts, list)
-        or not 1 <= len(hosts) <= 64
+        or not (0 if model == "proxy" else 1) <= len(hosts) <= 64
         or not all(isinstance(h, str) and re.fullmatch(HOSTNAME, h) for h in hosts)
         or ("relay" in required and not re.fullmatch(RELAY, str(network["relay"])))
     ):
@@ -420,10 +435,14 @@ def egress_rules(name: str, network: dict[str, Any]) -> list[str]:
         return []
     if network["policy"] == "public_web":
         return [f"http_access allow {name}_port"]
-    lines = [
-        f"acl {name}_hosts dstdomain -n {' '.join(network['hosts'])}",
-        f"http_access allow {name}_port {name}_hosts",
-    ]
+    lines = (
+        [
+            f"acl {name}_hosts dstdomain -n {' '.join(network['hosts'])}",
+            f"http_access allow {name}_port {name}_hosts",
+        ]
+        if network["hosts"]
+        else []
+    )
     if network.get("registries"):
         lines += [
             f"acl {name}_registries dstdomain -n {' '.join(network['registries'])}",

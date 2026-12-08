@@ -57,6 +57,7 @@
   "cardea": {
     "version": 1,
     "effect": "effect",
+    "credential": "vcs",
     "executor": {
       "kind": "confined",
       "profile": "vcs",

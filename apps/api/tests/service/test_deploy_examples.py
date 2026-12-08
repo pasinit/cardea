@@ -118,7 +118,13 @@ def test_confined_config_names_an_installed_session_profile() -> None:
     assert parsed.host_execution and session is not None
     assert session.confined_profile in workers["workers"][session.confined_worker]["profiles"]
     profile = workers["profiles"][session.confined_profile]
-    assert profile["network"]["policy"] == "model_api_only" and "credential" in profile
+    assert profile["network"]["policy"] == "model_api_only"
+    # ADR-043: the kit's session keeps the subscription token its profile loads (deployed teams
+    # run on one) and reaches the model only through the kernel's proxy, which meters the call
+    # and enforces the run's budget but never reads the token. No secret or binding is needed.
+    assert session.model_proxy and session.price is not None and parsed.credentials is None
+    assert profile["model"] == "proxy" and "credential" in profile
+    assert profile["network"]["hosts"] == []
 
 
 def test_harness_registry_example_runs_every_harness_confined() -> None:
@@ -139,13 +145,41 @@ def test_harness_registry_example_runs_every_harness_confined() -> None:
         assert worker["argv"][-2:] == ["-m", "cardea.hosts.session_worker"]
         assert worker.get("env", {}).get("CARDEA_HARNESS_KIND", "claude-agent-sdk") == entry.kind
         profile = workers["profiles"][entry.confined.profile]
-        assert profile["network"]["policy"] == "model_api_only" and "credential" in profile
+        assert profile["network"]["policy"] == "model_api_only"
+        if entry.model_proxy:
+            # ADR-043: the unit has no route to the provider; its subscription token stays
+            # with the session, which the proxy only meters (pass-through).
+            assert profile["model"] == "proxy" and profile["network"]["hosts"] == []
+            assert "credential" in profile and parsed.credentials is None
+        else:
+            assert "credential" in profile
         assert profile["jit"] is True  # Node (Claude Code) and Bun (OpenCode) need a JIT
         if entry.provider is not None:
             assert entry.provider.base_url.host in profile["network"]["hosts"]
             binary = worker["env"]["CARDEA_OPENCODE_BINARY"]
             assert entry.package.binary == Path(binary)
             assert any(binary.startswith(path + "/") for path in worker["read_only"])
+
+
+def test_the_kit_also_has_a_keyless_profile_for_principals_bound_to_an_api_key() -> None:
+    """ADR-043: only an API key keeps the key out of the session. The kit's `claude-proxy`
+    profile loads no credential and its egress proxy allows no host; the `agent` worker runs
+    under it and under the subscription profile."""
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    profile = workers["profiles"]["claude-proxy"]
+    launcher.validate_profile(profile)
+    assert profile["model"] == "proxy" and "credential" not in profile
+    assert profile["network"]["hosts"] == []
+    assert set(workers["workers"]["agent"]["profiles"]) == {"session", "claude-proxy"}
+    # Neither profile needs a secret in the kernel's configuration to start: an API key is added
+    # by a `model:anthropic` binding when a host chooses `claude-proxy`.
+    # The team kit runs its sessions under the default `session` profile: its deployed teams'
+    # subscription token keeps working, through the proxy.
+    team = KIT.parent / "team-kit"
+    for name in ("team.host.example.json", "team.host.board.example.json"):
+        host = json.loads((team / name).read_text())
+        assert host.get("session_profile", "session") == "session"
+    assert workers["profiles"]["session"]["model"] == "proxy"
 
 
 def test_proxy_enforces_the_same_hosts_as_each_profile() -> None:
@@ -163,6 +197,12 @@ def test_proxy_enforces_the_same_hosts_as_each_profile() -> None:
         if network["policy"] == "public_web":
             # No host list: the port allows any destination that non_public does not refuse.
             assert listed is None and f"\nhttp_access allow {name}_port\n" in squid
+            continue
+        if not network["hosts"]:
+            # A `model: proxy` profile (ADR-043): its port exists, and allows nothing.
+            assert entry["model"] == "proxy" and listed is None
+            rules = [x for x in squid.splitlines() if x.strip() and not x.startswith("#")]
+            assert not [x for x in rules if f"{name}_hosts" in x]
             continue
         assert listed is not None and listed.group(1).split() == network["hosts"]
 
@@ -270,8 +310,9 @@ def worker_env_links_copy(workers: dict[str, Any]) -> bool:
 
 
 def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -> None:
-    """ADR-042: the model API and PyPI through a relay, a private loopback, the try profile's
-    toolchain and a persistent cache, and the model's credential as the session profile has it."""
+    """ADR-042: PyPI through a relay, a private loopback, the try profile's toolchain and a
+    persistent cache; ADR-043: the model through the kernel's endpoint, with the session
+    profile's subscription token and no model host of its own."""
     workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
     profile = workers["profiles"]["workspace"]
     assert {k: profile[k] for k in launcher.LIMITS} == {
@@ -283,7 +324,7 @@ def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -
         "output_kb": 64,
     }
     network = profile["network"]
-    assert network["policy"] == "workspace" and network["hosts"] == ["api.anthropic.com"]
+    assert network["policy"] == "workspace" and network["hosts"] == []
     assert network["registries"] == ["pypi.org", "files.pythonhosted.org"]
     assert profile["cache"] == "workspace" and profile["jit"] is True
     # Its cache is each agent's own, and never `try`'s: env.try is the gate (ADR-042).
@@ -294,10 +335,12 @@ def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -
         p["cache"] for n, p in workers["profiles"].items() if n != "workspace" and "cache" in p
     }
     assert worker_env_links_copy(workers)
-    # Until the model proxy replaces it (ADR-043), the same credential and host as `session`.
+    # The same subscription token and pass-through as `session` (ADR-043): the profile keeps
+    # its credential, and neither has a route to the model provider.
     session = workers["profiles"]["session"]
     assert profile["credential"] == session["credential"]
-    assert network["hosts"] == session["network"]["hosts"]
+    assert profile["model"] == session["model"] == "proxy"
+    assert network["hosts"] == session["network"]["hosts"] == []
     worker = workers["workers"]["agent-workspace"]
     assert worker["profiles"] == ["workspace"] and worker["argv"][-2:] == [
         "-m",
@@ -309,7 +352,7 @@ def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -
     assert worker["env"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
     # A small host's `session` profile and worker stay as they were.
     assert "/opt/cardea-try/toolchain" not in workers["workers"]["agent"]["read_only"]
-    assert workers["workers"]["agent"]["profiles"] == ["session"]
+    assert workers["workers"]["agent"]["profiles"] == ["session", "claude-proxy"]
     # The registries are the try profile's package indexes.
     assert set(network["registries"]) <= set(workers["profiles"]["try"]["network"]["hosts"])
 

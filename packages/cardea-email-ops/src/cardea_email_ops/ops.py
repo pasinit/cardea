@@ -97,6 +97,19 @@ class Email:
         return address
 
     @staticmethod
+    def _bound_key(context: OperationContext) -> dict[str, str]:
+        """The transport key the host's credential bindings chose for this call (ADR-043),
+        as keyword arguments for the transport; empty when no binding applies, so the
+        transport's own configured key is used as before."""
+        if context.credential is None:
+            return {}
+        if context.read_credential is None:
+            raise OperationRejected(
+                "The bound credential cannot be read here", "credential_unavailable"
+            )
+        return {"key": context.read_credential()}
+
+    @staticmethod
     def _output(alias: str, sent: Sent, at: datetime) -> dict[str, JsonValue]:
         return {
             "to": alias,
@@ -129,7 +142,8 @@ class Email:
                     body=body,
                     effect_key=context.effect_key,
                     attachments=files,
-                )
+                ),
+                **self._bound_key(context),
             )
         except Refused as refused:
             raise OperationRejected(str(refused), refused.code) from None
@@ -141,7 +155,7 @@ class Email:
         """Read the provider for this call's send; never send."""
         # A provider that cannot be read raises (`ReconcileUnavailable` or any error): the
         # call stays uncertain and the kernel's loop tries again.
-        sent = await self.transport.find_sent(context.effect_key)
+        sent = await self.transport.find_sent(context.effect_key, **self._bound_key(context))
         if sent is None:
             return Reconciliation(applied=False)
         return Reconciliation(

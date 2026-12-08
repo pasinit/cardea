@@ -32,6 +32,7 @@
   "cardea": {
     "version": 1,
     "effect": "effect",
+    "credential": "vcs",
     "executor": {"kind": "confined", "profile": "vcs", "worker": "vcs-merge"},
     "timeout_seconds": 60,
     "idempotency_scope": ["/repository", "/number"],

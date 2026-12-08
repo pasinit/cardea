@@ -58,6 +58,7 @@ SCHEMAS = {
     "m29_board_owner",
     "m31_receipt_export",
     "m32_run_commands",
+    "m33_credentials",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)

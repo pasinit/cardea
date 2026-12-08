@@ -143,6 +143,9 @@ MailGrant = Annotated[str, Field(strict=True, pattern=r"^mail:[A-Za-z0-9][A-Za-z
 # Authority over one repository alias from host configuration, written `repo:<alias>`
 # (ADR-037). Operations that declare a `repo` resource need it in the live ceiling.
 RepoGrant = Annotated[str, Field(strict=True, pattern=r"^repo:[a-z][a-z0-9-]{0,63}$")]
+# Right to call one host-owner-configured HTTP upstream through the kernel's egress route,
+# written `http:<upstream>` (ADR-043). The kernel adds the upstream's bound key.
+HttpGrant = Annotated[str, Field(strict=True, pattern=r"^http:[a-z][a-z0-9-]{0,31}$")]
 
 # A kernel right, the name of an installed operation (ADR-023), a harness grant, a record
 # grant, a mail grant or an approve grant. Installed names are checked against the live
@@ -156,6 +159,7 @@ Grant = (
     | MailGrant
     | ApproveGrant
     | RepoGrant
+    | HttpGrant
     | BoardGrant
 )
 RepoAlias = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,63}$")]
@@ -589,6 +593,27 @@ class OIDCConfig(Record):
     allow_loopback_http: bool = False
 
 
+class ModelPrice(Record):
+    """USD per million tokens, used to meter harnesses that cannot report cost and the model
+    proxy's calls (ADR-043). Cache prices default to the provider's usual ratios of the input
+    price: a cache read costs a tenth, a cache write a quarter more."""
+
+    input_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)]
+    output_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)]
+    cache_read_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)] | None = None
+    cache_write_usd_per_mtok: Annotated[float, Field(ge=0, le=1000)] | None = None
+
+    @property
+    def cache_read(self) -> float:
+        read = self.cache_read_usd_per_mtok
+        return self.input_usd_per_mtok * 0.1 if read is None else read
+
+    @property
+    def cache_write(self) -> float:
+        write = self.cache_write_usd_per_mtok
+        return self.input_usd_per_mtok * 1.25 if write is None else write
+
+
 class AgentSessionConfig(Record):
     """Host-owner selection of the agent runtime for agent runs (ADR-027)."""
 
@@ -606,6 +631,12 @@ class AgentSessionConfig(Record):
     # to run the repository's own checks, with a private loopback and a package registry.
     workspace_profile: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
     workspace_worker: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
+    # The session reaches the model through the kernel's proxy (ADR-043), which meters its
+    # calls at `price`. With `oauth_token_file`, or a profile that loads a token, the session
+    # keeps its own subscription token and the proxy passes it through; with neither, the
+    # session holds no key and `credentials` binds an API key the proxy adds.
+    model_proxy: Annotated[bool, Field(strict=True)] = False
+    price: ModelPrice | None = None
 
     @model_validator(mode="after")
     def credential_source(self) -> Self:
@@ -615,6 +646,14 @@ class AgentSessionConfig(Record):
             self.workspace_profile is not None and self.confined_profile is None
         ):
             raise ValueError("A confined session's workspace names both a profile and a worker")
+        if self.model_proxy:
+            if self.api_key_file is not None:
+                raise ValueError("A model_proxy session's API key is a binding in `credentials`")
+            if self.model is None or self.price is None:
+                raise ValueError("A model_proxy session needs its model and that model's price")
+            return self
+        if self.price is not None:
+            raise ValueError("price is only for a model_proxy session")
         if self.confined_profile is not None:
             if self.api_key_file is not None or self.oauth_token_file is not None:
                 raise ValueError("A confined session's credential belongs to its profile")
@@ -769,6 +808,205 @@ class ContentGateConfig(Record):
         return self
 
 
+# A name in the credential configuration (ADR-043): a secret, or an egress upstream.
+SecretName = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,31}$")]
+# What a bound secret is for. `vcs:review` falls back to `vcs`; `http:<upstream>` names one
+# egress upstream.
+Purpose = Annotated[
+    str,
+    Field(
+        strict=True, pattern=r"^(model:anthropic|vcs|vcs:review|email|http:[a-z][a-z0-9-]{0,31})$"
+    ),
+]
+# The principals a binding can select, most specific first (ADR-043 decision 2).
+SELECTORS = ("agent", "pool", "group", "supervisor", "namespace", "default")
+
+
+def _secure_url(value: str, what: str) -> str:
+    """`https`, or `http` to a loopback address only (a disposable fake in tests)."""
+    parsed = urlsplit(value)
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError(f"{what} takes no credentials, query or fragment")
+    loopback = parsed.hostname in {"127.0.0.1", "::1", "localhost"}
+    if not parsed.hostname or (
+        parsed.scheme != "https" and not (parsed.scheme == "http" and loopback)
+    ):
+        raise ValueError(f"{what} must be https, or http to loopback")
+    return value
+
+
+SUBSCRIPTION_REFUSED = (
+    "Secret {name} is a subscription (OAuth) token. Anthropic's terms say a service may not "
+    "collect, store or intermediate Claude.ai credentials or session tokens "
+    "(https://code.claude.com/docs/en/legal-and-compliance), so the kernel never reads or "
+    "injects one. A session keeps its own subscription token (the harness's `oauth_token` "
+    "credential, or the one its profile loads) and, with `model_proxy`, runs in pass-through "
+    "mode: bind only API keys here"
+)
+
+
+class FileSecret(Record):
+    """An API key or token in a private file the kernel reads (`private_file`): for the model
+    proxy, the egress route and in-process operations. Worker code never receives it. A
+    subscription (OAuth) token is never one of these (`SUBSCRIPTION_REFUSED`)."""
+
+    file: Path
+    kind: Literal["api_key"] = "api_key"
+
+    @model_validator(mode="after")
+    def absolute(self) -> Self:
+        if not self.file.is_absolute():
+            raise ValueError("A secret file path must be absolute")
+        return self
+
+
+class WorkerSecret(Record):
+    """A credential a worker profile loads (`$CARDEA_CREDENTIALS/<name>`), by name only: the
+    kernel never reads it, and passes the name to the operation's worker."""
+
+    name: SecretName
+
+
+class CredentialBinding(Record):
+    """One secret for one purpose, for the principals its single selector names.
+
+    A `pool` or `group` selector must also name the `namespace` the group lives in, because
+    group names are only unique within a namespace; `agent` and `supervisor` name global
+    principals, and `namespace` alone selects everyone in one."""
+
+    purpose: Purpose
+    secret: SecretName
+    # Exactly one selector (ADR-043 decision 1). `pool` is `<group>.<pool>`.
+    agent: Identifier | None = None
+    pool: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}\.[a-z][a-z0-9-]{0,31}$")] | None = (
+        None
+    )
+    group: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,39}$")] | None = None
+    supervisor: Identifier | None = None
+    namespace: Identifier | None = None
+    default: Literal[True] | None = None
+
+    @model_validator(mode="after")
+    def one_selector(self) -> Self:
+        named = [n for n in ("agent", "pool", "group", "supervisor", "default") if getattr(self, n)]
+        if len(named) > 1 or (not named and self.namespace is None):
+            raise ValueError(f"A binding has exactly one selector of {', '.join(SELECTORS)}")
+        if named and named[0] in {"pool", "group"} and self.namespace is None:
+            raise ValueError(
+                f"A {named[0]} binding names its namespace too: a group's name is unique only "
+                "within one"
+            )
+        if named and named[0] not in {"pool", "group"} and self.namespace is not None:
+            raise ValueError(f"A {named[0]} binding takes no namespace")
+        return self
+
+    @property
+    def selector(self) -> tuple[str, str | bool]:
+        """What the binding selects: its kind and value, a group or pool within a namespace
+        written `<namespace>/<name>`."""
+        for name in ("agent", "pool", "group"):
+            if (value := getattr(self, name)) is not None:
+                return (name, f"{self.namespace}/{value}") if name != "agent" else (name, value)
+        if self.supervisor is not None:
+            return "supervisor", self.supervisor
+        if self.namespace is not None:
+            return "namespace", self.namespace
+        return "default", True
+
+
+class CredentialsConfig(Record):
+    """Named secrets and the bindings that choose one per call (ADR-043).
+
+    Everything here is host-owner configuration. A secret is a file outside worker reach or
+    the name of a credential a worker profile loads; a binding chooses which secret pays for
+    a call the caller is already allowed to make, and never grants anything. A subscription
+    (OAuth) token is not a secret here: the session keeps its own (`SUBSCRIPTION_REFUSED`).
+    """
+
+    secrets: Annotated[dict[SecretName, FileSecret | WorkerSecret], Field(max_length=64)] = Field(
+        default_factory=dict
+    )
+    bindings: Annotated[tuple[CredentialBinding, ...], Field(max_length=256)] = ()
+    # Where the model proxy forwards (decision 3).
+    model_upstream: Annotated[str, Field(max_length=256)] = "https://api.anthropic.com"
+
+    @model_validator(mode="before")
+    @classmethod
+    def no_subscription_tokens(cls, data: Any) -> Any:
+        """Refuse a subscription token as a secret, whatever it is bound to, with the reason."""
+        secrets = data.get("secrets") if isinstance(data, dict) else None
+        for name, secret in (secrets or {}).items():
+            if isinstance(secret, dict) and secret.get("kind") == "oauth_token":
+                raise ValueError(SUBSCRIPTION_REFUSED.format(name=name))
+        return data
+
+    @model_validator(mode="after")
+    def coherent(self) -> Self:
+        _secure_url(self.model_upstream, "credentials.model_upstream")
+        seen: set[tuple[str, str, str | bool]] = set()
+        for binding in self.bindings:
+            secret = self.secrets.get(binding.secret)
+            if secret is None:
+                raise ValueError(f"Binding names an unknown secret {binding.secret}")
+            # The kernel reads a secret only for its own calls: the model proxy, the egress
+            # route and in-process operations. A confined operation's worker reads its
+            # profile's credential, so a `vcs` binding names one of those.
+            worker = binding.purpose in {"vcs", "vcs:review"}
+            if worker != isinstance(secret, WorkerSecret):
+                raise ValueError(
+                    f"Binding for {binding.purpose} needs a "
+                    f"{'worker-profile credential (name)' if worker else 'kernel secret (file)'}"
+                )
+            key = (binding.purpose, *binding.selector)
+            if key in seen:
+                raise ValueError(f"Two bindings for {binding.purpose} select {binding.selector}")
+            seen.add(key)
+        return self
+
+
+class EgressUpstream(Record):
+    """One HTTP API the kernel calls for agents, adding the bound key (ADR-043 decision 6)."""
+
+    base_url: Annotated[str, Field(max_length=512)]
+    # The purpose whose binding supplies the key; `http:<name>` unless set.
+    purpose: Annotated[str, Field(strict=True, pattern=r"^http:[a-z][a-z0-9-]{0,31}$")] | None = (
+        None
+    )
+    # The header the key goes in, and its value; `{secret}` is replaced by the key.
+    header: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9-]{0,63}$")] = "Authorization"
+    value: Annotated[str, Field(min_length=8, max_length=256, pattern=r"^[\x20-\x7e]+$")] = (
+        "Bearer {secret}"
+    )
+    methods: Annotated[
+        tuple[Literal["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], ...], Field(min_length=1)
+    ] = ("GET", "HEAD")
+    # Path prefixes a request may use, matched on whole segments.
+    paths: Annotated[
+        tuple[Annotated[str, Field(pattern=r"^/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$")], ...],
+        Field(min_length=1, max_length=32),
+    ] = ("/",)
+    max_request_bytes: Annotated[int, Field(strict=True, ge=0, le=16777216)] = 1048576
+    max_response_bytes: Annotated[int, Field(strict=True, ge=1, le=67108864)] = 8388608
+    timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
+
+    @model_validator(mode="after")
+    def safe(self) -> Self:
+        _secure_url(self.base_url, "egress upstream base_url")
+        if self.value.count("{secret}") != 1:
+            raise ValueError("An egress header value holds {secret} exactly once")
+        if self.header.lower() in {"host", "content-length", "transfer-encoding", "connection"}:
+            raise ValueError(f"An egress upstream cannot set the {self.header} header")
+        return self
+
+
+class Egress(Record):
+    """Host-owner HTTP upstreams the tool endpoint serves at `/http/<upstream>/...`."""
+
+    upstreams: Annotated[dict[SecretName, EgressUpstream], Field(max_length=32)] = Field(
+        default_factory=dict
+    )
+
+
 class ServiceConfig(Record):
     data_dir: Path
     spiffe_socket: str
@@ -814,10 +1052,25 @@ class ServiceConfig(Record):
             raise ValueError("command_rules names must be unique")
         return self
 
+    # Per-principal secrets and bindings (ADR-043); without them every call keeps choosing
+    # its key the way it did before.
+    credentials: CredentialsConfig | None = None
+    # HTTP upstreams agents may call through the kernel, which adds the key (ADR-043).
+    egress: Egress | None = None
+
     @model_validator(mode="after")
     def one_harness_source(self) -> Self:
         if self.agent_session is not None and self.harnesses_file is not None:
             raise ValueError("Configure agent_session or harnesses_file, not both")
+        return self
+
+    @model_validator(mode="after")
+    def egress_has_bindable_upstreams(self) -> Self:
+        upstreams = self.egress.upstreams if self.egress else {}
+        wanted = {u.purpose or f"http:{name}" for name, u in upstreams.items()}
+        for binding in self.credentials.bindings if self.credentials else ():
+            if binding.purpose.startswith("http:") and binding.purpose not in wanted:
+                raise ValueError(f"Binding for {binding.purpose} names no egress upstream")
         return self
 
 

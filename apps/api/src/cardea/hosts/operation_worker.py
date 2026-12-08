@@ -115,6 +115,7 @@ def run(handler: Any, document: dict[str, Any]) -> dict[str, Any]:
         idempotency_context=recorded.get("idempotency_context"),
         slot_time=recorded.get("slot_time"),
         group=recorded.get("group"),
+        credential=recorded.get("credential"),
         inputs=inputs,
         previous=recorded.get("previous"),
         # Receipts the kernel found for the descriptor's evidence queries (ADR-037).

@@ -110,6 +110,7 @@
   "cardea": {
     "version": 1,
     "effect": "read",
+    "credential": "vcs",
     "executor": {
       "kind": "confined",
       "profile": "vcs",

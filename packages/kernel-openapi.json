@@ -324,6 +324,10 @@
                   "type": "string"
                 },
                 {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
+                  "type": "string"
+                },
+                {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
                 }
@@ -3518,6 +3522,10 @@
                   "type": "string"
                 },
                 {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
+                  "type": "string"
+                },
+                {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
                 }
@@ -3635,6 +3643,10 @@
                 },
                 {
                   "pattern": "^repo:[a-z][a-z0-9-]{0,63}$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
                   "type": "string"
                 },
                 {
@@ -5541,6 +5553,10 @@
                 },
                 {
                   "pattern": "^repo:[a-z][a-z0-9-]{0,63}$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
                   "type": "string"
                 },
                 {
@@ -10044,6 +10060,10 @@
                   "type": "string"
                 },
                 {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
+                  "type": "string"
+                },
+                {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
                 }
@@ -10190,6 +10210,10 @@
                 },
                 {
                   "pattern": "^repo:[a-z][a-z0-9-]{0,63}$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^http:[a-z][a-z0-9-]{0,31}$",
                   "type": "string"
                 },
                 {

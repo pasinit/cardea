@@ -110,7 +110,7 @@ def collect() -> tuple[dict[str, Entry], dict[str, Entry]]:
                 fallback = docs.get(id(node))
             else:
                 fallback = None
-            if name == "Fault" and (code := _code(_argument(node, 0, "code"))):
+            if name in {"Fault", "GatewayRefused"} and (code := _code(_argument(node, 0, "code"))):
                 status = _argument(node, 2, "status")
                 api[code].add(
                     module,

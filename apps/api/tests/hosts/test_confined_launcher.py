@@ -189,6 +189,56 @@ def test_session_profile_gets_one_credential_and_the_tool_endpoint(
     assert env["NO_PROXY"] == "127.0.11.1,localhost"
 
 
+def test_a_model_proxy_profile_reaches_no_model_host_and_holds_at_most_a_subscription(
+    configured: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-043: `model: proxy` opts a session profile into the kernel's model proxy. Its egress
+    proxy allows no host, and it still reaches the tool endpoint (where the proxy is served)
+    through its one allowed loopback address. It loads no credential when the kernel adds an
+    API key, or the one subscription token the session sends as its own."""
+    keyless = {
+        **{k: v for k, v in SESSION.items() if k != "credential"},
+        "model": "proxy",
+        "network": {"policy": "model_api_only", "proxy": "127.0.10.2:3128", "hosts": []},
+    }
+    launcher.validate_profile(keyless)
+    assert launcher.egress_rules("session", cast(dict[str, Any], keyless["network"])) == []
+    monkeypatch.setattr(
+        launcher, "worker_config", lambda: {**CONFIG, "profiles": {"session": keyless}}
+    )
+    launcher.handle(start("d" * 32, "session", "agent"))
+    command = configured[-1]
+    props = properties(command)
+    assert props["IPAddressAllow"] == "127.0.10.2/32 127.0.11.1/32"
+    assert "LoadCredential" not in props and "CARDEA_CREDENTIAL" not in environment(command)
+    assert launcher.CREDENTIAL not in command
+    # A subscription session keeps its token, and loses only its route to the provider.
+    held = {**keyless, "credential": "/etc/cardea/credentials/claude"}
+    launcher.validate_profile(held)
+    monkeypatch.setattr(
+        launcher, "worker_config", lambda: {**CONFIG, "profiles": {"session": held}}
+    )
+    launcher.handle(start("e" * 32, "session", "agent"))
+    assert properties(configured[-1])["LoadCredential"] == "cardea:/etc/cardea/credentials/claude"
+    assert environment(configured[-1])["CARDEA_CREDENTIAL"] == launcher.CREDENTIAL
+    # A profile without the option keeps its credential and its model host (compatibility).
+    assert launcher.egress_rules("session", cast(dict[str, Any], SESSION["network"])) == [
+        "acl session_hosts dstdomain -n api.anthropic.com",
+        "http_access allow session_port session_hosts",
+    ]
+    for bad in (
+        {**keyless, "credentials": {"gh": "/etc/cardea/credentials/gh"}},
+        {**keyless, "model": "gateway"},
+        {**keyless, "network": {"policy": "allow_list", "proxy": "127.0.10.2:3128", "hosts": []}},
+        {**keyless, "network": {"policy": "none"}},
+    ):
+        with pytest.raises(ValueError):
+            launcher.validate_profile(bad)
+    # Only a proxy profile may list no host.
+    with pytest.raises(ValueError, match="invalid_network"):
+        launcher.validate_profile({**SESSION, "network": keyless["network"]})
+
+
 def test_a_profile_may_load_several_named_credentials(
     configured: list[list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:

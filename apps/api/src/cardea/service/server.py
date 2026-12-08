@@ -26,11 +26,18 @@ from cardea.service.app import create_app
 from cardea.service.auth import Authentication, IdentityProvider
 from cardea.service.confined import ConfinedAgentSession, Workers
 from cardea.service.content_gate import Gate
+from cardea.service.credentials import Credentials
 from cardea.service.database import Database, Fault, borrow, private_file, service_lock
 from cardea.service.host_runtime import HostRuntime
 from cardea.service.kernel import Kernel
 from cardea.service.logs import configure_logging
-from cardea.service.models import NetworkListener, ReceiptExport, ServiceConfig, now
+from cardea.service.models import (
+    CredentialsConfig,
+    NetworkListener,
+    ReceiptExport,
+    ServiceConfig,
+    now,
+)
 from cardea.service.operation_runtime import OperationRuntime
 from cardea.service.operations import Registry
 from cardea.service.replies import ReplyPoller
@@ -185,6 +192,8 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
                     workspace=workspace,
                 ),
                 chosen.model,
+                price=chosen.price,
+                model_proxy=chosen.model_proxy,
             )
         return registry.Harnesses.single(
             ClaudeAgentSession(
@@ -195,8 +204,11 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
                 oauth_token=private_file(chosen.oauth_token_file).decode().strip()
                 if chosen.oauth_token_file
                 else None,
+                keyless=chosen.model_proxy and chosen.oauth_token_file is None,
             ),
             chosen.model,
+            price=chosen.price,
+            model_proxy=chosen.model_proxy,
         )
     if config.harnesses_file is None:
         return None
@@ -213,6 +225,9 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
                 entry.default_model,
                 workspace=(space.profile, space.worker) if space else None,
             )
+        if entry.model_proxy and entry.credential is None:
+            # No key here: the kernel's model proxy adds the bound one (ADR-043).
+            return ClaudeAgentSession(model=entry.default_model, keyless=True)
         assert entry.credential is not None
         secret = private_file(entry.credential.file).decode().strip()
         if entry.credential.kind == "api_key":
@@ -337,6 +352,15 @@ def serve(
             kernel.content_gate = config.content_gate
             kernel.receipt_export = receipt_export(config)
             kernel.command_rules = commands.compile_rules(config.command_rules)
+            proxied = harnesses is not None and any(
+                e.model_proxy for e in harnesses.entries.values()
+            )
+            if config.credentials is not None or proxied:
+                # Every secret file must be private and the service's own, or start-up fails.
+                # A host whose sessions all keep their own subscription token needs none.
+                kernel.credentials = Credentials(config.credentials or CredentialsConfig())
+                kernel.credentials.check()
+            kernel.egress = config.egress
             if config.agent_session:
                 kernel.session_limit = config.agent_session.concurrent_sessions
             elif harnesses is not None:

@@ -116,9 +116,9 @@ class AgentMail:
         self.transport = transport
         self.inbox = quote(config.inbox_id, safe="@.")
 
-    def _client(self) -> httpx.AsyncClient:
+    def _client(self, bound: str | None = None) -> httpx.AsyncClient:
         try:
-            key = secret(self.config.api_key_file)
+            key = bound or secret(self.config.api_key_file)
         except CredentialUnavailable as missing:
             raise Refused(str(missing), "credential_unavailable") from None
         return httpx.AsyncClient(
@@ -129,8 +129,8 @@ class AgentMail:
             follow_redirects=False,
         )
 
-    async def send(self, message: Outgoing) -> Sent:
-        async with self._client() as client:
+    async def send(self, message: Outgoing, *, key: str | None = None) -> Sent:
+        async with self._client(key) as client:
             try:
                 response = await client.post(
                     f"/inboxes/{self.inbox}/messages/send",
@@ -164,8 +164,8 @@ class AgentMail:
         data = _checked(response, SEND)
         return Sent(thread_id=str(data["thread_id"]), message_id=str(data["message_id"]))
 
-    async def find_sent(self, effect_key: str) -> Sent | None:
-        async with self._client() as client:
+    async def find_sent(self, effect_key: str, *, key: str | None = None) -> Sent | None:
+        async with self._client(key) as client:
             response = await client.get(
                 f"/inboxes/{self.inbox}/messages",
                 params={"labels": label(effect_key), "limit": 1},

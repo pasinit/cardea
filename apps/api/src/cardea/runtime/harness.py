@@ -9,7 +9,7 @@ everything it does outside its own model calls is a receipted Cardea operation.
 """
 
 import math
-from typing import Annotated, Any, Protocol, Self
+from typing import Annotated, Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -64,6 +64,14 @@ class HarnessRequest(_Frozen):
     mcp_token: str
     # MCP tool names the endpoint lists; the harness may allow nothing else.
     tool_names: tuple[str, ...]
+    # Set when the kernel's model proxy serves this attempt (ADR-043): the harness reaches
+    # the model API at this base URL. By default it holds no model key and `mcp_token` is its
+    # bearer.
+    model_url: str | None = None
+    # With `model_url`: the session keeps its own subscription token and sends it to the
+    # proxy, which only authenticates the attempt (by the `x-cardea-attempt` header),
+    # meters and enforces the budget, and forwards the client's `Authorization` as sent.
+    model_passthrough: Literal[True] | None = None
     # Bounds. The tool-call budget is also enforced by the endpoint itself; turns and cost
     # are enforced by the harness (or by Cardea's metering, ADR-033).
     max_turns: Annotated[int, Field(ge=1)]

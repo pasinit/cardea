@@ -42,11 +42,18 @@ from cardea.service import agent_run_runtime, journal, replies
 from cardea.service import kernel as handlers_module
 from cardea.service.agent_run_runtime import AgentRunRuntime
 from cardea.service.auth import Authentication
+from cardea.service.credentials import Credentials
 from cardea.service.database import Database, Fault
 from cardea.service.groups import apply
 from cardea.service.harnesses import IMPLICIT_ID, Catalog, Harnesses, ModelEntry, implicit_entry
 from cardea.service.kernel import Kernel, provision
-from cardea.service.models import RIGHTS, AgentGroup, AgentRunRequest, Provisioning
+from cardea.service.models import (
+    RIGHTS,
+    AgentGroup,
+    AgentRunRequest,
+    CredentialsConfig,
+    Provisioning,
+)
 from cardea.service.operation_runtime import OperationRuntime
 from cardea.service.operations import OperationContext, OperationDescriptor, Registry
 
@@ -566,6 +573,108 @@ def test_a_failing_provider_changes_nothing(
     provider.api_key = "rotated"  # every request is now refused
     tally = replies.ReplyPoller(kernel).poll(force=True)
     assert tally.failed == 1 and tally.delivered == 0
+
+
+# Credential bindings (ADR-043): the transport key a team's role sends with
+
+TEAM_KEY = "am_TEAM" + "q8Wn" * 8  # the product role's own key; never shown to the session
+
+
+def bind_mail(kernel: Kernel, tmp_path: Path, *, present: bool = True) -> None:
+    secret = private(tmp_path / "team-mail.key", TEAM_KEY + "\n")
+    if not present:
+        secret.unlink()
+    kernel.credentials = Credentials(
+        CredentialsConfig.model_validate(
+            {
+                "secrets": {"team-mail": {"file": str(secret)}},
+                "bindings": [
+                    {
+                        "purpose": "email",
+                        "pool": "eng.product",
+                        "namespace": "eng",
+                        "secret": "team-mail",
+                    }
+                ],
+            }
+        )
+    )
+
+
+@pytest.mark.loopback
+def test_a_bound_key_sends_for_its_role_and_the_hosts_key_for_the_others(
+    kernel: Kernel,
+    session: FakeSession,
+    provider: FakeAgentMail,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG")
+    bind_mail(kernel, tmp_path)
+    provider.api_key = TEAM_KEY
+    _, results = run_calls(kernel, session, [question()])
+    assert not results[0].is_error, text(results[0])
+    (message,) = sent_to(provider)
+    assert message["to"] == [CLIENT]
+    assert {r.headers["authorization"] for r in provider.requests} == {f"Bearer {TEAM_KEY}"}
+    # The receipt names the secret, never its value; nothing else holds the key.
+    with kernel.database.read() as conn:
+        recorded = conn.exec_driver_sql(
+            "SELECT json_extract(snapshot,'$.request.arguments.context.credential') "
+            "FROM operations WHERE json_extract(snapshot,'$.request.name')='email.send'"
+        ).scalar_one()
+        assert_absent(conn, TEAM_KEY)
+    assert recorded == "team-mail"
+    assert TEAM_KEY not in caplog.text
+    assert all(TEAM_KEY not in request.prompt for request in session.requests)
+    # Without a binding the transport's own configured key is used, as before.
+    kernel.credentials = None
+    provider.api_key = API_KEY
+    provider.requests.clear()
+    _, later = run_calls(kernel, session, [question("q2")])
+    assert not later[0].is_error, text(later[0])
+    assert {r.headers["authorization"] for r in provider.requests} == {f"Bearer {API_KEY}"}
+
+
+@pytest.mark.loopback
+def test_an_unreadable_bound_key_sends_nothing(
+    kernel: Kernel, session: FakeSession, provider: FakeAgentMail, tmp_path: Path
+) -> None:
+    bind_mail(kernel, tmp_path, present=False)
+    _, results = run_calls(kernel, session, [question()])
+    assert results[0].is_error and "credential_unavailable" in text(results[0])
+    assert not provider.requests
+
+
+def test_the_reconciler_looks_with_the_key_the_call_used(
+    email: Email, provider: FakeAgentMail
+) -> None:
+    provider.api_key = TEAM_KEY
+    context = OperationContext(
+        task_id="task",
+        namespace="eng",
+        receipt_id="receipt",
+        deadline=datetime.now(UTC) + timedelta(minutes=1),
+        effect_key="k" * 64,
+        credential="team-mail",
+        read_credential=lambda: TEAM_KEY,
+    )
+    found = asyncio.run(email.find_sent({"to": "client"}, context))
+    assert found.applied is False
+    assert {r.headers["authorization"] for r in provider.requests} == {f"Bearer {TEAM_KEY}"}
+    # A call whose bound key cannot be read here is refused, not sent with another key.
+    broken = OperationContext(
+        task_id="task",
+        namespace="eng",
+        receipt_id="receipt",
+        deadline=datetime.now(UTC) + timedelta(minutes=1),
+        effect_key="k" * 64,
+        credential="team-mail",
+    )
+    from cardea.service.operations import OperationRejected
+
+    with pytest.raises(OperationRejected):
+        asyncio.run(email.find_sent({"to": "client"}, broken))
 
 
 def assert_absent(conn: Any, needle: str) -> None:

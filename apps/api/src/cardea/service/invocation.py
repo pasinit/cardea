@@ -29,6 +29,7 @@ from cardea.kernel.models import (
     canonical_json,
 )
 from cardea.kernel.store import KernelTransaction, StoreError
+from cardea.service import credentials as bindings
 from cardea.service import env_runs, evidence_links
 from cardea.service.confined import CallAbandoned, ExecutorBusy, WorkerFailed, WorkerNotStarted
 from cardea.service.database import Fault
@@ -309,6 +310,7 @@ def admit(
     agent_id: str | None = None,
     slot_time: str | None = None,
     approval: dict[str, JsonValue] | None = None,
+    credentials: bindings.Credentials | None = None,
 ) -> Admitted:
     """Commit the intent (or a deduplicated receipt) before any handler can run.
 
@@ -317,7 +319,10 @@ def admit(
     effect. ``executor`` pins the installed worker profile of a confined operation
     (ADR-028). ``agent_id`` and ``slot_time`` describe the caller to the handler.
     ``approval`` is the decision that let this intent run (ADR-036); it is recorded in the
-    receipt's ``arguments.context.approval``.
+    receipt's ``arguments.context.approval``. ``credentials`` are the host's bindings
+    (ADR-043): for an operation that declares a credential purpose, the secret they choose
+    for the caller is named in the context and recorded in the receipt (its name, never
+    its value), so a reconciler reads the key the call used.
     """
     descriptor = registry.get(name)
     registry.validate_arguments(name, arguments)
@@ -346,6 +351,12 @@ def admit(
     group = str(member[0]) if agent_id is not None and member is not None else None
     pool = str(member[1]) if group is not None and member is not None else None
     key = registry.scope_key(name, namespace, idempotency_context or task.task_id, arguments)
+    credential = None
+    purpose = descriptor.cardea.credential
+    if credentials is not None and purpose is not None:
+        credential = credentials.operation_credential(
+            credentials.resolve(conn, task.task_id, *bindings.purposes(purpose))
+        )
     provenance: dict[str, JsonValue] = {
         k: v
         for k, v in (
@@ -353,6 +364,7 @@ def admit(
             ("idempotency_context", idempotency_context),
             ("slot_time", slot_time),
             ("group", group),
+            ("credential", credential),
         )
         if v is not None
     }
@@ -456,6 +468,7 @@ def admit(
         pool=pool,
         inputs=inputs,
         evidence=evidence,
+        credential=credential,
     )
     if prior is not None:
         # A result answered from the window or an earlier call is still linked, for this call.

@@ -105,3 +105,120 @@ def test_session_worker_speaks_the_contract(
         text="done", success=True, turns=1, cost_usd=0.01
     )
     assert seen == [("m", request(model="m"))]
+
+
+def test_session_worker_builds_a_keyless_session_for_a_proxied_request(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-043: with no profile credential and a model URL in the request, the worker runs
+    the session through the kernel's proxy; without the URL it still refuses."""
+    monkeypatch.delenv("CARDEA_CREDENTIAL", raising=False)
+    seen: list[tuple[ClaudeAgentSession, HarnessRequest]] = []
+
+    async def run(self: ClaudeAgentSession, received: HarnessRequest) -> HarnessResult:
+        seen.append((self, received))
+        return HarnessResult(text="done", success=True, turns=1)
+
+    monkeypatch.setattr(ClaudeAgentSession, "run", run)
+
+    def start(model_url: str | None) -> dict[str, object]:
+        document = {
+            "model": "m",
+            "request": request(model_url=model_url).model_dump(
+                mode="json", exclude={"model"}, exclude_none=True
+            ),
+        }
+        monkeypatch.setattr(
+            "sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(document).encode()))
+        )
+        assert session_worker.main() == 0
+        output: dict[str, object] = json.loads(capsys.readouterr().out)["output"]
+        return output
+
+    proxied = start("http://127.0.11.1:4100")
+    assert proxied["success"] is True
+    ((adapter, received),) = seen
+    assert adapter.api_key is None and adapter.oauth_token is None
+    assert received.model_url == "http://127.0.11.1:4100"
+    refused = start(None)
+    assert refused["failure_reason"] == "harness_credential_missing"
+
+
+def test_a_session_holds_a_subscription_exactly_when_it_holds_a_token() -> None:
+    """ADR-043: a session that holds a subscription token runs in pass-through mode through
+    the model proxy; one that holds none gets an API key from the kernel."""
+    assert ClaudeAgentSession(model="m", oauth_token="fake-token").subscription
+    assert not ClaudeAgentSession(model="m", api_key="fake-key").subscription
+    assert not ClaudeAgentSession(model="m", keyless=True).subscription
+    host = WorkerHost()
+    confined = ConfinedAgentSession(
+        Workers(host), "session", "agent", "m", workspace=("workspace", "agent-workspace")
+    )
+    host.installed["profiles"]["workspace"] = {
+        "memory_mb": 3072,
+        "network": {"policy": "workspace"},
+        "sha256": "p-w",
+    }
+    host.installed["workers"]["agent-workspace"] = ["workspace"]
+    assert not confined.holds_subscription() and not confined.holds_subscription(True)
+    # The profile loads a credential (the worker's own token): the session holds it. A run
+    # with a workspace is judged by the profile it actually runs under.
+    host.installed["profiles"]["session"]["credential"] = True
+    assert confined.holds_subscription() and not confined.holds_subscription(True)
+    host.installed["profiles"]["workspace"]["credential"] = True
+    assert confined.holds_subscription(True)
+
+
+def test_a_proxied_confined_session_is_sent_the_proxy_url_and_never_a_key() -> None:
+    host = WorkerHost()
+    host.outcome = finished({"output": {"text": "done", "success": True, "turns": 1}})
+    session = ConfinedAgentSession(Workers(host), "session", "agent", "m")
+    result = asyncio.run(session.run(request(model_url="http://127.0.11.1:4100")))
+    assert result.success
+    (started,) = host.starts
+    assert started["payload"]["request"]["model_url"] == "http://127.0.11.1:4100"
+    # The job document holds the attempt token (the session's bearer) and no model key.
+    assert "credential" not in json.dumps(started["payload"]).lower()
+    assert "api_key" not in json.dumps(started["payload"]).lower()
+    # Without the proxy, the document is what it was before the option existed.
+    asyncio.run(ConfinedAgentSession(Workers(host), "session", "agent", "m").run(request()))
+    assert "model_url" not in host.starts[1]["payload"]["request"]
+
+
+def test_session_worker_keeps_the_profiles_subscription_token_for_a_passthrough_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-043: a subscription session's profile still loads its token, which the worker keeps
+    as the session's own; without one a pass-through request is refused, never made keyless."""
+    token = tmp_path / "credential"
+    token.write_text("fake-subscription-token\n")
+    seen: list[tuple[ClaudeAgentSession, HarnessRequest]] = []
+
+    async def run(self: ClaudeAgentSession, received: HarnessRequest) -> HarnessResult:
+        seen.append((self, received))
+        return HarnessResult(text="done", success=True, turns=1)
+
+    monkeypatch.setattr(ClaudeAgentSession, "run", run)
+    monkeypatch.setenv("CARDEA_CREDENTIAL_KIND", "oauth_token")
+
+    def start() -> dict[str, object]:
+        document = {
+            "model": "m",
+            "request": request(
+                model_url="http://127.0.11.1:4100", model_passthrough=True
+            ).model_dump(mode="json", exclude={"model"}, exclude_none=True),
+        }
+        monkeypatch.setattr(
+            "sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(document).encode()))
+        )
+        assert session_worker.main() == 0
+        output: dict[str, object] = json.loads(capsys.readouterr().out)["output"]
+        return output
+
+    monkeypatch.setenv("CARDEA_CREDENTIAL", str(token))
+    assert start()["success"] is True
+    ((adapter, received),) = seen
+    assert adapter.oauth_token == "fake-subscription-token" and not adapter.keyless
+    assert received.model_passthrough is True
+    monkeypatch.delenv("CARDEA_CREDENTIAL")
+    assert start()["failure_reason"] == "harness_credential_missing"

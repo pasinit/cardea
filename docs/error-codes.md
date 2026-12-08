@@ -36,7 +36,7 @@ errors answer 409. A request that fails schema validation answers
 | `board_disabled` | 404 | This namespace has no message board | `cardea.service.board_owner` |
 | `board_enabled` | 409 | Switch the board off before purging it | `cardea.service.board` |
 | `body_too_large` | 413 | A message body is at most {…} bytes | `cardea.service.mailbox` |
-| `budget_exhausted` | 429 | The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
+| `budget_exhausted` | 403, 429 | run budget exhausted; The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
 | `builtin_operation` | 422 | Built-in mailbox operations run in agent runs | `cardea.service.kernel` |
 | `cancel_requested` | 403 | Cancellation requested; Task or ancestor was cancelled | `cardea.service.agent_run_runtime`, `cardea.service.delegation`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `capacity_exceeded` | 429 | M1 profile permits at most 100 active tasks | `cardea.service.kernel` |
@@ -54,6 +54,9 @@ errors answer 409. A request that fails schema validation answers
 | `content_gate_unavailable` | 503 | The content gate is not configured; The content gate cannot run ({…}) | `cardea.service.board_owner`, `cardea.service.content_gate` |
 | `content_refused` | 422 | Refused by the content gate: {…} | `cardea.service.board_owner` |
 | `context_not_read_only` | 422 | Context operations must be read-only | `cardea.service.operations` |
+| `credential_mismatch` | 403 | this session authenticated as {…}, not as the one it was started as | `cardea.service.agent_run_runtime` |
+| `credential_unavailable` | 500, 503 | The secret {…} is not a kernel secret; The secret {…} is empty; The secret {…} cannot be read (and 1 more) | `cardea.service.credentials` |
+| `credential_unbound` | 403 | no credential is bound for model:anthropic; no credential is bound for {…} | `cardea.service.agent_run_runtime` |
 | `custom` | — | A pull request already exists for {…}:{…}. | `cardea_vcs_ops.fake` |
 | `dead_mail_not_found` | 404 | No such undeliverable mail | `cardea.service.needs_owner` |
 | `dead_mail_settled` | 409 | That mail was already retried or discarded | `cardea.service.needs_owner` |
@@ -64,6 +67,8 @@ errors answer 409. A request that fails schema validation answers
 | `delegation_binding` | 403 | Caller is not the bound coordinator runtime; Only the bound coordinator runtime may delegate; Message does not match the admitted objective (and 6 more) | `cardea.runtime.a2a`, `cardea.service.delegation`, `cardea.service.kernel` |
 | `demo_not_ready` | 409 | Demo needs a saved checkpoint before resumption. | `cardea.kernel.demo` |
 | `effect_in_doubt` | 409 | An earlier invocation of this effect is unresolved | `cardea.service.invocation` |
+| `egress_denied` | 403, 413, 502 | {…}: needs the grant http:{…}; the upstream is not named plainly; {…} is not allowed on {…} (and 3 more) | `cardea.service.agent_run_runtime`, `cardea.service.egress` |
+| `egress_unreachable` | 502 | the upstream could not be reached | `cardea.service.egress` |
 | `email_config_invalid` | 500 | The email configuration is invalid | `cardea_email_ops.config` |
 | `env_rerun_limit` | 429 | At most {…} forced reruns per day for this subject | `cardea.service.env_runs` |
 | `env_run_in_progress` | 409 | An identical run is in progress; retry when it settles | `cardea.service.env_runs` |
@@ -136,7 +141,7 @@ errors answer 409. A request that fails schema validation answers
 | `member_not_found` | 404 | No such member in this group | `cardea.service.team_status` |
 | `message_not_found` | 404 | No accessible message | `cardea.service.mailbox` |
 | `migration_required` | 500 | Run service initialization first | `cardea.service.database` |
-| `model_not_allowed` | 422 | Model {…} is not allowed on {…} | `cardea.service.harnesses` |
+| `model_not_allowed` | 403, 422 | model {…} is not allowed or not priced; Model {…} is not allowed on {…} | `cardea.service.agent_run_runtime`, `cardea.service.harnesses` |
 | `not_found` | 404 | No such delivery for you; This delivery has no notice to defer | `cardea.service.mailbox` |
 | `not_pending` | 409 | Only mail still waiting can be deferred | `cardea.service.mailbox` |
 | `not_refused` | 409 | Only a refused call can be redacted. | `cardea.kernel.store` |
@@ -188,12 +193,12 @@ errors answer 409. A request that fails schema validation answers
 | `service_running` | 409 | The store already has an active service | `cardea.service.database` |
 | `session_expired` | 401 | Sign in again to renew the session | `cardea.service.login` |
 | `stale_lease` | 409 | Worker lease is wrong or expired. | `cardea.kernel.store` |
-| `stale_session` | 403 | This attempt has ended | `cardea.service.agent_run_runtime` |
+| `stale_session` | 403 | this attempt has ended; This attempt has ended | `cardea.service.agent_run_runtime` |
 | `state_occupied` | 409 | {…} record(s) are in state {…}; remove it with migrate {from: {…}, to: <state>} | `cardea.service.records` |
 | `stop_unconfirmed` | 503 | Host stop was not confirmed | `cardea.service.host_runtime` |
 | `task_exists` | 409 | Task ID already exists. | `cardea.kernel.store` |
 | `task_grant_denied` | 403 | The approving task is not granted {…}; Operation requires additional explicit grants; Operation is outside explicit task grants | `cardea.service.approval_requests`, `cardea.service.kernel`, `cardea.service.policy` |
-| `task_not_found` | 404, 409 | Task does not exist.; Unknown peer task; No accessible authenticated task | `cardea.kernel.store`, `cardea.runtime.a2a`, `cardea.service.policy` |
+| `task_not_found` | 404, 409 | Task does not exist.; Unknown peer task; No accessible authenticated task | `cardea.kernel.store`, `cardea.runtime.a2a`, `cardea.service.credentials`, `cardea.service.policy` |
 | `task_not_running` | 409 | Task has no live worker. | `cardea.kernel.store` |
 | `task_terminal` | 409 | The task has ended; the request cannot be decided; A terminal task cannot be resumed | `cardea.service.approval_requests`, `cardea.service.kernel` |
 | `time_regression` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
@@ -272,7 +277,7 @@ used by the examples.
 | `content_refused` | The content gate refused a call (ADR-037 decision 4). | `cardea.service.operations` |
 | `credential_in_change` | the change or a command's output contains the model credential; nothing is returned | `cardea_coding_ops.session` |
 | `credential_not_loaded` | systemd did not load the profile's credential: check that the credential file exists and that / is shared (findmnt -o PROPAGATION /) | `cardea.service.confined` |
-| `credential_unavailable` | — | `cardea_vcs_ops.ops` |
+| `credential_unavailable` | The bound credential cannot be read here | `cardea.service.kernel`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
 | `deadline_exceeded` | Task deadline elapsed. | `cardea.kernel.store` |
 | `dependencies_mismatch` | dependencies is registries, but this worker's profile allows no package registry; dependencies is cache, but this worker's profile allows package registries ({…}); remove them from the profile and the proxy, or set dependencies to registries | `cardea_coding_ops.session` |
 | `effect_not_applied` | Destination shows no effect | `cardea.service.operation_runtime` |

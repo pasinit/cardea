@@ -63,6 +63,7 @@ Steps, as root, on the dev host:
 3. **The kernel.**
    - Use `deploy/small-host/cardea/config.confined.json` as `/etc/cardea/config.json` (`0600`, `cardea-kernel`). Its `spiffe_socket`, `trust_domain` and `runtime_spiffe_id` match step 2.
    - Leave out the `network` listener unless something off the host must reach the kernel. The kit uses the Unix socket.
+   - The team's sessions run under the `session` profile, which loads the team's subscription token (`/etc/cardea/credentials/claude`) and reaches the model only through the kernel's proxy ([ADR-043](../decisions/043-per-principal-credentials-and-model-proxy.md)): the kernel meters the calls and enforces each run's budget, forwards the session's own token unchanged and never reads it. To give the team an API key its sessions never hold instead, add a file secret and a `model:anthropic` binding with `"pool": "<group>.<pool>"` or `"group"` under `credentials`, run the team's harness in the keyless `claude-proxy` profile, and set the host file's `session_profile` to `claude-proxy`.
    - Then follow small-host section 3: steps 1, 2, 5 and 6, and step 7's `init`.
 4. **The base provisioning document.** Write `/etc/cardea/provision.base.json` (`0600`, `cardea-kernel`) with:
    - the `runtime` service principal (`auth_kind: spiffe`, `issuer: cardea.internal`, `subject: spiffe://cardea.internal/runtime/kernel`);

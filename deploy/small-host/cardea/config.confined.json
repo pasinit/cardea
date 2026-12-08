@@ -11,7 +11,14 @@
     "model": "claude-sonnet-5-5",
     "confined_profile": "session",
     "confined_worker": "agent",
-    "concurrent_sessions": 1
+    "concurrent_sessions": 1,
+    "model_proxy": true,
+    "price": {
+      "input_usd_per_mtok": 3.0,
+      "output_usd_per_mtok": 15.0,
+      "cache_read_usd_per_mtok": 0.3,
+      "cache_write_usd_per_mtok": 3.75
+    }
   },
   "network": {
     "host": "CARDEA_PRIVATE_IP",

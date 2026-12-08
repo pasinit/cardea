@@ -155,6 +155,15 @@ class OperationContext:
     # 2026-11-22): the kernel's own copy of what the first worker reported, never the
     # caller's. None in a call's first (or only) phase.
     previous: Mapping[str, JsonValue] | None = None
+    # The secret the host's bindings chose for the descriptor's declared credential purpose
+    # (ADR-043), by name: a worker-profile credential for a confined operation (read from
+    # `$CARDEA_CREDENTIALS/<name>`), a kernel secret for an in-process one. None: no binding
+    # applies and the operation's own configuration chooses, as before bindings existed.
+    credential: str | None = None
+    # Bound for in-process installed operations when `credential` names a kernel secret:
+    # reads its value for this call. It raises `OperationRejected` (`credential_unavailable`)
+    # when the secret cannot be read. The value is never recorded or returned.
+    read_credential: Callable[[], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -346,6 +355,10 @@ class Binding(Record):
     # Names the argument holding a record ID: the kernel links the result to that record,
     # needing `record:<collection>/attach` live (`evidence_links`).
     attach_record: Pointer | None = None
+    # What the call's key is for (ADR-043): the kernel resolves the host's bindings for the
+    # caller and puts the chosen secret's name in `OperationContext.credential`. `vcs:review`
+    # asks for its own binding first and then for `vcs`. Unset: the operation takes no bound key.
+    credential: Literal["vcs", "vcs:review", "email"] | None = None
 
     @model_validator(mode="after")
     def effect_only(self) -> Self:
@@ -604,7 +617,7 @@ class Registry:
                 if not resource.startswith(RECORD_GRANT_PREFIX):
                     self.get(resource)
             elif grant not in KERNEL_RIGHTS and not grant.startswith(
-                ("harness:", "mail:", "repo:", "board:", RECORD_GRANT_PREFIX)
+                ("harness:", "mail:", "repo:", "http:", "board:", RECORD_GRANT_PREFIX)
             ):
                 self.get(grant)
 

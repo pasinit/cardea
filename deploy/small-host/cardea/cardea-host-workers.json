@@ -11,13 +11,29 @@
       "network": {
         "policy": "model_api_only",
         "proxy": "127.0.10.2:3128",
-        "hosts": [
-          "api.anthropic.com"
-        ]
+        "hosts": []
       },
       "jit": true,
       "concurrency": 1,
-      "credential": "/etc/cardea/credentials/claude"
+      "credential": "/etc/cardea/credentials/claude",
+      "model": "proxy"
+    },
+    "claude-proxy": {
+      "memory_mb": 768,
+      "cpu_percent": 100,
+      "tasks": 256,
+      "wall_seconds": 1800,
+      "scratch_mb": 256,
+      "input_kb": 2048,
+      "output_kb": 64,
+      "network": {
+        "policy": "model_api_only",
+        "proxy": "127.0.10.9:3128",
+        "hosts": []
+      },
+      "jit": true,
+      "concurrency": 1,
+      "model": "proxy"
     },
     "workspace": {
       "memory_mb": 3072,
@@ -32,9 +48,7 @@
       "network": {
         "policy": "workspace",
         "proxy": "127.0.10.8:3128",
-        "hosts": [
-          "api.anthropic.com"
-        ],
+        "hosts": [],
         "registries": [
           "pypi.org",
           "files.pythonhosted.org"
@@ -43,7 +57,8 @@
       },
       "jit": true,
       "concurrency": 1,
-      "credential": "/etc/cardea/credentials/claude"
+      "credential": "/etc/cardea/credentials/claude",
+      "model": "proxy"
     },
     "browser": {
       "memory_mb": 640,
@@ -183,7 +198,8 @@
         "cardea.hosts.session_worker"
       ],
       "profiles": [
-        "session"
+        "session",
+        "claude-proxy"
       ],
       "read_only": [
         "/opt/cardea",

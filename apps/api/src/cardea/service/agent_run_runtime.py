@@ -21,6 +21,7 @@ from uuid import uuid4
 import rfc8785
 import sqlalchemy as sa
 from mcp import types
+from starlette.types import ASGIApp
 
 from cardea.kernel.models import (
     Checkpoint,
@@ -51,11 +52,15 @@ from cardea.service import (
     spend,
     tracing,
 )
+from cardea.service import calls as call_records
 from cardea.service.approvals import ApprovalRequirement
 from cardea.service.confined import ConfinedAgentSession, WorkerFailed
 from cardea.service.database import Fault, Snapshot, borrow
+from cardea.service.egress import EgressAccess, EgressRoute
+from cardea.service.gateway import Gateway, GatewayRefused
 from cardea.service.kernel import TERMINAL, Kernel
 from cardea.service.logs import ATTEMPT_LOGS, attempt_log_file
+from cardea.service.model_proxy import DEFAULT_MODEL_UPSTREAM, PASSTHROUGH, ModelAccess, ModelRoute
 from cardea.service.models import (
     BUILTIN_OPERATIONS,
     AgentRunRequest,
@@ -795,6 +800,13 @@ class AgentRunRuntime:
             return HarnessResult.failed("agent_disabled")
         harness_id, model = self.kernel.selection(request)
         harness = self.kernel.harnesses.get(harness_id)
+        proxied = self.kernel.harnesses.entries[harness_id].model_proxy
+        # A session that holds a subscription token keeps it and the proxy only meters the call
+        # (pass-through); a keyless session's API key is the caller's binding, added by the
+        # kernel (ADR-043).
+        passthrough = proxied and self._holds_subscription(harness, request.workspace is not None)
+        if proxied and not passthrough and self.kernel.credentials is None:
+            return HarnessResult.failed("model_proxy_unavailable")
         # An approved request runs first, as `apr-NN` under this attempt's lease (ADR-036).
         asyncio.run(self._run_approved(task_id, lease.lease_id, request))
         approvals = self._approval_blocks(task_id, reported)
@@ -858,6 +870,9 @@ class AgentRunRuntime:
             ),
             images=partial(artifacts.read, self.kernel.database),
             socket=socket,
+            gateway=self._gateway(
+                task_id, lease, request, attempt, harness_id, proxied, passthrough
+            ),
         ) as endpoint:
             # Defence in depth: the token is never logged, and is scrubbed from harness output.
             self._current(task_id).redact(endpoint.token, endpoint.commands_token)
@@ -866,6 +881,8 @@ class AgentRunRuntime:
                 prompt=self._prompt(request, attempt, journal, context, approvals, resumed),
                 mcp_url=endpoint.url,
                 mcp_token=endpoint.token,
+                model_url=endpoint.base_url if proxied else None,
+                model_passthrough=True if passthrough else None,
                 tool_names=tuple(tool.name for tool in tools),
                 max_turns=request.max_turns,
                 max_cost_usd=request.max_cost_usd,
@@ -914,6 +931,195 @@ class AgentRunRuntime:
                 # The harness ran without ever connecting to its tools (ADR-033).
                 return HarnessResult.failed("harness_tools_unavailable", text=result.text)
             return result
+
+    # Model proxy and egress (ADR-043)
+
+    def _gateway(
+        self,
+        task_id: str,
+        lease: DispatchLease,
+        request: AgentRunRequest,
+        attempt: int,
+        harness_id: str,
+        proxied: bool,
+        passthrough: bool,
+    ) -> Callable[[ASGIApp, str], ASGIApp] | None:
+        """The kernel's own routes for this attempt's endpoint: the model proxy when its
+        harness uses it, and the egress route when the host configured upstreams. Each
+        request checks the run's live authority again, as every tool call does."""
+        kernel = self.kernel
+        upstreams = kernel.egress.upstreams if kernel.egress is not None else {}
+        if not proxied and not upstreams:
+            return None
+
+        # One recorder per attempt: it caps the refusals a looping session may write rows for.
+        recorder = call_records.Recorder(kernel.database)
+
+        def build(app: ASGIApp, token: str) -> ASGIApp:
+            def model(proof: str) -> ASGIApp:
+                # `proof` is how the session proved its attempt: the bearer of an API-key
+                # session, or the header of a subscription session that keeps its own.
+                return ModelRoute(
+                    task_id=task_id,
+                    attempt=attempt,
+                    namespace=request.namespace,
+                    upstream=kernel.credentials.config.model_upstream
+                    if kernel.credentials
+                    else DEFAULT_MODEL_UPSTREAM,
+                    authorize=partial(
+                        self._authorize_model,
+                        task_id,
+                        lease.lease_id,
+                        request,
+                        harness_id,
+                        passthrough,
+                    ),
+                    reserve=partial(self._reserve, task_id, request),
+                    record=recorder.model,
+                    passthrough=proof == "header",
+                )
+
+            egress = (
+                EgressRoute(
+                    task_id=task_id,
+                    attempt=attempt,
+                    namespace=request.namespace,
+                    upstreams=dict(upstreams),
+                    authorize=partial(self._authorize_egress, task_id, lease.lease_id, request),
+                    record=recorder.egress,
+                )
+                if upstreams
+                else None
+            )
+            return Gateway(app, token, model if proxied else None, egress)
+
+        return build
+
+    def _live(self, conn: sa.Connection, task_id: str, lease_id: str) -> AgentRunRequest:
+        """The run's authority at this moment, or a refusal: the attempt still holds its
+        lease, and the run's grants still sit inside the live ceiling."""
+        with borrow(conn) as tx:
+            task = tx.get_task(task_id)
+        if (
+            task.state is not TaskState.RUNNING
+            or task.lease is None
+            or task.lease.lease_id != lease_id
+            or now() >= task.lease.expires_at
+        ):
+            raise GatewayRefused("stale_session", "this attempt has ended")
+        try:
+            return self.guard(conn, task)
+        except Fault as denied:
+            raise GatewayRefused(denied.code, denied.message) from None
+
+    def _authorize_model(
+        self,
+        task_id: str,
+        lease_id: str,
+        request: AgentRunRequest,
+        harness_id: str,
+        passthrough: bool,
+        model: str,
+        proved_by_header: bool,
+    ) -> ModelAccess:
+        """May this attempt call `model` now, and with which key? Raises `GatewayRefused`.
+
+        `passthrough` is how the attempt's session was started (it holds a subscription token
+        of its own); `proved_by_header` is how this call authenticated. They must agree, so
+        a session cannot reach for another way to the provider than the one it was given."""
+        kernel = self.kernel
+        assert kernel.harnesses is not None
+        if proved_by_header != passthrough:
+            way = "a subscription session" if proved_by_header else "an API-key session"
+            raise GatewayRefused(
+                "credential_mismatch",
+                f"this session authenticated as {way}, not as the one it was started as",
+            )
+        with kernel.database.read() as conn:
+            self._live(conn, task_id, lease_id)
+            price = kernel.harnesses.price(harness_id, model)
+            if price is None:
+                raise GatewayRefused(
+                    "model_not_allowed", f"model {model} is not allowed or not priced"
+                )
+            chosen = (
+                kernel.credentials.resolve(conn, task_id, "model:anthropic")
+                if kernel.credentials is not None and not passthrough
+                else None
+            )
+        if passthrough:
+            # The session's own token travels as it was sent; no binding or secret is involved.
+            return ModelAccess(PASSTHROUGH, price)
+        if chosen is None or kernel.credentials is None:
+            raise GatewayRefused("credential_unbound", "no credential is bound for model:anthropic")
+        try:
+            material = kernel.credentials.read(chosen.secret)
+        except Fault as unreadable:
+            raise GatewayRefused(unreadable.code, unreadable.message) from None
+        return ModelAccess(chosen.secret, price, material.value)
+
+    def _reserve(
+        self, task_id: str, request: AgentRunRequest, estimate: float
+    ) -> call_records.Hold:
+        """Hold an estimate of a call's cost against the run's budget (`BudgetExceeded` becomes
+        the proxy's refusal). The calls already settled are read from the store under the same
+        lock that admits the call, so concurrent calls cannot all pass the same check."""
+
+        def spent() -> float:
+            with self.kernel.database.read() as conn:
+                return call_records.spent(conn, task_id)
+
+        try:
+            return self.kernel.budget_holds.reserve(task_id, estimate, request.max_cost_usd, spent)
+        except call_records.BudgetExceeded:
+            raise GatewayRefused("budget_exhausted", "run budget exhausted") from None
+
+    def _authorize_egress(
+        self, task_id: str, lease_id: str, request: AgentRunRequest, upstream: str
+    ) -> EgressAccess:
+        """May this attempt call `upstream` now, and with which key? Raises `GatewayRefused`."""
+        kernel = self.kernel
+        assert kernel.egress is not None
+        with kernel.database.read() as conn:
+            self._live(conn, task_id, lease_id)
+            try:
+                Policy(conn).ceiling(task_id, f"http:{upstream}")
+            except Fault as denied:
+                raise GatewayRefused(
+                    "egress_denied", f"{denied.message}: needs the grant http:{upstream}"
+                ) from None
+            purpose = kernel.egress.upstreams[upstream].purpose or f"http:{upstream}"
+            chosen = (
+                kernel.credentials.resolve(conn, task_id, purpose) if kernel.credentials else None
+            )
+        if chosen is None or kernel.credentials is None:
+            raise GatewayRefused("credential_unbound", f"no credential is bound for {purpose}")
+        try:
+            material = kernel.credentials.read(chosen.secret)
+        except Fault as unreadable:
+            raise GatewayRefused(unreadable.code, unreadable.message) from None
+        return EgressAccess(chosen.secret, material.value)
+
+    @staticmethod
+    def _holds_subscription(harness: Harness, workspace: bool) -> bool:
+        """Whether the session holds a subscription token of its own: a confined harness by
+        the profile the run uses (the workspace one for a run with a workspace), an in-process
+        one by its token."""
+        check = getattr(harness, "holds_subscription", None)
+        if callable(check):
+            return bool(check(workspace))
+        return bool(getattr(harness, "subscription", False))
+
+    def _proxied(self, request: AgentRunRequest) -> bool:
+        """Whether the run's harness reaches the model through the kernel's proxy."""
+        harnesses = self.kernel.harnesses
+        if harnesses is None:
+            return False
+        try:
+            harness_id, _ = self.kernel.selection(request)
+        except Fault:
+            return False
+        return harnesses.entries[harness_id].model_proxy
 
     def _upload(
         self, task_id: str, lease_id: str, request: AgentRunRequest
@@ -1069,7 +1275,7 @@ class AgentRunRuntime:
         if name not in request.operations:
             return _error("tool_not_exposed")
         if gate is not None and not gate.enter():
-            # Refused before admission: no intent, no receipt, nothing counted as a call.
+            # GatewayRefused before admission: no intent, no receipt, nothing counted as a call.
             self._current(task_id).tool_refused(name, "tool_busy", in_flight=gate.limit)
             return _error("tool_busy", BUSY.format(limit=gate.limit))
         try:
@@ -1217,6 +1423,7 @@ class AgentRunRuntime:
                     executor=executor,
                     agent_id=task.agent_id,
                     slot_time=request.slot_time.isoformat() if request.slot_time else None,
+                    credentials=self.kernel.credentials,
                 )
                 timeout = invocation.timeout_for(
                     registry,
@@ -1714,6 +1921,7 @@ class AgentRunRuntime:
                 agent_id=task.agent_id,
                 slot_time=request.slot_time.isoformat() if request.slot_time else None,
                 approval=approval_requests.receipt_block(conn, row),
+                credentials=self.kernel.credentials,
             )
             # The intent is committed and never replayed: the request is executed.
             conn.exec_driver_sql(
@@ -1764,7 +1972,15 @@ class AgentRunRuntime:
         with self.kernel.database.engine.begin() as conn, borrow(conn) as tx:
             task = tx.get_task(task_id)
             # What the attempt spent, whatever happens next (ADR-033 metering; ADR-034 5.3).
-            spend.record_attempt(conn, task_id, attempt, result.cost_usd, now())
+            # An attempt the model proxy served costs what the proxy measured (ADR-043).
+            cost = result.cost_usd
+            if self._proxied(request):
+                # What the proxy recorded, and what a call still in flight may yet cost: a
+                # session that went away does not stop the provider from billing its call.
+                recorded = call_records.attempt_cost(conn, task_id, attempt)
+                held = self.kernel.budget_holds.outstanding(task_id)
+                cost = None if recorded is None else round(recorded + held, 6)
+            spend.record_attempt(conn, task_id, attempt, cost, now())
             if task.state in TERMINAL:
                 return task.state.value
             if task.lease is None or task.lease.lease_id != lease.lease_id:

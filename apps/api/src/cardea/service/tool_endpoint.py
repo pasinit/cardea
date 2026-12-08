@@ -283,6 +283,7 @@ class ToolEndpoint:
         images: ReadArtifact | None = None,
         socket: Path | None = None,
         commands: Upload | None = None,
+        gateway: Callable[[ASGIApp, str], ASGIApp] | None = None,
     ) -> None:
         # The one loopback address a confined session may reach (ADR-028).
         self.host = host
@@ -306,6 +307,10 @@ class ToolEndpoint:
         # Set for any run: a successful result's PNG artifacts reach the model as MCP image
         # content, so a session without file tools can still see its screenshots.
         self.images = images
+        # Wraps the endpoint, bearer check included, with the kernel's own routes: the model
+        # proxy and HTTP egress (ADR-043). It is given the attempt token and authenticates
+        # them itself, because a subscription session's `Authorization` is not that token.
+        self.gateway = gateway
         self.port = launcher.ENDPOINT_PORT if socket is not None else 0
         # Authenticated tools/list requests served; a harness that never lists tools never
         # connected to its tools (ADR-033).
@@ -313,8 +318,12 @@ class ToolEndpoint:
         self._server: uvicorn.Server | None = None
 
     @property
+    def base_url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    @property
     def url(self) -> str:
-        return f"http://{self.host}:{self.port}/mcp"
+        return f"{self.base_url}/mcp"
 
     @property
     def upload_url(self) -> str:
@@ -363,7 +372,8 @@ class ToolEndpoint:
         )
         fetch = self._fetch if self.read_artifact is not None else None
         uploads = _Uploads(_Abandonment(app), self.upload, self.memory, fetch, self.commands)
-        return _Bearer(uploads, self.token, {COMMANDS_PATH: self.commands_token})
+        guarded = _Bearer(uploads, self.token, {COMMANDS_PATH: self.commands_token})
+        return self.gateway(guarded, self.token) if self.gateway else guarded
 
     async def _show_images(self, result: types.CallToolResult) -> types.CallToolResult:
         """Add a successful result's PNG artifacts as MCP image content (tiles within the
