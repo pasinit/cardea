@@ -44,6 +44,10 @@ Each record states the requirement, the open-source candidates considered, fit e
 | [039](039-external-email-operations.md) | External Email Operations: `email.send` with AgentMail and SMTP/IMAP adapters, and kernel reply polling (implemented; portable tests only, live smoke step written but not run) |
 | [040](040-team-setup-command.md) | One Setup Command from a Fresh Debian Host to a Running Team (implemented; portable tests only; reuse evaluation provisional) |
 | [041](041-receipt-trace-export-and-gate-judges.md) | Receipt Trace Export and Judges at the Gates: settled receipts as OTLP spans, judged asynchronously in self-hosted MLflow (selected; implemented in part: the exporter; portable tests only) |
+| [042](042-trust-at-the-workspace-boundary.md) | Trust at the Workspace Boundary: the repository's own tests and preview run inside the workspace's private loopback; only effects leaving it are operations; every command is recorded and flagged, never blocked (selected; network fit-tested on Debian 13) |
+| [043](043-per-principal-credentials-and-model-proxy.md) | Per-Principal Credential Bindings and the Model Proxy: keys bound to agent, pool, group, owner or namespace and chosen by the kernel per call; sessions reach the model only through a metering kernel proxy (selected) |
+| [044](044-artifact-claims.md) | Claims on Artifacts: leased, fenced claims on paths, branches, changes and named artifacts, checked at the repository gates (selected) |
+| [045](045-objectives-and-verifier.md) | Objectives with Acceptance Criteria and an Independent Verifier: observed criteria decided by the kernel, judged criteria by an owner-chosen verifier pool (selected) |
 
 **Verified on Debian** means a run on the supported Debian host, recorded as evidence in the ADR. The milestone ADRs up to ADR-019 record their own Debian evidence. From ADR-023 on, nothing is verified on Debian yet: "portable tests only" above means the tests pass on the development platforms and in CI, and nothing more. The [Debian acceptance checklist](../acceptance/debian-adr-034-037.md) lists what must run to verify ADR-034, ADR-035, ADR-036 and the ADR-023 amendment.
 
