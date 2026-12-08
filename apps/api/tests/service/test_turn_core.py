@@ -27,7 +27,7 @@ from test_state_machines import REGISTRY, SUPERVISOR, WORK_SPEC, apply, document
 from test_team_kit import host, kit, team
 
 from cardea.kernel.models import OperationState
-from cardea.service import records, turns
+from cardea.service import records, turns, waiting
 from cardea.service.database import borrow
 from cardea.service.kernel import Kernel, provision
 from cardea.service.models import OperationTaskRequest
@@ -242,6 +242,14 @@ def good(**changes: Any) -> dict[str, Any]:
         ),
         (good(owner={"value": "boss", "hand_to": "nobody"}), "outside turn.values: nobody"),
         (good(reminders={"pools": {"checker": "Not A Pool"}}), "String should match pattern"),
+        (
+            good(chain={**TICKET_TURN["chain"], "approvers": ["checker", "stranger"]}),
+            "outside turn.values: stranger",
+        ),
+        (
+            good(chain={**TICKET_TURN["chain"], "approvers": ["checker"]}),
+            "default_required names values that may not approve: boss",
+        ),
         (good(values=["author", "author"]), "repeats a value"),
         (good(values=["Upper Case"]), "String should match pattern"),
         (
@@ -283,6 +291,22 @@ def test_a_closed_schema_must_declare_the_fields_the_block_writes() -> None:
                 "spec": {**ticket_spec(), "schema": closed},
             }
         )
+
+
+def test_a_chain_may_limit_which_values_approve() -> None:
+    """Without `approvers` every value may approve; with it, only those (and the others an item
+    lists, or a member's pool names, are ignored)."""
+    everyone = TurnSpec.model_validate(TICKET_TURN)
+    assert everyone.approver_values() == everyone.values
+    assert waiting.required(everyone, {"signers": ["observer", "author"]}) == ["author", "observer"]
+    assert waiting.approver_of(everyone, "crew.author") == "author"
+    chain = {**TICKET_TURN["chain"], "approvers": ["checker", "boss"]}
+    limited = TurnSpec.model_validate({**TICKET_TURN, "chain": chain})
+    assert limited.approver_values() == ("checker", "boss")
+    assert waiting.required(limited, {"signers": ["observer", "boss", "author"]}) == ["boss"]
+    assert waiting.required(limited, {"signers": ["observer"]}) == ["boss"]
+    assert waiting.approver_of(limited, "crew.author") is None
+    assert waiting.approver_of(limited, "crew.boss") == "boss"
 
 
 def test_the_service_refuses_a_bad_block_when_applying(kernel: Kernel) -> None:

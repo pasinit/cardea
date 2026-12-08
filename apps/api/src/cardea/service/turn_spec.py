@@ -73,13 +73,16 @@ class ChainSpec(Record):
     `approved_field`; the turn goes to the next required approver that has not approved,
     or to `on_complete` when none is left. A `request_changes` event removes the
     requester's approval and gives the turn to `on_changes`. An approver is named by
-    `approver`: `pool_suffix` is the last segment of the caller's pool name.
+    `approver`: `pool_suffix` is the last segment of the caller's pool name. Only values in
+    `approvers` (default: every value of the turn) may approve or be required; others the
+    item lists in `required_field`, or a caller whose pool is not among them, are ignored.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     required_field: FieldName
     default_required: Annotated[tuple[TurnValue, ...], Field(min_length=1, max_length=8)]
+    approvers: Annotated[tuple[TurnValue, ...], Field(min_length=1, max_length=8)] | None = None
     approved_field: FieldName
     approver: Literal["pool_suffix"] = "pool_suffix"
     start: Annotated[tuple[OperationName, ...], Field(max_length=8)] = ()
@@ -166,6 +169,7 @@ class TurnSpec(Record):
         named: list[str] = []
         if self.chain is not None:
             named += [*self.chain.default_required, self.chain.on_changes, self.chain.on_complete]
+            named += self.chain.approvers or ()
         if self.reminders is not None:
             named += list(self.reminders.pools)
         if self.owner is not None:
@@ -173,7 +177,18 @@ class TurnSpec(Record):
         unknown = sorted(set(named) - set(self.values))
         if unknown:
             raise ValueError(f"turn names values outside turn.values: {', '.join(unknown)}")
+        if self.chain is not None:
+            stray = sorted(set(self.chain.default_required) - set(self.approver_values()))
+            if stray:
+                raise ValueError(
+                    f"chain.default_required names values that may not approve: {', '.join(stray)}"
+                )
         return self
+
+    def approver_values(self) -> tuple[str, ...]:
+        """The values that may approve or be required: `chain.approvers`, else every value."""
+        approvers = self.chain.approvers if self.chain is not None else None
+        return self.values if approvers is None else approvers
 
     def check(
         self,

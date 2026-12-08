@@ -1646,7 +1646,7 @@
       },
       "ChainSpec": {
         "additionalProperties": false,
-        "description": "An ordered approval chain, as GitHub's required reviews.\n\n`start` operations put the turn on the first required approver and clear approvals.\nAn `approve` event by an approver that is required and has not approved adds it to\n`approved_field`; the turn goes to the next required approver that has not approved,\nor to `on_complete` when none is left. A `request_changes` event removes the\nrequester's approval and gives the turn to `on_changes`. An approver is named by\n`approver`: `pool_suffix` is the last segment of the caller's pool name.",
+        "description": "An ordered approval chain, as GitHub's required reviews.\n\n`start` operations put the turn on the first required approver and clear approvals.\nAn `approve` event by an approver that is required and has not approved adds it to\n`approved_field`; the turn goes to the next required approver that has not approved,\nor to `on_complete` when none is left. A `request_changes` event removes the\nrequester's approval and gives the turn to `on_changes`. An approver is named by\n`approver`: `pool_suffix` is the last segment of the caller's pool name. Only values in\n`approvers` (default: every value of the turn) may approve or be required; others the\nitem lists in `required_field`, or a caller whose pool is not among them, are ignored.",
         "properties": {
           "approve": {
             "$ref": "#/components/schemas/cardea__service__turn_spec__EventMatch"
@@ -1661,6 +1661,23 @@
             "default": "pool_suffix",
             "title": "Approver",
             "type": "string"
+          },
+          "approvers": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvers"
           },
           "default_required": {
             "items": {

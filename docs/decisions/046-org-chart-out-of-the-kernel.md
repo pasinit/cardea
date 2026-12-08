@@ -59,8 +59,9 @@ Checked 2026-12-08. The question is whether a standard or an engine should carry
    - **`hold_argument`** (default `waiting_on`): the transition argument that sets the turn directly (a hold or a question). It is validated against `values`.
    - **`chain`**: an ordered approval chain.
      - `required_field` (a list field in the item's data) and `default_required`: the approvers needed. The item says who is needed, the block says in which order they are asked: the order of `values`.
+     - `approvers` (optional, default `values`): the values that may approve or be required. `required_field` is filtered to them, a caller is an approver only if its pool suffix is among them, and `default_required` must be within them.
      - `approved_field`: where approvals collect.
-     - `approver`: how the caller is named. `pool_suffix` is the last segment of its pool; it must be one of `values`.
+     - `approver`: how the caller is named. `pool_suffix` is the last segment of its pool; it must be one of `approvers`.
      - `start`: operations that restart the chain at the first required approver.
      - `approve` and `request_changes`: an operation, plus exact `match` values on its arguments.
      - `on_changes`: the value after a change request.

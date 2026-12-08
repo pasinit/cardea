@@ -82,10 +82,29 @@ def test_a_comment_and_other_operations_move_nothing() -> None:
     assert waiting.turn(WORK, {}, "vcs.merge", {}, "dev") is None
 
 
-def test_approvers_come_from_the_pool_name_when_the_turn_has_them() -> None:
+def test_approvers_come_from_the_pool_name_when_the_chain_lets_them_approve() -> None:
     assert waiting.approver_of(WORK, "dev-team.ux") == "ux"
+    assert waiting.approver_of(WORK, "dev-team.dev") is None  # a value, but not an approver
     assert waiting.approver_of(WORK, "dev-team.nobody") is None
     assert waiting.approver_of(WORK, None) is None
+
+
+def test_an_item_naming_values_that_may_not_approve_has_them_dropped() -> None:
+    """`dev`, `owner` and `merger` are values of the turn but not reviewers: as before, an item
+    that lists them (or approvals by them) is read as if it did not."""
+    data = {"required_reviewers": ["owner", "pe", "dev", "ux", "merger"]}
+    assert waiting.required(WORK, data) == ["ux", "pe"]
+    assert waiting.required(WORK, {"required_reviewers": ["dev", "owner"]}) == ["tl"]
+    assert waiting.required(WORK, {"required_reviewers": "ux"}) == ["tl"]
+    approve = {"event": "APPROVE"}
+    unneeded = {**data, "reviewed_by": ["dev", "owner"]}
+    assert waiting.turn(WORK, unneeded, "vcs.review", approve, "dev") == ("ux", [])
+    assert waiting.turn(WORK, data, "vcs.push_branch", {}, None) == ("ux", [])
+    changes = {"event": "REQUEST_CHANGES"}
+    assert waiting.turn(WORK, {"reviewed_by": ["merger", "ux"]}, "vcs.review", changes, "pe") == (
+        "dev",
+        ["ux"],
+    )
 
 
 def test_a_hold_or_question_sets_the_turn_from_the_transition_arguments() -> None:

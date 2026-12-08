@@ -31,6 +31,7 @@ TURN = {
     "chain": {
         "required_field": "required_reviewers",
         "default_required": ["tl"],
+        "approvers": ["ux", "pe", "tl"],
         "approved_field": "reviewed_by",
         "approver": "pool_suffix",
         "start": ["vcs.open_change", "vcs.push_branch"],

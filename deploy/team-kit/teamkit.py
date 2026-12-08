@@ -1118,8 +1118,9 @@ def work_turn() -> dict[str, Any]:
 
     The kernel holds none of it. Items wait on a developer, a reviewer, the owner or the
     merger; a push or a review moves the turn along the required reviewers (the item's
-    `required_reviewers`, else the team lead); a team lead, a product engineer or a UX
-    designer left waiting is reminded hourly; the owner approves mocks.
+    `required_reviewers`, else the team lead; only the UX designer, the principal engineer
+    and the team lead can be one); a team lead, a principal engineer or a UX designer left
+    waiting is reminded hourly; the owner approves mocks.
     """
     return {
         "values": ["dev", "ux", "pe", "tl", "owner", "merger"],
@@ -1129,6 +1130,7 @@ def work_turn() -> dict[str, Any]:
         "chain": {
             "required_field": "required_reviewers",
             "default_required": ["tl"],
+            "approvers": ["ux", "pe", "tl"],
             "approved_field": "reviewed_by",
             "approver": "pool_suffix",
             "start": ["vcs.open_change", "vcs.push_branch"],

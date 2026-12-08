@@ -43,20 +43,20 @@ def validate(spec: TurnSpec, value: object) -> str:
 
 
 def required(spec: TurnSpec, data: Mapping[str, Any]) -> list[str]:
-    """The approvers the item needs, in the order of `turn.values`; the chain's default
-    without a list, or with one that names no value of the turn."""
+    """The approvers the item needs, in the order of `turn.values` (only values that may
+    approve); the chain's default without a list, or with one that names none."""
     chain = spec.chain
     if chain is None:
         return []
     found = data.get(chain.required_field)
-    chosen = [v for v in spec.values if isinstance(found, list) and v in found]
+    chosen = [v for v in spec.approver_values() if isinstance(found, list) and v in found]
     return chosen or list(chain.default_required)
 
 
 def approver_of(spec: TurnSpec, pool: str | None) -> str | None:
-    """`dev-team.ux` -> `ux`: the approver a member holds, when that is a value of the turn."""
+    """`dev-team.ux` -> `ux`: the approver a member holds, when that value may approve."""
     value = pool.rsplit(".", 1)[-1] if pool else None
-    return value if value in spec.values else None
+    return value if value in spec.approver_values() else None
 
 
 def _event(event: EventMatch, operation: str, arguments: Mapping[str, Any]) -> bool:
@@ -75,7 +75,8 @@ def turn(
     if chain is None:
         return None
     found = data.get(chain.approved_field)
-    approved = [v for v in found if v in spec.values] if isinstance(found, list) else []
+    allowed = spec.approver_values()
+    approved = [v for v in found if v in allowed] if isinstance(found, list) else []
     need = required(spec, data)
     if operation in chain.start:
         return need[0], []
