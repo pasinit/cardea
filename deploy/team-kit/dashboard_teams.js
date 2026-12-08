@@ -57,6 +57,7 @@ function members(view, team) {
 }
 
 const READ_ONLY_NOTE = "Read-only while paused";
+const PAUSED_RELEASE = "Paused. Claims can't be released until the team resumes.";
 const LOAD_ERROR = "We could not load the team status. Try again in a moment.";
 
 function sectionError(what) {
@@ -434,7 +435,12 @@ function overview(team) {
   const grid = el("div", null, "grid");
   allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
   box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
-  box.append(...heading("Work", paused), work(view, team), ...section("Waiting on", waitingBoard(view)), ...heading("Mail", paused), mail(view));
+  const workHead = heading("Work", paused);
+  if (paused) {
+    workHead[1] = el("p", PAUSED_RELEASE, "muted small");
+    workHead[1].id = "work-paused-hint";
+  }
+  box.append(...workHead, work(view, team), ...section("Waiting on", waitingBoard(view)), ...heading("Mail", paused), mail(view));
   box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
   return box;
 }
@@ -586,6 +592,12 @@ function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, fail
 function releaseButton(team, collection, record) {
   const button = el("button", "Release claim…", "release");
   button.setAttribute("aria-label", `Release claim on ${record.title || record.record_id}`);
+  if (isPaused(team)) {
+    // Paused: shown but not usable, with the reason as text (same look as the disabled Send button).
+    button.disabled = true;
+    button.setAttribute("aria-describedby", "work-paused-hint");
+    return button;
+  }
   button.addEventListener("click", () => ask(team, {
     title: "Take this claim back?",
     text: `${record.title || record.record_id} goes back to the queue and its holder stops working on it. This is recorded with your reason.`,

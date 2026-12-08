@@ -317,6 +317,7 @@ def test_the_page_has_the_paused_banner_states_and_phone_layout() -> None:
     for text in (
         "Team paused",
         "Read-only while paused",
+        "Paused. Claims can't be released until the team resumes.",
         "Work and mail below are the last known state. Nothing is being processed.",
         "not given",
         "We could not load the team status. Try again in a moment.",
