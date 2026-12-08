@@ -40,6 +40,7 @@
     "idempotency_scope": ["/repository", "/number", "/client_key"],
     "reconciler": "vcs.find_review",
     "resource": {"grant": "repo", "argument": "/repository"},
+    "claims": {"repository": "/repository", "change": "/number"},
     "evidence": [
       {
         "name": "reviews",

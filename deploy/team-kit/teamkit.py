@@ -407,6 +407,23 @@ UI_LOOP_NOTES = {
 }
 
 
+# Claims on artifacts (ADR-044): a workspace role says what it will build before it builds it,
+# so two members do not make the same file, and the kernel refuses a push that touches a path
+# another member holds. The note is instruction text; the refusals are the kernel's.
+CLAIMS_GRANTS = ["claims:read", "claims:acquire"]
+CLAIMS_OPERATIONS = ["claims.acquire", "claims.release", "claims.list"]
+CLAIMS_NOTE = (
+    " Claim what you will build before you start: call claims.acquire with kind path and the "
+    "repository path of each file you will create or change (a trailing / claims the whole "
+    "directory), or kind name for a shared artifact that is not a path, such as "
+    "design-system. Call claims.list before you choose work, and leave what another member "
+    "holds to it: pick other work or mail its holder. A claim lapses unless you keep "
+    "working, and acquiring it again renews it. Release each claim with claims.release once "
+    "your change has merged. A push that touches a path another member holds is refused "
+    "with artifact_claimed."
+)
+
+
 def workspace_roles(host: dict[str, Any]) -> list[str]:
     """Roles whose members get their own workspace (host option `workspace_roles`, ADR-037
     amendment 2026-11-24): developers and the UX designer edit in a checkout and hand their
@@ -438,12 +455,18 @@ def with_workspace(pool: dict[str, Any], repo: str, checks: bool = False) -> Non
     """Turn a pool's code.session into its own workspace, in place; with `checks`, one that
     runs the repository's own checks itself."""
     run = pool["run"]
-    pool["grants"] = [grant for grant in pool["grants"] if grant != "code.session"]
-    run["operations"] = [op for op in run["operations"] if op != "code.session"]
+    pool["grants"] = [
+        *(grant for grant in pool["grants"] if grant != "code.session"),
+        *CLAIMS_GRANTS,
+    ]
+    run["operations"] = [
+        *(op for op in run["operations"] if op != "code.session"),
+        *CLAIMS_OPERATIONS,
+    ]
     run["workspace"] = {"repositories": [repo]}
     run["bounds"]["max_turns"] = WORKSPACE_MAX_TURNS
     note = WORKSPACE_TEST_NOTE if checks else WORKSPACE_NOTE
-    run["instructions"] += note + UI_LOOP_NOTES.get(pool["name"], "")
+    run["instructions"] += note + CLAIMS_NOTE + UI_LOOP_NOTES.get(pool["name"], "")
 
 
 def developer_instructions(

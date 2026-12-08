@@ -501,6 +501,8 @@ def job_document(
                 if context.evidence
                 else {}
             ),
+            # The repository's live path claims, read by the kernel at dispatch (ADR-044).
+            **({"claims": dict(context.claims)} if context.claims is not None else {}),
         },
     }
 

@@ -129,8 +129,20 @@ BOARD_OPERATIONS: frozenset[str] = frozenset(
         "board.digest",
     }
 )
+# Claims on artifacts (ADR-044). `claims:read` lists them, `claims:acquire` takes and releases
+# the caller's own, and `claims:force_release` (a deviation from the ADR's two actions, so
+# that a member's `claims:acquire` never carries the supervisor's act) takes one back from its
+# holder. Each is checked under the live ceiling at every call, and a repository key also
+# needs `repo:<alias>`; the operation name itself is not a grant.
+CLAIMS_GRANT_PREFIX = "claims:"
+ClaimsGrant = Annotated[str, Field(strict=True, pattern=r"^claims:(read|acquire|force_release)$")]
+CLAIMS_OPERATIONS: frozenset[str] = frozenset(
+    {"claims.acquire", "claims.release", "claims.list", "claims.force_release"}
+)
 # Built-in operations whose name is not itself a grant.
-BUILTIN_OPERATIONS: frozenset[str] = RECORD_OPERATIONS | APPROVAL_OPERATIONS | BOARD_OPERATIONS
+BUILTIN_OPERATIONS: frozenset[str] = (
+    RECORD_OPERATIONS | APPROVAL_OPERATIONS | BOARD_OPERATIONS | CLAIMS_OPERATIONS
+)
 
 
 def approve_grant(operation: str) -> str:
@@ -161,6 +173,7 @@ Grant = (
     | RepoGrant
     | HttpGrant
     | BoardGrant
+    | ClaimsGrant
 )
 RepoAlias = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,63}$")]
 
@@ -334,6 +347,9 @@ class OperationTaskRequest(TaskRequest):
         elif self.operation in BOARD_OPERATIONS:
             if not any(g.startswith(BOARD_GRANT_PREFIX) for g in self.grants):
                 raise ValueError("Board operations require a board:<action> grant")
+        elif self.operation in CLAIMS_OPERATIONS:
+            if not any(g.startswith(CLAIMS_GRANT_PREFIX) for g in self.grants):
+                raise ValueError("Claims operations require a claims:<action> grant")
         elif self.operation not in self.grants:
             raise ValueError("Installed operation requires an explicit grant")
         return self

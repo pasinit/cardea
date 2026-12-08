@@ -29,8 +29,8 @@ from cardea.kernel.models import (
     canonical_json,
 )
 from cardea.kernel.store import KernelTransaction, StoreError
+from cardea.service import artifact_claims, env_runs, evidence_links
 from cardea.service import credentials as bindings
-from cardea.service import env_runs, evidence_links
 from cardea.service.confined import CallAbandoned, ExecutorBusy, WorkerFailed, WorkerNotStarted
 from cardea.service.database import Fault
 from cardea.service.models import now
@@ -342,6 +342,11 @@ def admit(
                 evidence_links.authorize(conn, task.task_id, namespace, target)
             except OperationRejected as refused:
                 raise Fault(refused.code, str(refused), 404) from None
+    claims = (
+        artifact_claims.gate(conn, task.agent_id, descriptor.cardea.claims, arguments)
+        if descriptor.cardea.claims is not None
+        else None
+    )
     inputs = _stage_inputs(conn, tx, policy, task, namespace, descriptor, arguments)
     evidence = _evidence(conn, namespace, descriptor, arguments)
     member = conn.exec_driver_sql(
@@ -469,6 +474,7 @@ def admit(
         inputs=inputs,
         evidence=evidence,
         credential=credential,
+        claims=claims,
     )
     if prior is not None:
         # A result answered from the window or an earlier call is still linked, for this call.

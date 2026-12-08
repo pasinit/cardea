@@ -330,6 +330,10 @@
                 {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
                 }
               ]
             },
@@ -3528,6 +3532,10 @@
                 {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
                 }
               ]
             },
@@ -3651,6 +3659,10 @@
                 },
                 {
                   "pattern": "^board:(read|post|pin)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
                   "type": "string"
                 }
               ]
@@ -5561,6 +5573,10 @@
                 },
                 {
                   "pattern": "^board:(read|post|pin)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
                   "type": "string"
                 }
               ]
@@ -10066,6 +10082,10 @@
                 {
                   "pattern": "^board:(read|post|pin)$",
                   "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
+                  "type": "string"
                 }
               ]
             },
@@ -10218,6 +10238,10 @@
                 },
                 {
                   "pattern": "^board:(read|post|pin)$",
+                  "type": "string"
+                },
+                {
+                  "pattern": "^claims:(read|acquire|force_release)$",
                   "type": "string"
                 }
               ]

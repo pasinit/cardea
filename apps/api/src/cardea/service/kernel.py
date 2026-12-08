@@ -31,6 +31,7 @@ from cardea.service import (
 )
 from cardea.service import calls as call_records
 from cardea.service.approval_requests import waiting_for, withdraw
+from cardea.service.artifact_claims import ArtifactClaims
 from cardea.service.auth import IdentityProvider, Proof
 from cardea.service.board import Board
 from cardea.service.confined import (
@@ -50,6 +51,7 @@ from cardea.service.mailbox import is_group_address as mailbox_address
 from cardea.service.models import (
     APPROVAL_OPERATIONS,
     BOARD_OPERATIONS,
+    CLAIMS_OPERATIONS,
     DEFAULT_MAX_TASK_REQUEST_BYTES,
     DISABLED_REQUEST_PREFIX,
     RECORD_GRANT_PREFIX,
@@ -172,6 +174,9 @@ def provision(
             continue
         elif rule.operation.startswith("board:"):
             # Board grants name an action of the message board (board 3).
+            continue
+        elif rule.operation.startswith("claims:"):
+            # Claims grants name an action on artifact claims (ADR-044).
             continue
         elif rule.operation.startswith(RECORD_GRANT_PREFIX):
             # Collections are supervisor documents; a grant may precede its collection.
@@ -480,6 +485,8 @@ class Kernel:
         # Built-in record operations (ADR-034), bound to this store.
         self.records = Records(database)
         self.board = Board(database)
+        # Built-in claims on artifacts (ADR-044), bound to this store.
+        self.artifact_claims = ArtifactClaims(database)
         self.recent_runs = context_sources.RecentRuns(database)
         # Installed agent harnesses (ADR-033). A lone `session` is the ADR-027 configuration,
         # served as the implicit `claude-sdk` entry so there is one code path.
@@ -701,6 +708,8 @@ class Kernel:
             return self.records.reconciler(name)
         if name in BOARD_OPERATIONS:
             return self.board.reconciler(name)
+        if name in CLAIMS_OPERATIONS:
+            return self.artifact_claims.reconciler(name)
         if name in APPROVAL_OPERATIONS:
             return approval_requests.decide_reconciler(self)
         binding = self.operations.get(name).cardea
@@ -733,6 +742,8 @@ class Kernel:
             return self.records.handler(name)
         if name in BOARD_OPERATIONS:
             return self._gated(self.board.handler(name), name)
+        if name in CLAIMS_OPERATIONS:
+            return self.artifact_claims.handler(name)
         if name == context_sources.RECENT:
             return self.recent_runs.handler
         if name in APPROVAL_OPERATIONS:

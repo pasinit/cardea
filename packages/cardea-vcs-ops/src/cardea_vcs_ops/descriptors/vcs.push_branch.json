@@ -173,6 +173,7 @@
     },
     "inputs": [
       "/change"
-    ]
+    ],
+    "claims": {"repository": "/repository", "branch": "/branch", "paths": true}
   }
 }

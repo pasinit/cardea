@@ -531,6 +531,7 @@ def test_m3_upgrade_preserves_existing_host_receipt(kernel: Kernel) -> None:
             "command_export_cursor",
             "model_calls",
             "egress_calls",
+            "artifact_claims",
             "board_fts",
             "board_markers",
             "board_owner_marker",

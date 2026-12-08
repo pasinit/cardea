@@ -2,7 +2,8 @@
 
 The kernel appends journal events in the same transaction as the change they report:
 mailbox `cardea.mailbox.sent|delivered|dead`, record `cardea.record.created|updated|
-claimed|released|claim_expired|transitioned|migrated` and
+claimed|released|claim_expired|transitioned|migrated`, artifact claim
+`cardea.artifact.claimed|released|claim_expired` (ADR-044) and
 approval `cardea.approval.requested|decided|void|expired|withdrawn`. A journal trigger
 reads its own namespace's journal through a cursor and admits its template for each
 matching event, exactly as an ADR-035 delivery does:
@@ -81,7 +82,7 @@ def adapt(
     """
     payload = json.loads(row["payload"]) if row["payload"] else {}
     namespace = str(row["namespace"])
-    if str(row["event_type"]).startswith(("cardea.mailbox.", "cardea.record.")):
+    if str(row["event_type"]).startswith(("cardea.mailbox.", "cardea.record.", "cardea.artifact.")):
         if payload.get("specversion") != "1.0":
             return None
         kind, subject, data = payload["type"], payload.get("subject"), payload.get("data")
