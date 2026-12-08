@@ -133,7 +133,10 @@ DEFAULT_QUEUE_TIMEOUT = 600
 # addresses (private, loopback, link-local, CGNAT, multicast, reserved); there is no host list.
 # `loopback`: a private network namespace with TCP on its own loopback and no other route:
 # no proxy, no address of the host, nothing outside (ADR-038 amendment, 2026-11-22).
-NETWORK = {"none", "model_api_only", "allow_list", "public_web", "loopback"}
+# `workspace`: the same namespace, plus two Unix sockets bound in and bridged onto its own
+# loopback: the profile's proxy relay (the egress proxy's model API and registries) and the
+# attempt's tool endpoint (ADR-042).
+NETWORK = {"none", "model_api_only", "allow_list", "public_web", "loopback", "workspace"}
 HOSTNAME = r"(\*\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+"
 # Package registries a profile may reach for dependencies (ADR-037 question 8): exact
 # hostnames only, reached over TLS on port 443. No wildcard, no port, no IP address (the
@@ -147,6 +150,9 @@ NETWORK_KEYS = {"policy", "proxy", "hosts"}
 # Read-only binds may expose installed software and public trust roots, never service state.
 READ_ONLY_PREFIXES = ("/usr/", "/opt/", "/etc/ssl/", "/etc/fonts/")
 ENV_NAME = r"[A-Z][A-Z0-9_]{0,63}"
+# Names the unit's network policy to its worker where that changes what a session may do
+# (`workspace`: it can run the repository's own checks; `runtime.workspace.NETWORK_ENV`).
+NETWORK_ENV = "CARDEA_NETWORK"
 RESERVED_ENV = {
     "PATH",
     "HOME",
@@ -156,6 +162,7 @@ RESERVED_ENV = {
     "CARDEA_INPUTS",
     "CARDEA_WORKSPACE",
     "CARDEA_REGISTRIES",
+    NETWORK_ENV,
     "NO_PROXY",
 }
 # Tells a worker which package registries its profile's proxy allows (ADR-037 question 8),
@@ -187,6 +194,52 @@ MAX_CREDENTIALS = 8
 # (and an agent's own commands in it) cannot reach the kernel API or any other service on
 # the host's loopback. It is outside 127.0.10.0/24, where the egress proxy ports live.
 ENDPOINT_ADDRESS = "127.0.11.1"
+# The `workspace` policy's bridges (ADR-042). The unit's namespace has no route out, so the
+# egress proxy and the tool endpoint arrive as Unix sockets, which a file bind carries in:
+# - the profile's proxy relay (`network.relay`, a socket-activated systemd-socket-proxyd on
+#   the host that connects to the profile's squid port), at PROXY_SOCKET;
+# - the attempt's tool endpoint, a socket the kernel creates in ENDPOINT_SOCKETS as
+#   `<job>.sock` (owner-only; the helper hands it to the worker account), at ENDPOINT_SOCKET.
+# Inside, socat puts them on the namespace's own loopback: the proxy at PROXY_BRIDGE, the
+# endpoint at ENDPOINT_ADDRESS:ENDPOINT_PORT, so the URLs a session is given keep working.
+ENDPOINT_SOCKETS = Path("/run/cardea-endpoints")
+ENDPOINT_PORT = 18211
+PROXY_BRIDGE = ("127.0.0.1", 3128)
+BRIDGES = "/run/cardea"
+PROXY_SOCKET = f"{BRIDGES}/proxy.sock"
+ENDPOINT_SOCKET = f"{BRIDGES}/endpoint.sock"
+RELAY = r"/run/cardea-proxy/[a-z][a-z0-9-]{0,31}\.sock"
+
+
+def _listening(address: str, port: int) -> str:
+    """A listener's `local_address rem_address st` as /proc/net/tcp prints it (IPv4, little
+    endian, state 0A): how the start-up wrapper sees that a bridge is up."""
+    packed = int.from_bytes(bytes(int(part) for part in address.split(".")), "little")
+    return f"{packed:08X}:{port:04X} 00000000:0000 0A"
+
+
+# Runs first inside the sandbox of a `workspace` unit, then becomes the worker (`exec`), so
+# the bridges are its children: they end with the sandbox's PID namespace, when the worker
+# exits. socat's own output is dropped (the unit's stderr is the worker's result file).
+BRIDGE_SCRIPT = f"""\
+socat TCP-LISTEN:{PROXY_BRIDGE[1]},bind={PROXY_BRIDGE[0]},fork,reuseaddr,max-children=64 \
+UNIX-CONNECT:{PROXY_SOCKET} </dev/null >/dev/null 2>&1 &
+proxy=$!
+socat TCP-LISTEN:{ENDPOINT_PORT},bind={ENDPOINT_ADDRESS},fork,reuseaddr,max-children=64 \
+UNIX-CONNECT:{ENDPOINT_SOCKET} </dev/null >/dev/null 2>&1 &
+endpoint=$!
+tries=0
+while ! {{ grep -q '{_listening(*PROXY_BRIDGE)}' /proc/net/tcp &&
+grep -q '{_listening(ENDPOINT_ADDRESS, ENDPOINT_PORT)}' /proc/net/tcp; }}; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 100 ] || ! kill -0 "$proxy" "$endpoint" 2>/dev/null; then
+    echo 'cardea: the workspace network bridges did not start' >&2
+    exit 70
+  fi
+  sleep 0.1
+done
+exec "$@"
+"""
 
 
 def _proxy(value: object) -> tuple[str, int]:
@@ -294,12 +347,15 @@ def validate_profile(entry: object) -> dict[str, Any]:
         return entry
     hosts = network.get("hosts")
     registries = network.get("registries", [])
+    # A `workspace` profile also names the proxy relay socket its unit binds (ADR-042).
+    required = {*NETWORK_KEYS, "relay"} if network["policy"] == "workspace" else NETWORK_KEYS
     if (
-        not NETWORK_KEYS <= set(network) <= {*NETWORK_KEYS, "registries"}
+        not required <= set(network) <= {*required, "registries"}
         or not valid_registries(registries)
         or not isinstance(hosts, list)
         or not 1 <= len(hosts) <= 64
         or not all(isinstance(h, str) and re.fullmatch(HOSTNAME, h) for h in hosts)
+        or ("relay" in required and not re.fullmatch(RELAY, str(network["relay"])))
     ):
         raise ValueError("invalid_network")
     _proxy(network["proxy"])
@@ -324,8 +380,9 @@ def valid_registries(registries: object) -> bool:
 def egress_rules(name: str, network: dict[str, Any]) -> list[str]:
     """The egress proxy's rules for one networked profile, as squid.conf lines.
 
-    The unit reaches only its proxy (`IPAddressAllow`); these lines are what the proxy on
-    that port then allows. `hosts` are the profile's service hosts. `registries` may be
+    The unit reaches only its proxy (`IPAddressAllow`, or for `workspace` the relay socket
+    that connects to this port); these lines are what the proxy on that port then allows.
+    `hosts` are the profile's service hosts. `registries` may be
     reached only by CONNECT to port 443, so a registry is TLS only. Every other destination,
     the host's own and private addresses included, falls to the file's deny rules.
     """
@@ -435,6 +492,23 @@ def installed_profiles() -> dict[str, Any]:
     }
 
 
+def proxy_environment(proxy: str, direct: str, network: dict[str, Any]) -> dict[str, str]:
+    """The variables that send a unit's HTTP(S) through `proxy`, except for the `direct`
+    destinations, and tell its worker which registries the proxy allows (ADR-037 question
+    8): always set for a proxied unit, empty when it allows none, so a worker can tell "no
+    registries" from "not told"."""
+    environment = {key: f"http://{proxy}" for key in ("HTTPS_PROXY", "HTTP_PROXY")}
+    environment |= {key.lower(): value for key, value in environment.items()}
+    environment["NO_PROXY"] = environment["no_proxy"] = direct
+    environment[REGISTRIES_ENV] = ",".join(network.get("registries", []))
+    return environment
+
+
+def endpoint_socket(job: str) -> Path:
+    """Where the kernel listens for a `workspace` job's tool endpoint (the job is a hex id)."""
+    return ENDPOINT_SOCKETS / f"{job}.sock"
+
+
 def confined_command(
     job: str,
     deadline: float,
@@ -467,15 +541,33 @@ def confined_command(
         props["MemoryDenyWriteExecute"] = "no"
     environment = {"PATH": "/usr/bin", "HOME": "/tmp", "CARDEA_DEADLINE": repr(deadline)}
     network = profile["network"]
-    if network["policy"] == "loopback":
+    binds: list[str] = []
+    loads: list[str] = []
+    bridges: list[str] = []
+    if network["policy"] in {"loopback", "workspace"}:
         # Keeps `PrivateNetwork=yes`: the unit's own namespace, whose only interface is its
         # loopback. TCP needs the inet families; the cgroup filter then allows nothing but
         # loopback addresses, a second fence should the namespace ever not be private.
+        # bwrap's own `--unshare-net` would also need AF_NETLINK (it brings `lo` up itself),
+        # which no worker unit allows: systemd's namespace has `lo` up already.
         props["RestrictAddressFamilies"] = "AF_UNIX AF_INET AF_INET6"
         props["SystemCallFilter"] = "~@debug @reboot @swap @obsolete @raw-io"
         props["IPAddressDeny"] = "any"
         props["IPAddressAllow"] = "localhost"
-    elif network["policy"] != "none":
+    if network["policy"] == "workspace":
+        # Nothing reaches the proxy or the kernel except through these two sockets (ADR-042),
+        # which socat bridges onto the namespace's own loopback before the worker starts.
+        binds += [
+            "--ro-bind", network["relay"], PROXY_SOCKET,
+            "--ro-bind", str(endpoint_socket(job)), ENDPOINT_SOCKET,
+        ]  # fmt: skip
+        bridges = ["/usr/bin/sh", "-c", BRIDGE_SCRIPT, "cardea-bridges"]
+        host, port = PROXY_BRIDGE
+        environment |= proxy_environment(
+            f"{host}:{port}", f"{host},{ENDPOINT_ADDRESS},localhost", network
+        )
+        environment[NETWORK_ENV] = "workspace"
+    elif network["policy"] not in {"none", "loopback"}:
         address, port = _proxy(network["proxy"])
         del props["PrivateNetwork"]
         props["RestrictAddressFamilies"] = "AF_UNIX AF_INET AF_INET6"
@@ -486,15 +578,9 @@ def confined_command(
             allowed.append(f"{ENDPOINT_ADDRESS}/32")  # the per-attempt tool or gate endpoint
         props["IPAddressDeny"] = "any"
         props["IPAddressAllow"] = " ".join(allowed)
-        url = f"http://{address}:{port}"
-        for key in ("HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
-            environment[key] = url
-        environment["NO_PROXY"] = environment["no_proxy"] = f"{ENDPOINT_ADDRESS},localhost"
-        # Always set for a networked unit, empty when the proxy allows no registry: the
-        # worker can tell "no registries" from "not told".
-        environment[REGISTRIES_ENV] = ",".join(network.get("registries", []))
-    binds: list[str] = []
-    loads: list[str] = []
+        environment |= proxy_environment(
+            f"{address}:{port}", f"{ENDPOINT_ADDRESS},localhost", network
+        )
     if profile.get("credential"):
         # systemd reads the root-only file; only this unit's user sees its copy.
         loads.append(f"cardea:{profile['credential']}")
@@ -573,6 +659,7 @@ def confined_command(
         "--clearenv",
         *[arg for key, value in environment.items() for arg in ("--setenv", key, value)],
         "--",
+        *bridges,
         *worker["argv"],
     ]
 
@@ -1008,6 +1095,46 @@ def hand_over_workspace(work: Path) -> None:
     os.chmod(work, 0o700)
 
 
+def admit_endpoint(job: str, profile: dict[str, Any]) -> Path | None:
+    """A `workspace` job's two sockets, checked before anything starts (ADR-042).
+
+    The attempt's tool endpoint socket must be the kernel's own (its owner is the kernel's
+    uid, owner-only, a socket and not a link, in a directory no one else can write), and the
+    profile's proxy relay a socket root made. Returns the endpoint socket, or None for any
+    other policy."""
+    network = profile["network"]
+    if network["policy"] != "workspace":
+        return None
+    kernel = host_config()["kernel_uid"]
+    path, relay = endpoint_socket(job), Path(network["relay"])
+    try:
+        folder, own, theirs = ENDPOINT_SOCKETS.lstat(), path.lstat(), relay.lstat()
+    except OSError:
+        raise ValueError("endpoint_socket_missing") from None
+    if (
+        not stat.S_ISDIR(folder.st_mode)
+        or folder.st_uid not in {os.geteuid(), kernel}
+        or folder.st_mode & 0o022
+        or not stat.S_ISSOCK(own.st_mode)
+        or own.st_uid != kernel
+        or own.st_mode & 0o077
+    ):
+        raise ValueError("unsafe_endpoint_socket")
+    # The helper is root, and systemd (also root) creates the relay's socket.
+    if not stat.S_ISSOCK(theirs.st_mode) or theirs.st_uid != os.geteuid() or theirs.st_mode & 0o002:
+        raise ValueError("proxy_relay_missing")
+    return path
+
+
+def hand_over_endpoint(path: Path) -> None:
+    """Give the attempt's endpoint socket to the worker account, whose unit connects to it.
+
+    It stays owner-only, so no other account can connect; it is never followed through a
+    link. The kernel only listens on it."""
+    account = pwd.getpwnam("cardea-worker")
+    os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+
+
 MOUNTINFO = Path("/proc/self/mountinfo")
 # systemd sets up a unit's LoadCredential files through mount propagation. Once these are
 # private (for example after a tool ran `mount --make-rprivate /` in the host's namespace),
@@ -1225,12 +1352,15 @@ def handle(request: dict[str, Any]) -> dict[str, Any]:
             raise refusal(error) from error
         try:
             workspace = admit_workspace(job, request, profile)
+            endpoint = admit_endpoint(job, profile)
         except Exception as error:
             raise refusal(error) from error
         # The job may return at most its profile's `output_kb`, whatever the global ceiling.
         stage(directory, content, profile["output_kb"] * 1024, staged)
         if request["deadline"] <= time.time():
             raise ValueError("expired_authority")
+        if endpoint is not None:
+            hand_over_endpoint(endpoint)
         if workspace is not None:
             hand_over_workspace(workspace)
         elif profile.get("workspace_mb"):

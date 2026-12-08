@@ -835,6 +835,13 @@ class AgentRunRuntime:
             if request.workspace
             else None
         )
+        # A confined session whose profile has no route to the endpoint's address (the
+        # `workspace` network policy, ADR-042) reaches it on a Unix socket instead.
+        socket = (
+            harness.endpoint_socket(f"{task_id}:{attempt}", request.workspace is not None)
+            if isinstance(harness, ConfinedAgentSession)
+            else None
+        )
         with ToolEndpoint(
             tools,
             call,
@@ -845,6 +852,7 @@ class AgentRunRuntime:
                 partial(artifacts.read, self.kernel.database) if request.workspace else None
             ),
             images=partial(artifacts.read, self.kernel.database),
+            socket=socket,
         ) as endpoint:
             # Defence in depth: the token is never logged, and is scrubbed from harness output.
             self._current(task_id).redact(endpoint.token)

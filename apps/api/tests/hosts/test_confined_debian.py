@@ -11,19 +11,33 @@ The ``probe-allow`` profile needs an HTTP CONNECT proxy on 127.0.10.1:3128 that 
 ``example.org`` (for example Squid with ``acl allowed dstdomain example.org``). The probe
 worker runs fixed probes chosen by name; it never executes caller-supplied code. Install it
 only on a disposable test host.
+
+The ``workspace`` tests (ADR-042) additionally need the kit's own workspace setup, which
+``experiments/workspace-boundary-fit/host-setup.sh`` installs on a disposable host: the kit's
+``squid-workers.conf`` (the ``workspace`` port), the ``cardea-proxy-workspace`` relay units, the
+endpoint socket directory, ``socat``, ``make`` and ``uv``, with the source tree at ``/opt/cardea``.
+Set ``CARDEA_WORKSPACE_DEBIAN=1``; the shot test also needs Chromium. The probe profile is the
+kit's ``workspace`` profile less its credential, and the probe worker has the kit's
+``agent-workspace`` worker's binds and environment.
 """
 
 import asyncio
 import json
 import os
 import platform
+import shutil
+import socket
+import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from cardea.hosts import launcher
 from cardea.service.confined import WorkerFailed, Workers
+from cardea.service.tool_endpoint import ToolEndpoint
 
 PROBE = r"""
 import json, os, socket, sys
@@ -66,6 +80,155 @@ print(json.dumps({"output": result}))
 """
 
 
+# What a workspace session does inside its unit (ADR-042), as fixed probes chosen by name.
+WORKSPACE_PROBE = r"""
+import http.client, json, os, socket, sys, threading, urllib.request
+argument = json.load(sys.stdin)["arguments"]
+name = argument["probe"]
+result = {}
+
+
+def reach(address, timeout=3):
+    try:
+        socket.create_connection(address, timeout=timeout).close()
+        return "connected"
+    except OSError as error:
+        return type(error).__name__
+
+
+def connect(target):
+    host, port = os.environ["HTTPS_PROXY"].removeprefix("http://").rsplit(":", 1)
+    try:
+        with socket.create_connection((host, int(port)), timeout=15) as s:
+            s.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+            return s.recv(64).split(b"\r\n")[0].decode()
+    except OSError as error:
+        return type(error).__name__
+
+
+if name == "loopback":
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    threading.Thread(target=lambda: server.accept()[0].sendall(b"hello"), daemon=True).start()
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as peer:
+        result["own"] = peer.recv(5).decode()
+    lines = open("/proc/net/dev").read().splitlines()[2:]
+    result["interfaces"] = sorted(line.split(":")[0].strip() for line in lines)
+    result["host_listener"] = reach(("127.0.0.1", argument["host_port"]))
+    result["other_profile_squid"] = reach(("127.0.10.1", 3128))
+    result["squid_direct"] = reach(("127.0.10.8", 3128))
+    result["internet"] = reach(("1.1.1.1", 443))
+elif name == "endpoint":
+    def post(token):
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        }
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        conn = http.client.HTTPConnection(argument["host"], argument["port"], timeout=10)
+        conn.request("POST", "/mcp", body, headers)
+        return conn.getresponse().status
+    result["without_token"] = post(None)
+    result["with_token"] = post(argument["token"])
+    result["wrong_port"] = reach((argument["host"], argument["port"] + 1))
+    # `cardea-change`'s own upload: no proxy, the run's token, a body.
+    upload = urllib.request.Request(
+        f"http://{argument['host']}:{argument['port']}/objects",
+        data=b"bundle",
+        method="POST",
+        headers={"Authorization": "Bearer " + argument["token"]},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    result["upload"] = opener.open(upload, timeout=10).status
+elif name == "proxy":
+    for target in ("pypi.org:443", "files.pythonhosted.org:443", "api.anthropic.com:443",
+                   "example.com:443"):
+        result[target] = connect(target)
+    result["registries"] = os.environ.get("CARDEA_REGISTRIES")
+print(json.dumps({"output": result}))
+"""
+# What a workspace session runs for the repository's own checks and the preview. Each probe is
+# one argument of a worker command line, which the helper bounds at 4096 characters.
+WORKSPACE_TOOLS = r"""
+import json, os, subprocess, sys
+argument = json.load(sys.stdin)["arguments"]
+name = argument["probe"]
+result = {}
+
+
+def write(root, files):
+    os.makedirs(root)
+    for path, text in files.items():
+        with open(os.path.join(root, path), "w") as stream:
+            stream.write(text)
+
+
+if name == "fixture":
+    root = "/tmp/fixture"
+    write(root, argument["files"])
+    env = {**os.environ, "PATH": "/usr/local/bin:/usr/bin", "HOME": "/tmp"}
+    done = subprocess.run(["make", "test"], cwd=root, env=env, capture_output=True, text=True,
+                          timeout=240)
+    result["returncode"] = done.returncode
+    result["output"] = done.stdout[-1500:] + done.stderr[-1500:]
+    cache = os.environ["UV_CACHE_DIR"]
+    result["cache"] = sum(len(files) for _, _, files in os.walk(cache))
+elif name == "preview":
+    tool = ["/usr/bin/python3", "-I", argument["tool"]]
+    root = "/tmp/site"
+    write(root, argument["files"])
+    env = {**os.environ, "PATH": "/usr/bin", "HOME": "/tmp"}
+    served = subprocess.run([*tool, "serve"], cwd=root, env=env, capture_output=True, text=True,
+                            timeout=60)
+    result["serve"] = [served.returncode, served.stdout[-400:] + served.stderr[-400:]]
+    if argument["shoot"]:
+        shot = subprocess.run([*tool, "shot", "/", "--width", "390", "--out", "/tmp/page.png"],
+                              cwd=root, env=env, capture_output=True, text=True, timeout=120)
+        result["shot"] = [shot.returncode, shot.stdout[-400:] + shot.stderr[-400:]]
+        try:
+            png = open("/tmp/page.png", "rb").read()
+            result["png"] = [png[:8].hex(), len(png)]
+        except OSError as error:
+            result["png"] = type(error).__name__
+    subprocess.run([*tool, "stop"], cwd=root, env=env, capture_output=True, timeout=30)
+print(json.dumps({"output": result}))
+"""
+KIT = Path(__file__).resolve().parents[4] / "deploy" / "small-host" / "cardea"
+# Where the host-setup script installs the source tree: the preview tool runs from it.
+SOURCE = Path("/opt/cardea")
+PREVIEW_TOOL = SOURCE / "apps/api/src/cardea/runtime/preview_tool.py"
+
+
+def workspace_profile() -> dict[str, Any]:
+    """The kit's own `workspace` profile less its credential, and two probe workers with the
+    kit's `agent-workspace` binds and environment."""
+    kit = json.loads((KIT / "cardea-host-workers.json").read_text())
+    profile = {k: v for k, v in kit["profiles"]["workspace"].items() if k != "credential"}
+    worker = kit["workers"]["agent-workspace"]
+    # What this host has: a bind missing here would stop the unit before it started.
+    read_only = [path for path in worker["read_only"] if os.path.exists(path)]
+    env = {k: v for k, v in worker["env"].items() if k.startswith(("SSL_", "UV_"))}
+    return {
+        "profile": profile,
+        "workers": {
+            name: {
+                "argv": ["/usr/bin/python3", "-I", "-c", script],
+                "profiles": ["probe-workspace"],
+                "read_only": read_only,
+                "env": env,
+            }
+            for name, script in (
+                ("workspace-probe", WORKSPACE_PROBE),
+                ("workspace-tools", WORKSPACE_TOOLS),
+            )
+        },
+    }
+
+
 def config() -> dict[str, Any]:
     small = {
         "memory_mb": 64,
@@ -75,6 +238,7 @@ def config() -> dict[str, Any]:
         "scratch_mb": 1,
         "output_kb": 16,
     }
+    space = workspace_profile()
     return {
         "profiles": {
             "probe-none": small | {"network": {"policy": "none"}},
@@ -86,12 +250,14 @@ def config() -> dict[str, Any]:
                     "hosts": ["example.org"],
                 }
             },
+            "probe-workspace": space["profile"],
         },
         "workers": {
             "probe": {
                 "argv": ["/usr/bin/python3", "-I", "-c", PROBE],
                 "profiles": ["probe-none", "probe-allow"],
-            }
+            },
+            **space["workers"],
         },
     }
 
@@ -143,6 +309,152 @@ def test_allow_list_reaches_only_the_proxy_and_allowed_hosts() -> None:
 def test_worker_cannot_see_the_store_or_host_configuration() -> None:
     seen = probe("probe-none", "store")
     assert not any(seen.values()), seen
+
+
+# The workspace profile (ADR-042): the kit's own profile, relay, proxy rules and bridges.
+WORKSPACE = pytest.mark.skipif(
+    os.environ.get("CARDEA_WORKSPACE_DEBIAN") != "1",
+    reason="needs experiments/workspace-boundary-fit/host-setup.sh; set CARDEA_WORKSPACE_DEBIAN=1",
+)
+FIXTURE = {
+    "pyproject.toml": (
+        '[project]\nname = "fixture"\nversion = "0"\nrequires-python = ">=3.11"\n'
+        'dependencies = ["six==1.16.0"]\n'
+    ),
+    "test_fixture.py": (
+        "import unittest\n\nimport six\n\n\nclass Fixture(unittest.TestCase):\n"
+        "    def test_six(self):\n        self.assertEqual(six.__version__, '1.16.0')\n"
+        "        print('fixture ran in the workspace')\n"
+    ),
+    "Makefile": (
+        "test:\n\tuv sync --python /usr/bin/python3 --no-progress\n"
+        "\tuv run --no-progress python -m unittest -v\n"
+    ),
+}
+SITE = {
+    "index.html": "<!doctype html><title>fixture</title><h1>preview fixture</h1>",
+    "cardea-preview.json": json.dumps(
+        {
+            "servers": {
+                "site": {
+                    "command": [
+                        "{python}",
+                        "-m",
+                        "http.server",
+                        "{port}",
+                        "--bind",
+                        "127.0.0.1",
+                        "--directory",
+                        "{root}",
+                    ],
+                    "ready": "/",
+                    "routes": ["/"],
+                }
+            }
+        }
+    ),
+}
+
+
+def inside_workspace(
+    name: str, worker: str = "workspace-probe", **arguments: Any
+) -> dict[str, Any]:
+    """One probe in a `probe-workspace` unit, with the run's tool endpoint listening on the
+    Unix socket the helper binds into it, as the kernel does for a session."""
+    from cardea.hosts.debian import DebianHost
+
+    host = DebianHost()
+    host.probe()
+    workers = Workers(host)
+    workers.require("probe-workspace", worker)
+    job = uuid.uuid4().hex
+
+    async def no_call(*_: Any) -> Any:
+        raise AssertionError("no tool is called")
+
+    async def upload(content: bytes) -> dict[str, Any]:
+        return {"name": "change.bundle", "bytes": len(content)}
+
+    with ToolEndpoint(
+        [],
+        no_call,
+        launcher.ENDPOINT_ADDRESS,
+        upload=upload,
+        socket=launcher.endpoint_socket(job),
+    ) as endpoint:
+        arguments = {
+            "probe": name,
+            "host": launcher.ENDPOINT_ADDRESS,
+            "port": launcher.ENDPOINT_PORT,
+            "token": endpoint.token,
+            **arguments,
+        }
+        return asyncio.run(
+            workers.run(
+                job,
+                {"arguments": arguments},
+                profile="probe-workspace",
+                worker=worker,
+                deadline=time.time() + 300,
+            )
+        )
+
+
+@WORKSPACE
+def test_a_workspace_has_its_own_loopback_and_no_route_to_the_host() -> None:
+    """Acceptance 1: it serves and connects on its own 127.0.0.1; the host's loopback, the
+    squid port of another profile, the workspace's own squid port and the internet are
+    unreachable, and `lo` is the namespace's only interface."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        threading.Thread(target=lambda: listener.accept(), daemon=True).start()
+        seen = inside_workspace("loopback", host_port=listener.getsockname()[1])
+    assert seen["own"] == "hello" and seen["interfaces"] == ["lo"], seen
+    for target in ("host_listener", "other_profile_squid", "squid_direct", "internet"):
+        assert seen[target] != "connected", (target, seen)
+
+
+@WORKSPACE
+def test_the_tool_endpoint_is_reached_through_its_socket_and_needs_the_token() -> None:
+    seen = inside_workspace("endpoint")
+    assert seen["without_token"] == 401 and seen["with_token"] == 200, seen
+    assert seen["upload"] == 201, seen  # what `cardea-change` does, with no proxy
+    assert seen["wrong_port"] != "connected"  # only the endpoint's port is bridged
+
+
+@WORKSPACE
+def test_the_proxy_allows_the_model_api_and_registries_and_nothing_else() -> None:
+    """Acceptance 2, the network half: allowed hosts connect, any other host is refused."""
+    seen = inside_workspace("proxy")
+    for allowed in ("pypi.org:443", "files.pythonhosted.org:443", "api.anthropic.com:443"):
+        assert " 200" in seen[allowed], (allowed, seen)
+    assert " 200" not in seen["example.com:443"] and "403" in seen["example.com:443"], seen
+    assert seen["registries"] == "pypi.org,files.pythonhosted.org"
+
+
+@WORKSPACE
+def test_a_fixture_project_installs_and_its_make_test_runs_in_the_workspace() -> None:
+    """Acceptance 2 and 3: `uv sync` from PyPI through the proxy, then `make test`, whose
+    output the session reads in the same call; the packages land in the persistent cache."""
+    seen = inside_workspace("fixture", "workspace-tools", files=FIXTURE)
+    assert seen["returncode"] == 0, seen
+    assert "fixture ran in the workspace" in seen["output"] and seen["cache"] > 0, seen
+
+
+@WORKSPACE
+def test_the_preview_server_starts_and_is_shot_inside_the_workspace() -> None:
+    """Acceptance 8: `cardea-preview serve` answers on the workspace's own 127.0.0.1 and,
+    where Chromium is installed, `shot` writes a PNG."""
+    browser = shutil.which("chromium") is not None
+    seen = inside_workspace(
+        "preview", "workspace-tools", tool=str(PREVIEW_TOOL), files=SITE, shoot=browser
+    )
+    assert seen["serve"][0] == 0, seen
+    if browser:
+        assert seen["shot"][0] == 0 and seen["png"][0] == "89504e470d0a1a0a", seen
+    else:
+        pytest.skip("Chromium is not installed; the server started, the shot was not run")
 
 
 if __name__ == "__main__":

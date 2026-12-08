@@ -2,7 +2,9 @@
 
 Installed by the host owner as a worker command, for example
 ``/opt/cardea/venv/bin/python3 -I -m cardea.hosts.session_worker``, under a profile with
-``model_api_only`` networking. systemd loads the profile's single credential into the unit;
+``model_api_only`` networking, or ``workspace`` networking for a run with a workspace
+(ADR-042; the unit's own loopback, the proxy and the tool endpoint bridged onto it). systemd
+loads the profile's single credential into the unit;
 bubblewrap exposes it at ``$CARDEA_CREDENTIAL``. The worker's own configuration (never the
 caller) chooses what runs:
 

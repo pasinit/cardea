@@ -4,6 +4,11 @@ It listens on loopback only, requires a random per-attempt bearer token, and ser
 the installed operations the run exposes. Authority is not checked here: every call is
 handed to the run, which re-checks the lease and live ceiling before any dispatch.
 
+For a worker with no route to any address (the `workspace` network policy, ADR-042) it
+listens on a per-attempt Unix socket instead, owner-only, which the host helper binds into the
+worker's own namespace; the same token and routes apply, and the sandbox sees it at the
+address its profile bridges (`launcher.ENDPOINT_ADDRESS`, `launcher.ENDPOINT_PORT`).
+
 Each call is also told whether its client has given up on it: the client closed the HTTP
 connection before the response, or sent ``notifications/cancelled`` for its request id. The
 run uses that to withdraw a call still waiting for a worker slot (ADR-027, revised
@@ -18,7 +23,9 @@ import hmac
 import json
 import secrets
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from contextvars import ContextVar
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
@@ -28,6 +35,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from cardea.hosts import launcher
 from cardea.service import loopback, tool_images
 
 # A call: tool name, arguments, and whether its client has given up on it.
@@ -255,9 +263,13 @@ class ToolEndpoint:
         memory: Upload | None = None,
         read_artifact: ReadArtifact | None = None,
         images: ReadArtifact | None = None,
+        socket: Path | None = None,
     ) -> None:
         # The one loopback address a confined session may reach (ADR-028).
         self.host = host
+        # Set for a session whose unit has no route to any address: listen here, owner-only,
+        # and not on TCP. The URLs then name the address the unit's bridge gives the socket.
+        self.socket = socket
         self.token = secrets.token_urlsafe(32)
         self.tools = tools
         self.call = call
@@ -270,7 +282,7 @@ class ToolEndpoint:
         # Set for any run: a successful result's PNG artifacts reach the model as MCP image
         # content, so a session without file tools can still see its screenshots.
         self.images = images
-        self.port = 0
+        self.port = launcher.ENDPOINT_PORT if socket is not None else 0
         # Authenticated tools/list requests served; a harness that never lists tools never
         # connected to its tools (ADR-033).
         self.listings = 0
@@ -390,6 +402,11 @@ class ToolEndpoint:
         return {"call": call_id, "files": files, "missing": missing}
 
     def __enter__(self) -> "ToolEndpoint":
+        if self.socket is not None:
+            self._server = loopback.start_unix(
+                self._app(), self.socket, "cardea-tool-endpoint", lifespan="on"
+            )
+            return self
         self._server, self.port = loopback.start(
             self._app(), self.host, "cardea-tool-endpoint", lifespan="on"
         )
@@ -402,3 +419,6 @@ class ToolEndpoint:
         trace: TracebackType | None,
     ) -> None:
         loopback.stop(self._server)
+        if self.socket is not None:
+            with suppress(FileNotFoundError):
+                self.socket.unlink()

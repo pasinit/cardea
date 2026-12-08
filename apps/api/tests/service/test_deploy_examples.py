@@ -222,6 +222,100 @@ def test_proxy_config_is_standalone_and_denies_by_default() -> None:
         assert network in refused.split(), network
 
 
+def test_workspace_profile_is_a_session_sized_for_the_repositorys_own_checks() -> None:
+    """ADR-042: the model API and PyPI through a relay, a private loopback, the try profile's
+    toolchain and a persistent cache, and the model's credential as the session profile has it."""
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    profile = workers["profiles"]["workspace"]
+    assert {k: profile[k] for k in launcher.LIMITS} == {
+        "memory_mb": 3072,
+        "cpu_percent": 200,
+        "tasks": 512,
+        "wall_seconds": 3600,
+        "scratch_mb": 2048,
+        "output_kb": 64,
+    }
+    network = profile["network"]
+    assert network["policy"] == "workspace" and network["hosts"] == ["api.anthropic.com"]
+    assert network["registries"] == ["pypi.org", "files.pythonhosted.org"]
+    assert profile["cache"] == "workspace" and profile["jit"] is True
+    # Until the model proxy replaces it (ADR-043), the same credential and host as `session`.
+    session = workers["profiles"]["session"]
+    assert profile["credential"] == session["credential"]
+    assert network["hosts"] == session["network"]["hosts"]
+    worker = workers["workers"]["agent-workspace"]
+    assert worker["profiles"] == ["workspace"] and worker["argv"][-2:] == [
+        "-m",
+        "cardea.hosts.session_worker",
+    ]
+    # The `try` profile's toolchain image and the CA bundle (the sandbox binds /usr only).
+    assert "/opt/cardea-try/toolchain" in worker["read_only"]
+    assert "/etc/ssl/certs" in worker["read_only"]
+    assert worker["env"]["SSL_CERT_FILE"] == "/etc/ssl/certs/ca-certificates.crt"
+    # A small host's `session` profile and worker stay as they were.
+    assert "/opt/cardea-try/toolchain" not in workers["workers"]["agent"]["read_only"]
+    assert workers["workers"]["agent"]["profiles"] == ["session"]
+    # The registries are the try profile's package indexes.
+    assert set(network["registries"]) <= set(workers["profiles"]["try"]["network"]["hosts"])
+
+
+def test_the_workspace_relay_connects_the_profiles_socket_to_its_squid_port() -> None:
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    network = workers["profiles"]["workspace"]["network"]
+    socket_unit = unit(KIT / "cardea" / "cardea-proxy-workspace.socket")
+    service = unit(KIT / "cardea" / "cardea-proxy-workspace.service")
+    # The path the profile names is the one the socket unit listens on, for the worker group.
+    assert socket_unit["Socket"]["ListenStream"] == network["relay"]
+    assert re.fullmatch(launcher.RELAY, network["relay"])
+    assert socket_unit["Socket"]["SocketGroup"] == "cardea-worker"
+    assert (
+        socket_unit["Socket"]["SocketMode"] == "0660"
+        and socket_unit["Socket"]["SocketUser"] == "root"
+    )
+    assert socket_unit["Install"]["WantedBy"] == "sockets.target"
+    # Activated by connections only, and relaying to nothing but the profile's squid port.
+    exec_start = service["Service"]["ExecStart"].split()
+    assert exec_start[0] == "/usr/lib/systemd/systemd-socket-proxyd"
+    assert exec_start[-1] == network["proxy"]
+    assert service["Unit"]["Requires"] == "cardea-proxy-workspace.socket"
+    assert service["Service"]["IPAddressDeny"] == "any"
+    assert service["Service"]["IPAddressAllow"] == network["proxy"].split(":")[0] + "/32"
+    assert service["Service"]["RestrictAddressFamilies"] == "AF_UNIX AF_INET"
+    assert (
+        service["Service"]["CapabilityBoundingSet"] == ""
+        and "[Install]" not in (KIT / "cardea" / "cardea-proxy-workspace.service").read_text()
+    )
+
+
+def test_the_kernel_unit_keeps_the_attempts_endpoint_sockets_in_the_helpers_directory() -> None:
+    drop_in = unit(KIT / "cardea" / "cardea-kernel.service.d" / "workspace-endpoint.conf")[
+        "Service"
+    ]
+    # `/run/<RuntimeDirectory>` is where the helper looks, and only its name is reachable.
+    assert Path("/run") / drop_in["RuntimeDirectory"] == launcher.ENDPOINT_SOCKETS
+    assert drop_in["RuntimeDirectoryMode"] == "0711"
+    # A hot update replaces drop-ins by name (`cardea-update.py`): the others are untouched.
+    assert (KIT / "cardea" / "cardea-kernel.service.d" / "host-execution.conf").exists()
+
+
+def test_the_kit_session_config_accepts_the_workspace_profile() -> None:
+    workers = json.loads((KIT / "cardea" / "cardea-host-workers.json").read_text())
+    config = json.loads((KIT / "cardea" / "config.confined.json").read_text())
+    config["network"]["host"] = "10.0.0.2"
+    config["agent_session"] |= {
+        "workspace_profile": "workspace",
+        "workspace_worker": "agent-workspace",
+    }
+    session = ServiceConfig.model_validate(config).agent_session
+    assert session is not None and session.workspace_profile is not None
+    assert session.workspace_profile in workers["workers"][session.workspace_worker]["profiles"]
+    # It is opt-in: a small host's example keeps its one `session` profile for every run.
+    assert (
+        "workspace_profile"
+        not in json.loads((KIT / "cardea" / "config.confined.json").read_text())["agent_session"]
+    )
+
+
 def test_kernel_drop_in_allows_the_sudo_helper() -> None:
     service = unit(KIT / "cardea" / "cardea-kernel.service")["Service"]
     drop_in = unit(KIT / "cardea" / "cardea-kernel.service.d" / "host-execution.conf")["Service"]

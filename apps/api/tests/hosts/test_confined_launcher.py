@@ -8,9 +8,13 @@ import os
 import platform
 import pwd
 import shutil
+import socket
+import stat
 import subprocess
 import sys
+import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -1435,3 +1439,318 @@ def test_a_profile_cache_is_a_private_host_directory_bound_writable(
     assert env["UV_CACHE_DIR"] == "/cache/uv" and env["MYPY_CACHE_DIR"] == "/cache/mypy"
     plain = launcher.confined_command("a" * 32, time.time() + 60, FETCHING, WORKER, False, None)
     assert "/cache" not in plain
+
+
+# The `workspace` network policy (ADR-042): a unit with its own loopback, and the egress proxy
+# and the attempt's tool endpoint reached through two Unix sockets bound into it.
+WORKSPACE_NETWORK = {
+    "policy": "workspace",
+    "proxy": "127.0.10.8:3128",
+    "hosts": ["api.anthropic.com"],
+    "registries": ["pypi.org", "files.pythonhosted.org"],
+    "relay": "/run/cardea-proxy/workspace.sock",
+}
+WORKSPACE_PROFILE = {
+    **SESSION,
+    "memory_mb": 3072,
+    "scratch_mb": 2048,
+    "network": WORKSPACE_NETWORK,
+}
+WORKSPACE_WORKER = {
+    "argv": ["/opt/cardea/bin/python3", "-I", "-m", "cardea.hosts.session_worker"],
+    "profiles": ["workspace"],
+    "read_only": ["/opt/cardea"],
+}
+
+
+class Sockets:
+    """The kernel's endpoint directory and the proxy relay's socket, in a directory of the
+    test's own, with the test's user as root and as the kernel."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # AF_UNIX paths are short: pytest's own temporary directory may not be.
+        self.root = Path(tempfile.mkdtemp(prefix="cdw-", dir="/tmp"))
+        self.endpoints = self.root / "endpoints"
+        self.endpoints.mkdir(mode=0o711)
+        self.relay = self.root / "workspace.sock"
+        self.listeners: list[socket.socket] = []
+        self.owner: dict[Path, tuple[int, int]] = {}
+        monkeypatch.setattr(launcher, "ENDPOINT_SOCKETS", self.endpoints)
+        monkeypatch.setattr(launcher, "host_config", lambda: {"kernel_uid": os.geteuid()})
+        monkeypatch.setattr(os, "chown", self.chown)
+
+    def chown(self, path: Any, uid: int, gid: int, *, follow_symlinks: bool = True) -> None:
+        assert not follow_symlinks
+        self.owner[Path(path)] = (uid, gid)
+
+    def listen(self, path: Path, mode: int = 0o600) -> Path:
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(str(path))
+        path.chmod(mode)
+        self.listeners.append(server)
+        return path
+
+    def network(self) -> dict[str, Any]:
+        return {**WORKSPACE_NETWORK, "relay": str(self.relay)}
+
+    def close(self) -> None:
+        for server in self.listeners:
+            server.close()
+        shutil.rmtree(self.root, ignore_errors=True)
+
+
+@pytest.fixture
+def sockets(monkeypatch: pytest.MonkeyPatch) -> Iterator[Sockets]:
+    layer = Sockets(monkeypatch)
+    yield layer
+    layer.close()
+
+
+@pytest.fixture
+def workspace_host(
+    configured: list[list[str]], sockets: Sockets, monkeypatch: pytest.MonkeyPatch
+) -> list[list[str]]:
+    """The helper with a `workspace` profile whose relay is a socket of the test's own."""
+    config = json.loads(json.dumps(CONFIG))
+    config["profiles"]["workspace"] = {**WORKSPACE_PROFILE, "network": sockets.network()}
+    config["workers"]["agent-workspace"] = WORKSPACE_WORKER
+    monkeypatch.setattr(launcher, "worker_config", lambda: config)
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=994, pw_gid=994))
+    sockets.listen(sockets.relay, 0o660)
+    return configured
+
+
+def test_a_workspace_profile_names_its_proxy_relay() -> None:
+    assert launcher.validate_profile(WORKSPACE_PROFILE) is WORKSPACE_PROFILE
+    bare = {k: v for k, v in WORKSPACE_NETWORK.items() if k != "registries"}
+    launcher.validate_profile({**WORKSPACE_PROFILE, "network": bare})
+
+
+@pytest.mark.parametrize(
+    "network",
+    [
+        {k: v for k, v in WORKSPACE_NETWORK.items() if k != "relay"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/../x.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/tmp/workspace.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/Workspace.sock"},
+        {**WORKSPACE_NETWORK, "relay": "/run/cardea-proxy/a/b.sock"},
+        {**WORKSPACE_NETWORK, "relay": 7},
+        {**WORKSPACE_NETWORK, "proxy": "127.0.0.1:3128"},
+        {**WORKSPACE_NETWORK, "hosts": []},
+        {**WORKSPACE_NETWORK, "extra": 1},
+    ],
+)
+def test_a_workspace_profile_is_refused_without_a_valid_relay_or_proxy(
+    network: dict[str, Any],
+) -> None:
+    with pytest.raises(ValueError, match="invalid_network|invalid_proxy"):
+        launcher.validate_profile({**WORKSPACE_PROFILE, "network": network})
+
+
+@pytest.mark.parametrize("policy", ["model_api_only", "allow_list", "public_web"])
+def test_only_a_workspace_profile_may_name_a_relay(policy: str) -> None:
+    network = {**WORKSPACE_NETWORK, "policy": policy}
+    if policy == "public_web":
+        network = {"policy": policy, "proxy": "127.0.10.3:3128", "relay": network["relay"]}
+    with pytest.raises(ValueError, match="invalid_network"):
+        launcher.validate_profile({**WORKSPACE_PROFILE, "network": network})
+
+
+def test_the_proxy_gets_the_same_rules_for_a_workspace_as_for_any_networked_profile() -> None:
+    assert launcher.egress_rules("workspace", WORKSPACE_NETWORK) == [
+        "acl workspace_hosts dstdomain api.anthropic.com",
+        "http_access allow workspace_port workspace_hosts",
+        "acl workspace_registries dstdomain pypi.org files.pythonhosted.org",
+        "http_access allow workspace_port workspace_registries CONNECT tls_port",
+    ]
+
+
+def test_the_workspace_unit_has_its_own_namespace_and_reaches_only_two_sockets(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "a" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    assert launcher.handle(start(job, "workspace", "agent-workspace")) == {"started": True}
+    (command,) = workspace_host
+    props, env = properties(command), environment(command)
+    # The unit's own namespace, whose only interface is its loopback; the cgroup filter then
+    # allows loopback addresses and nothing else, and no address of the host's is named.
+    assert props["PrivateNetwork"] == "yes"
+    assert props["IPAddressDeny"] == "any" and props["IPAddressAllow"] == "localhost"
+    assert props["RestrictAddressFamilies"] == "AF_UNIX AF_INET AF_INET6"
+    assert props["CapabilityBoundingSet"] == "" and props["NoNewPrivileges"] == "yes"
+    assert props["MemoryMax"] == "3072M" and props["MemoryDenyWriteExecute"] == "no"
+    assert not any("127.0.10." in v or launcher.ENDPOINT_ADDRESS in v for v in props.values())
+    # bwrap's own `--unshare-net` brings `lo` up over netlink, which the unit does not allow.
+    assert "--unshare-net" not in command and "--disable-userns" in command
+    # Two read-only socket binds: the profile's relay and this job's endpoint.
+    for source, target in (
+        (sockets.relay.name, launcher.PROXY_SOCKET),
+        (f"{job}.sock", launcher.ENDPOINT_SOCKET),
+    ):
+        at = next(i for i, arg in enumerate(command) if arg.endswith(source))
+        assert command[at - 1 : at + 2] == ["--ro-bind", command[at], target]
+    # Bridged onto the namespace's own loopback, so the session's URLs keep working.
+    assert env["HTTPS_PROXY"] == env["https_proxy"] == "http://127.0.0.1:3128"
+    assert env["NO_PROXY"] == "127.0.0.1,127.0.11.1,localhost"
+    assert env["CARDEA_REGISTRIES"] == "pypi.org,files.pythonhosted.org"
+    assert env["CARDEA_NETWORK"] == "workspace"
+    assert env["CARDEA_CREDENTIAL"] == launcher.CREDENTIAL  # ADR-043 replaces this
+    # The wrapper starts the bridges, then becomes the worker.
+    tail = command[command.index("--") + 1 :]
+    tail = tail[tail.index("--") + 1 :]
+    assert tail[:3] == ["/usr/bin/sh", "-c", launcher.BRIDGE_SCRIPT]
+    assert tail[3:] == ["cardea-bridges", *WORKSPACE_WORKER["argv"]]
+
+
+def test_the_bridge_script_is_valid_shell_that_waits_for_both_bridges() -> None:
+    script = launcher.BRIDGE_SCRIPT
+    assert "TCP-LISTEN:3128,bind=127.0.0.1" in script
+    assert "UNIX-CONNECT:/run/cardea/proxy.sock" in script
+    assert f"TCP-LISTEN:{launcher.ENDPOINT_PORT},bind={launcher.ENDPOINT_ADDRESS}" in script
+    assert "UNIX-CONNECT:/run/cardea/endpoint.sock" in script
+    # Silent bridges (the unit's stderr is the worker's result), then the worker itself.
+    assert script.count(">/dev/null 2>&1 &") == 2 and script.rstrip().endswith('exec "$@"')
+    # /proc/net/tcp prints a listener as local address, remote address and state 0A.
+    assert "'0100007F:0C38 00000000:0000 0A'" in script
+    assert "'010B007F:4723 00000000:0000 0A'" in script
+    assert launcher._listening("127.0.0.1", 3128) == "0100007F:0C38 00000000:0000 0A"
+    shell = shutil.which("sh")
+    if shell is not None:
+        subprocess.run([shell, "-n", "-c", script], check=True)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/net/tcp")
+def test_the_bridge_script_starts_its_bridges_and_runs_the_worker(tmp_path: Path) -> None:
+    """On Linux, with socat: the script puts both Unix sockets on loopback listeners, waits
+    for them, and execs the worker, which can connect to both."""
+    if shutil.which("socat") is None or not Path("/proc/net/tcp").exists():
+        pytest.skip("needs socat")
+    short = Path(tempfile.mkdtemp(prefix="cdw-", dir="/tmp"))
+    try:
+        listeners = []
+        for name in ("proxy", "endpoint"):
+            server = socket.socket(socket.AF_UNIX)
+            server.bind(str(short / f"{name}.sock"))
+            server.listen()
+            listeners.append(server)
+        script = launcher.BRIDGE_SCRIPT.replace(launcher.PROXY_SOCKET, str(short / "proxy.sock"))
+        script = script.replace(launcher.ENDPOINT_SOCKET, str(short / "endpoint.sock"))
+        probe = (
+            "import socket;"
+            f"[socket.create_connection(a, timeout=5).close() for a in "
+            f"(('127.0.0.1', 3128), ('{launcher.ENDPOINT_ADDRESS}', {launcher.ENDPOINT_PORT}))];"
+            "print('bridged')"
+        )
+        done = subprocess.run(
+            ["sh", "-c", script, "cardea-bridges", sys.executable, "-c", probe],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert done.stdout.strip() == "bridged", done
+        for server in listeners:
+            server.close()
+    finally:
+        shutil.rmtree(short, ignore_errors=True)
+
+
+def test_a_workspace_job_is_refused_before_staging_without_its_endpoint_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "b" * 32
+    with pytest.raises(launcher.Rejected, match="^endpoint_socket_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+@pytest.mark.parametrize(
+    ("what", "reason"),
+    [
+        ("loose", "unsafe_endpoint_socket"),  # reachable by group and others
+        ("link", "unsafe_endpoint_socket"),  # a link to a socket is not the socket
+        ("file", "unsafe_endpoint_socket"),  # a regular file
+        ("writable_directory", "unsafe_endpoint_socket"),
+    ],
+)
+def test_a_workspace_job_needs_the_kernels_own_owner_only_socket(
+    workspace_host: list[list[str]], sockets: Sockets, what: str, reason: str
+) -> None:
+    job = "c" * 32
+    path = sockets.endpoints / f"{job}.sock"
+    if what == "loose":
+        sockets.listen(path, 0o666)
+    elif what == "link":
+        target = sockets.listen(sockets.root / "elsewhere.sock")
+        path.symlink_to(target)
+    elif what == "file":
+        path.write_text("")
+        path.chmod(0o600)
+    else:
+        sockets.listen(path)
+        sockets.endpoints.chmod(0o777)
+    with pytest.raises(launcher.Rejected, match=f"^{reason}$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == [] and not (launcher.ROOT / job).exists()
+
+
+def test_a_workspace_job_needs_its_profiles_relay_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "d" * 32
+    sockets.listen(sockets.endpoints / f"{job}.sock")
+    sockets.relay.unlink()
+    with pytest.raises(launcher.Rejected, match="^endpoint_socket_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    sockets.listen(sockets.relay, 0o666)  # world-writable: not the relay root made
+    with pytest.raises(launcher.Rejected, match="^proxy_relay_missing$"):
+        launcher.handle(start(job, "workspace", "agent-workspace"))
+    assert workspace_host == []
+
+
+def test_the_endpoint_socket_goes_to_the_worker_account_and_stays_owner_only(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    job = "e" * 32
+    path = sockets.listen(sockets.endpoints / f"{job}.sock")
+    launcher.handle(start(job, "workspace", "agent-workspace"))
+    # The unit's own user must own it to connect; nobody else may.
+    assert sockets.owner == {path: (994, 994)}
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert len(workspace_host) == 1
+
+
+def test_other_policies_need_no_endpoint_socket(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    launcher.handle(start("f" * 32, "session", "agent"))
+    assert launcher.endpoint_socket("f" * 32) == sockets.endpoints / ("f" * 32 + ".sock")
+    command = workspace_host[0]
+    assert not any(arg.endswith(".sock") for arg in command)
+    assert launcher.PROXY_SOCKET not in command and "CARDEA_NETWORK" not in environment(command)
+    assert sockets.owner == {}
+
+
+def test_the_session_unit_cannot_use_its_own_loopback_but_the_workspace_unit_can(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    """A session shares the host's namespace and an address filter that lists the proxy and
+    the endpoint only, so its own 127.0.0.1 (a test server, the preview) is refused. The
+    workspace unit has a namespace of its own, with the whole of its loopback allowed."""
+    launcher.handle(start("1" * 32, "session", "agent"))
+    session = properties(workspace_host[0])
+    assert "PrivateNetwork" not in session
+    assert session["IPAddressAllow"] == "127.0.10.2/32 127.0.11.1/32"
+    sockets.listen(sockets.endpoints / ("2" * 32 + ".sock"))
+    launcher.handle(start("2" * 32, "workspace", "agent-workspace"))
+    workspace = properties(workspace_host[1])
+    assert workspace["PrivateNetwork"] == "yes" and workspace["IPAddressAllow"] == "localhost"
+
+
+def test_the_profiles_report_a_workspace_relay_but_no_path_of_a_credential(
+    workspace_host: list[list[str]], sockets: Sockets
+) -> None:
+    reported = launcher.handle({"action": "profiles"})["profiles"]["workspace"]
+    assert reported["network"] == sockets.network() and reported["credential"] is True
+    assert "/etc/cardea/credentials" not in json.dumps(reported)

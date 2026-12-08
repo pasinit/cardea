@@ -601,11 +601,19 @@ class AgentSessionConfig(Record):
     # profile holds the credential, so the service is given none.
     confined_profile: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
     confined_worker: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
+    # A run with a workspace runs under this profile and worker instead (ADR-042): one sized
+    # to run the repository's own checks, with a private loopback and a package registry.
+    workspace_profile: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
+    workspace_worker: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")] | None = None
 
     @model_validator(mode="after")
     def credential_source(self) -> Self:
         if (self.confined_profile is None) != (self.confined_worker is None):
             raise ValueError("A confined session names both a profile and a worker")
+        if (self.workspace_profile is None) != (self.workspace_worker is None) or (
+            self.workspace_profile is not None and self.confined_profile is None
+        ):
+            raise ValueError("A confined session's workspace names both a profile and a worker")
         if self.confined_profile is not None:
             if self.api_key_file is not None or self.oauth_token_file is not None:
                 raise ValueError("A confined session's credential belongs to its profile")

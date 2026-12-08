@@ -859,7 +859,7 @@ class Kernel:
                 self.executor_record(call.operation)
             harness = self.harness_for(request)
             if isinstance(harness, ConfinedAgentSession):
-                harness.check()
+                harness.check(request.workspace is not None)
         if profile.requires_host and self.host is None:
             raise Fault(
                 "unsupported_host", f"{profile.runtime_id} requires the installed host", 503

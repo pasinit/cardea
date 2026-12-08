@@ -59,11 +59,22 @@ class Credential(Record):
     kind: Literal["api_key", "oauth_token"] = "api_key"
 
 
-class Confinement(Record):
-    """Run the harness in a confined worker (ADR-028); the profile holds the credential."""
+class WorkspaceConfinement(Record):
+    """The profile and worker for a run with a workspace (ADR-042)."""
 
     profile: ProfileName
     worker: ProfileName
+
+
+class Confinement(Record):
+    """Run the harness in a confined worker (ADR-028); the profile holds the credential.
+
+    A run with a workspace uses `workspace` instead, when given: a profile sized to run the
+    repository's own checks."""
+
+    profile: ProfileName
+    worker: ProfileName
+    workspace: WorkspaceConfinement | None = None
 
 
 class Package(Record):

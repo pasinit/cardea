@@ -11,10 +11,19 @@ so a listener bound more widely by mistake still answers nobody else.
 
 Without host execution there is no confined worker to fence, and the endpoints keep
 127.0.0.1 (`DEFAULT_HOST`), which every platform has.
+
+A worker whose profile has the `workspace` network policy has no route to any address,
+the host's loopback included (ADR-042): its endpoint listens on a Unix socket instead
+(`start_unix`), which the helper binds into the worker's own namespace.
 """
 
+import contextlib
+import os
+import socket
+import tempfile
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 import uvicorn
@@ -66,6 +75,42 @@ def start(app: ASGIApp, host: str, name: str, **options: Any) -> tuple[uvicorn.S
         raise RuntimeError(f"{name} bound {bound[0]}, not {host}")
     server_thread[server] = thread
     return server, int(bound[1])
+
+
+def start_unix(app: ASGIApp, path: Path, name: str, **options: Any) -> uvicorn.Server:
+    """Serve `app` on a Unix socket at `path`, owner-only from the moment it appears.
+
+    A socket takes its mode from the umask at `bind`, and uvicorn's own `uds` option makes
+    it world-writable, so the socket is bound in a private directory next to `path` and
+    renamed into place. A stale file at `path` is replaced. There is no address to check:
+    whoever can open the socket is the owner or whoever the owner handed it to (the helper
+    gives it to the worker account), and every route still needs the bearer token.
+    """
+    with tempfile.TemporaryDirectory(prefix=".bind-", dir=path.parent) as private:
+        sock = socket.socket(socket.AF_UNIX)
+        try:
+            staged = os.path.join(private, "socket")
+            sock.bind(staged)
+            os.chmod(staged, 0o600)
+            sock.listen(128)
+            os.replace(staged, path)
+        except BaseException:
+            sock.close()
+            raise
+    config = uvicorn.Config(app, log_level="error", **options)
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=lambda: server.run(sockets=[sock]), name=name, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        if time.monotonic() > deadline or not thread.is_alive():
+            sock.close()
+            with contextlib.suppress(FileNotFoundError):
+                path.unlink()
+            raise RuntimeError(f"{name} failed to start on {path}")
+        time.sleep(0.01)
+    server_thread[server] = thread
+    return server
 
 
 # The thread serving each started endpoint, so `stop` can wait for it.

@@ -28,10 +28,12 @@ import uuid
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from pydantic import JsonValue
 
+from cardea.hosts import launcher
 from cardea.hosts.debian import WorkerHost
 from cardea.runtime import activity as activities
 from cardea.runtime.harness import HarnessRequest, HarnessResult
@@ -670,6 +672,9 @@ class ConfinedAgentSession:
     The worker holds the session's only credential (loaded by systemd from the profile),
     reaches the model API through the profile's proxy and Cardea's loopback tool endpoint,
     and sees neither the Cardea store nor the service's configuration.
+
+    A run with a workspace may run under another profile and worker (`workspace`, ADR-042):
+    one sized to run the repository's own checks, whose unit has a private loopback.
     """
 
     def __init__(
@@ -681,14 +686,35 @@ class ConfinedAgentSession:
         *,
         settings: dict[str, Any] | None = None,
         requires_tool_listing: bool = False,
+        workspace: tuple[str, str] | None = None,
     ) -> None:
         self.workers, self.profile, self.worker, self.model = workers, profile, worker, model
         # Non-secret harness settings from the registry (ADR-033), checked by the worker.
         self.settings = settings
         self.requires_tool_listing = requires_tool_listing
+        self.workspace = workspace
 
-    def check(self) -> None:
-        self.workers.require(self.profile, self.worker)
+    def selected(self, workspace: bool) -> tuple[str, str]:
+        """The profile and worker a run runs under: the workspace pair, if it has a workspace
+        and the harness names one."""
+        if workspace and self.workspace is not None:
+            return self.workspace
+        return self.profile, self.worker
+
+    def check(self, workspace: bool = False) -> None:
+        self.workers.require(*self.selected(workspace))
+
+    def endpoint_socket(self, job_key: str, workspace: bool) -> Path | None:
+        """Where the run's tool endpoint must listen on a Unix socket, or None for TCP.
+
+        A unit under the `workspace` network policy has no route to the endpoint's address;
+        the host helper binds this socket into it (ADR-042). The name is the job's own, which
+        is how the helper finds it."""
+        profile, _ = self.selected(workspace)
+        network = self.workers.installed().get("profiles", {}).get(profile, {}).get("network", {})
+        if network.get("policy") != "workspace":
+            return None
+        return launcher.endpoint_socket(self.job(job_key))
 
     @staticmethod
     def job(job_key: str) -> str:
@@ -699,6 +725,7 @@ class ConfinedAgentSession:
 
     async def run(self, request: HarnessRequest) -> HarnessResult:
         job = self.job(request.job_key or request.mcp_token)
+        profile, worker = self.selected(request.workspace is not None)
         activity = activities.current()
         # The harness runs inside the worker, so its turns and stderr are not visible here;
         # the unit name ties this attempt to the host's record of the worker.
@@ -715,7 +742,7 @@ class ConfinedAgentSession:
             staged = {"/memory": {"file": "0", "sha256": digest, "bytes": len(request.memory)}}
             files = [{"sha256": digest, "data": base64.b64encode(request.memory).decode()}]
         try:
-            self.check()
+            self.check(request.workspace is not None)
             output = await self.workers.run(
                 job,
                 {
@@ -726,8 +753,8 @@ class ConfinedAgentSession:
                     **({"harness": self.settings} if self.settings is not None else {}),
                     **({"inputs": staged} if staged else {}),
                 },
-                profile=self.profile,
-                worker=self.worker,
+                profile=profile,
+                worker=worker,
                 deadline=time.time() + max(1.0, request.timeout_seconds),
                 inputs=files or None,
             )

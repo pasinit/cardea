@@ -171,9 +171,18 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
             if workers is None:
                 raise Fault("unsupported_host", "Confined sessions require the confined host", 503)
             assert chosen.confined_worker is not None
+            workspace = (
+                (chosen.workspace_profile, chosen.workspace_worker)
+                if chosen.workspace_profile and chosen.workspace_worker
+                else None
+            )
             return registry.Harnesses.single(
                 ConfinedAgentSession(
-                    workers, chosen.confined_profile, chosen.confined_worker, chosen.model
+                    workers,
+                    chosen.confined_profile,
+                    chosen.confined_worker,
+                    chosen.model,
+                    workspace=workspace,
                 ),
                 chosen.model,
             )
@@ -196,8 +205,13 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
         if entry.confined is not None:
             if workers is None:
                 raise Fault("unsupported_host", "Confined harnesses require the confined host", 503)
+            space = entry.confined.workspace
             return ConfinedAgentSession(
-                workers, entry.confined.profile, entry.confined.worker, entry.default_model
+                workers,
+                entry.confined.profile,
+                entry.confined.worker,
+                entry.default_model,
+                workspace=(space.profile, space.worker) if space else None,
             )
         assert entry.credential is not None
         secret = private_file(entry.credential.file).decode().strip()
