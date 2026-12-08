@@ -40,13 +40,21 @@ Rules checked here, before any network call:
 - where the registry sets `require_up_to_date`, `vcs.merge` also needs the head to contain
   the base branch's current head (`merge_behind_base`, amendment 2026-11-22);
 - the change and every text that leaves the host pass the kernel's content gate first
-  (`OperationContext.check_content`, ADR-037 slice 6), which fails closed.
+  (`OperationContext.check_content`, ADR-037 slice 6), which fails closed;
+- `vcs.push_branch` checks the paths its change touches against the repository's live path
+  claims, which the kernel put in the context when the call was dispatched (ADR-044): a path
+  another principal holds is refused (`artifact_claimed`), and where the registry says
+  `claims: required`, so is a path outside the caller's own claims (`artifact_unclaimed`). The
+  paths come from the bundle, read here with git, never from the caller: what its commits
+  change and the net change against the host's default branch. A call without the claims is
+  refused (`claims_unavailable`), as one without the content gate is. A branch, or a pull
+  request another principal holds is refused by the kernel before any of these run.
 """
 
 import asyncio
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -54,7 +62,7 @@ import httpx
 from pydantic import JsonValue
 
 from cardea.kernel.models import canonical_json
-from cardea.service import repositories
+from cardea.service import artifact_keys, repositories
 from cardea.service.operations import (
     MAX_RECORDED_OUTPUT_BYTES,
     OperationContext,
@@ -131,6 +139,43 @@ def branch_record(branch: object) -> str | None:
         return None
     found = BRANCH_RECORD.match(branch.rsplit("/", 1)[-1])
     return found.group(1) if found else None
+
+
+def _entries(value: object) -> list[Mapping[str, JsonValue]]:
+    return [e for e in value if isinstance(e, dict)] if isinstance(value, list) else []
+
+
+def _held(entry: Mapping[str, JsonValue]) -> str:
+    """What the refusal tells: the key, its holder, the epoch and when the lease ends."""
+    held = f"{entry['key']} is held by {entry['holder']} at epoch {entry['epoch']}"
+    return f"{held} until {entry['expires_at']}"
+
+
+def check_claims(claims: Mapping[str, JsonValue], paths: Iterable[str]) -> None:
+    """Refuse a change that touches a path another principal's claim holds, and, where the
+    repository requires claims, one outside the caller's own claims (ADR-044 decision 7).
+
+    `claims` is the kernel's snapshot from the context: `theirs`, `ours` and `required`.
+    Paths are compared by segments and NFC-folded, so `apps/web` is not inside
+    `apps/webhooks/`, and a decomposed spelling of a claimed path is the claimed path.
+    """
+    touched = sorted({artifact_keys.changed(path) for path in paths})
+    for entry in _entries(claims.get("theirs")):
+        key = str(entry["key"])
+        hit = next((p for p in touched if artifact_keys.paths_overlap(key, p)), None)
+        if hit is not None:
+            raise OperationRejected(f"{hit} is claimed: {_held(entry)}", "artifact_claimed")
+    if claims.get("required") is not True:
+        return
+    own = [str(entry["key"]) for entry in _entries(claims.get("ours"))]
+    loose = [p for p in touched if not any(artifact_keys.paths_overlap(k, p) for k in own)]
+    if loose:
+        more = f" and {len(loose) - 1} more" if len(loose) > 1 else ""
+        raise OperationRejected(
+            f"{loose[0]}{more} is outside your claims; this repository requires a claim on "
+            "every path you change (claims.acquire, kind path)",
+            "artifact_unclaimed",
+        )
 
 
 def marker(context: OperationContext) -> str:
@@ -452,6 +497,13 @@ class Vcs:
         bundle = context.inputs.get("/change")
         if bundle is None:
             raise OperationRejected("The change bundle was not staged", "change_invalid")
+        claims = context.claims
+        if claims is None:
+            # The descriptor declares `claims.paths`, so the kernel always hands them over;
+            # a call without them is never allowed to skip the check.
+            raise OperationRejected(
+                "The claims are not available to this call", "claims_unavailable"
+            )
         credential = await self.credential(repository, context, ("contents:write",))
         done: dict[str, JsonValue] = {
             "repository": str(arguments["repository"]),
@@ -463,9 +515,19 @@ class Vcs:
             try:
                 # Reads only: the host's heads (a thin bundle's base) and the bundle itself.
                 await asyncio.to_thread(workspace.prepare)
+                # The paths are read only when a claim could refuse them.
+                paths = (
+                    await asyncio.to_thread(
+                        workspace.changed_paths,
+                        await self.default_branch(repository, credential),
+                    )
+                    if claims.get("theirs") or claims.get("required")
+                    else ()
+                )
                 diff, messages = await asyncio.to_thread(workspace.content)
             except BundleInvalid as invalid:
                 raise OperationRejected(str(invalid), "change_invalid") from None
+            check_claims(claims, paths)
             # The new commits' added lines and messages, before anything is sent.
             self.gate(context, "vcs.push_branch", diff=diff, texts=messages)
             try:
@@ -485,6 +547,19 @@ class Vcs:
             except PushRejected as rejected:
                 raise OperationRejected(str(rejected), "push_rejected") from None
         return done
+
+    async def default_branch(self, repository: Repository, credential: Credential) -> str:
+        """The repository's default branch, as the host names it."""
+        try:
+            async with GitHub(repository, credential, self.transport) as host:
+                name = (await host.metadata()).get("default_branch")
+        except HostRefused as refused:
+            raise OperationRejected(str(refused), "host_refused") from None
+        if not isinstance(name, str) or not name:
+            raise OperationRejected(
+                "The host did not name the repository's default branch", "host_refused"
+            )
+        return name
 
     async def find_branch(
         self, arguments: dict[str, JsonValue], context: OperationContext

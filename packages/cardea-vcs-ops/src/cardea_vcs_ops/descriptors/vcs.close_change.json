@@ -73,6 +73,7 @@
     "resource": {
       "grant": "repo",
       "argument": "/repository"
-    }
+    },
+    "claims": {"repository": "/repository", "change": "/number"}
   }
 }

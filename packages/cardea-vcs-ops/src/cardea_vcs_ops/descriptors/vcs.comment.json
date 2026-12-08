@@ -28,6 +28,7 @@
     "timeout_seconds": 60,
     "idempotency_scope": ["/repository", "/number", "/client_key"],
     "reconciler": "vcs.find_comment",
-    "resource": {"grant": "repo", "argument": "/repository"}
+    "resource": {"grant": "repo", "argument": "/repository"},
+    "claims": {"repository": "/repository", "change": "/number"}
   }
 }

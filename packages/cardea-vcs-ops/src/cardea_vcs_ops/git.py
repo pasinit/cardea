@@ -7,7 +7,8 @@ private temporary directory:
    `base..HEAD` needs its base commits), verifies the bundle and fetches its ref at the
    named commit, which must be exactly that commit;
 2. `content` returns what the push would send, for the content gate: a unified diff of the
-   commits the host does not have, and their messages;
+   commits the host does not have, and their messages; `changed_paths` lists the paths the
+   change touches, for the claim check (ADR-044);
 3. `push` pushes exactly one ref, without force.
 
 Every `git` command runs with hooks disabled and no credential helper. The token reaches
@@ -86,15 +87,24 @@ class Workspace:
     def repo(self) -> Path:
         return self.work / "repo.git"
 
-    def _git(self, *args: str, remote: bool = False) -> subprocess.CompletedProcess[str]:
+    def _git(
+        self, *args: str, remote: bool = False, utf8: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        # `utf8` reads names as UTF-8 whatever the locale; bytes that are not stay as
+        # surrogate escapes for the caller to refuse.
+        encoding, errors = ("utf-8", "surrogateescape") if utf8 else (None, None)
         return subprocess.run(
             ["git", *SAFE, *args],
             cwd=self.repo if self.repo.exists() else self.work,
             env=self._environment()
             if remote
-            else {"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+            # No system configuration: what git prints must not depend on the host's
+            # /etc/gitconfig (`log.showRoot`, for one).
+            else {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "GIT_CONFIG_NOSYSTEM": "1"},
             capture_output=True,
             text=True,
+            encoding=encoding,
+            errors=errors,
             timeout=120,
             check=False,
         )
@@ -151,6 +161,63 @@ class Workspace:
             if sha.strip()
         }
         return diff.stdout, messages
+
+    def changed_paths(self, default_branch: str) -> tuple[str, ...]:
+        """Every path the change touches, read from the bundle itself: the union of what each
+        commit the host does not have changes and the net change against the host's default
+        branch (`default_branch`, as the host names it).
+
+        The commits' own listing has a rename's old and new path, and lists a merge commit's
+        paths only where its result differs from every parent. That alone hides a merge that
+        takes a claimed file from an older parent, or deletes it, so the net change counts
+        too: the diff from the merge base of the head and the default branch to the head. It
+        is the change the branch makes to the default branch, so it neither lists what the
+        default branch gained after the branch forked, nor what a merge of the default branch
+        brought in. A head that shares no history with the default branch changes all of its
+        tree. A host with no such branch yet (an empty repository) has only the first part.
+
+        Sorted, without duplicates; a path that is not valid UTF-8 refuses the change, because
+        no claim could name it.
+        """
+        new = (self.head, "--not", f"--remotes={HOST.removeprefix('refs/remotes/')}")
+        listed = self._git(
+            "log",
+            "--root",
+            "--cc",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            "--format=",
+            *new,
+            utf8=True,
+        )
+        unreadable = BundleInvalid("the change bundle's history could not be read")
+        if listed.returncode:
+            raise unreadable
+        found = listed.stdout
+        target = f"{HOST}/{default_branch}"
+        if self._git("rev-parse", "--verify", "--quiet", target).returncode == 0:
+            base = self._git("merge-base", self.head, target)
+            if base.returncode == 0:
+                since = base.stdout.strip()
+                net = self._git(
+                    "diff", "--name-only", "--no-renames", "-z", since, self.head, utf8=True
+                )
+            elif base.returncode == 1:
+                # No common ancestor: all of the change's tree is new to the default branch.
+                net = self._git("ls-tree", "-r", "--name-only", "-z", self.head, utf8=True)
+            else:
+                raise unreadable
+            if net.returncode:
+                raise unreadable
+            found += "\0" + net.stdout
+        paths = {name for name in found.split("\0") if name}
+        for name in paths:
+            try:
+                name.encode("utf-8")
+            except UnicodeEncodeError:
+                raise BundleInvalid("the change touches a path that is not valid UTF-8") from None
+        return tuple(sorted(paths))
 
     def push(self, branch: str) -> None:
         pushed = self._git(

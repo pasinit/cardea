@@ -122,6 +122,8 @@ def run(handler: Any, document: dict[str, Any]) -> dict[str, Any]:
         evidence={
             str(name): tuple(entries) for name, entries in (recorded.get("evidence") or {}).items()
         },
+        # The repository's live path claims the kernel read at dispatch (ADR-044).
+        claims=recorded.get("claims"),
         # The kernel's content gate over its loopback callback (ADR-037); the gate's files
         # and binary never enter the sandbox.
         check_content=remote_check(recorded.get("content_gate")),

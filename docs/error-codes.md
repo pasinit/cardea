@@ -26,6 +26,7 @@ errors answer 409. A request that fails schema validation answers
 | `approver_authority_lost` | 403 | Approver no longer holds approve | `cardea.service.agent_run_runtime` |
 | `approver_denied` | 403 | Current authority does not permit this approval; The approving task's live ceiling: {…} | `cardea.service.approval_requests` |
 | `arguments_too_large` | 413 | Arguments exceed the receipt's 64 KiB limit | `cardea.service.invocation` |
+| `artifact_claimed` | 409 | — | `cardea.service.artifact_claims` |
 | `artifact_corrupt` | 400 | Stored artifact digest does not match | `cardea.service.maintenance` |
 | `artifact_reference_invalid` | 400 | Referenced artifact is missing or changed | `cardea.service.maintenance` |
 | `attempts_exhausted` | 403 | Every allowed session attempt was used | `cardea.service.agent_run_runtime` |
@@ -44,6 +45,7 @@ errors answer 409. A request that fails schema validation answers
 | `checkpoint_required` | 409 | A kernel contract rule refused the change | `cardea.kernel.lifecycle` |
 | `child_objective_failed` | 403 | Too few verified child results | `cardea.service.delegation_runtime` |
 | `claim_lease_too_short` | 422 | Pool {…}: collection {…} has a {…} s claim lease, below {…} s (2 x attempts x attempt timeout + 240) | `cardea.service.records` |
+| `claims_too_many` | 409 | This repository has too many live path claims | `cardea.service.artifact_claims` |
 | `collection_deleted` | 409 | This collection was deleted; choose a new name | `cardea.service.records` |
 | `collection_in_use` | 409 | Groups {…} still use this collection; remove it from them first | `cardea.service.records` |
 | `collection_mismatch` | 422 | Path and body collection names differ | `cardea.service.app` |
@@ -104,7 +106,7 @@ errors answer 409. A request that fails schema validation answers
 | `intent_mismatch` | 409 | intent_digest does not match the stored intent | `cardea.service.approval_requests` |
 | `internal_error` | — | Operation failed; inspect state before retry | `cardea.service.app` |
 | `invalid_approve` | 403 | Only installed operations take approve rights | `cardea.service.kernel` |
-| `invalid_arguments` | 422 | Malformed gate request; The resource argument must name a resource; Input {…} must name an object version (and 8 more) | `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
+| `invalid_arguments` | 422 | The claims argument must name a repository; Malformed gate request; The resource argument must name a resource (and 9 more) | `cardea.service.artifact_claims`, `cardea.service.content_gate`, `cardea.service.invocation`, `cardea.service.mailbox`, `cardea.service.operations` |
 | `invalid_backup` | 400 | Use a standalone SQLite backup, not the active file; Wrong database application identity; Unsupported base schema (and 5 more) | `cardea.service.admin`, `cardea.service.maintenance` |
 | `invalid_checkpoint` | 409 | This store checkpoints only settled work. | `cardea.kernel.store` |
 | `invalid_credential` | 401 | Bound coordinator proof required; Bearer authentication is required; Credential has expired (and 2 more) | `cardea.runtime.a2a`, `cardea.service.app`, `cardea.service.auth` |
@@ -247,7 +249,9 @@ used by the examples.
 |---|---|---|
 | `already_reviewed_head` | You already reviewed this pull request at its head {…} (receipt {…}); nothing was pushed since your last review. Do not review it again: wait for a new push, then review the new head. | `cardea_vcs_ops.ops` |
 | `approve_refused` | APPROVE reviews are not allowed on this host | `cardea_vcs_ops.ops` |
+| `artifact_claimed` | {…} is claimed: {…} | `cardea.service.artifact_claims`, `cardea_vcs_ops.ops` |
 | `artifact_refused` | — | `cardea.service.kernel` |
+| `artifact_unclaimed` | {…}{…} is outside your claims; this repository requires a claim on every path you change (claims.acquire, kind path) | `cardea_vcs_ops.ops` |
 | `attachment_external_reference` | The HTML attachment must be self-contained | `cardea_email_ops.attachments` |
 | `attachment_invalid` | An attachment has base64 `data`, or `text` if it is HTML, and not both; An attachment needs a unique plain filename that matches its content type; An attachment's data is not valid base64; for an HTML page send `text` instead | `cardea_email_ops.attachments` |
 | `attachment_too_large` | An attachment may be 1 to {…} bytes | `cardea_email_ops.attachments` |
@@ -255,7 +259,7 @@ used by the examples.
 | `attachments_too_large` | Attachments may total {…} bytes | `cardea_email_ops.attachments` |
 | `attachments_too_many` | At most {…} attachments are allowed | `cardea_email_ops.attachments` |
 | `attempt_abandoned` | The attempt ended with an exception. | `cardea.service.agent_run_runtime` |
-| `bad_cursor` | cursor is not one this operation returned | `cardea.service.records` |
+| `bad_cursor` | cursor is not one this operation returned | `cardea.service.artifact_claims`, `cardea.service.records` |
 | `board_disabled` | This namespace has no message board | `cardea.service.board` |
 | `branch_moved` | The branch moved since the caller read it | `cardea_vcs_ops.ops` |
 | `branch_not_allowed` | Only agent-group members push branches or open changes; Branches must be named {…}<name> | `cardea_vcs_ops.ops` |
@@ -267,10 +271,13 @@ used by the examples.
 | `change_invalid` | The change bundle was not staged | `cardea_vcs_ops.ops` |
 | `channel_not_found` | No such channel on this board | `cardea.service.board` |
 | `checkpoint_missing` | Completed work has no resumable checkpoint. | `cardea.kernel.store` |
-| `claim_limit` | The holder already has {…} claim(s); the collection allows {…} | `cardea.service.records` |
-| `claim_lost` | This claim is no longer held at epoch {…}; the record is at epoch {…}; Writes to a held record need claim_epoch {…} | `cardea.service.records` |
+| `claim_key_invalid` | — | `cardea.service.artifact_claims` |
+| `claim_limit` | The holder already has {…} claim(s); the limit is {…}; The holder already has {…} claim(s); the collection allows {…} | `cardea.service.artifact_claims`, `cardea.service.records` |
+| `claim_lost` | This claim is no longer held at epoch {…}; its key is at epoch {…}; This claim is no longer held at epoch {…}; the record is at epoch {…}; Writes to a held record need claim_epoch {…} | `cardea.service.artifact_claims`, `cardea.service.records` |
+| `claim_not_found` | No such claim | `cardea.service.artifact_claims` |
 | `claims_disabled` | This collection has no claims | `cardea.service.records` |
 | `claims_not_standalone` | Claims on this collection are taken by state transitions, not records.claim | `cardea.service.records` |
+| `claims_unavailable` | The claims are not available to this call | `cardea_vcs_ops.ops` |
 | `collection_not_found` | No such collection in this namespace | `cardea.service.records` |
 | `content_gate_unavailable` | The content gate is not available to this call; The content gate is unreachable | `cardea.service.board`, `cardea.service.content_gate`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
 | `content_refusal_ignored` | the worker continued after the content gate refused | `cardea.service.confined` |
@@ -297,11 +304,11 @@ used by the examples.
 | `guard_refused` | {…} guard failed to evaluate for {…}: {…}; {…} guard refused this call for {…}: {…} | `cardea.service.records` |
 | `host_mount_propagation` | the host's / or /run mount is not shared, so systemd cannot give the worker its credential; run `mount --make-rshared /` or reboot the host | `cardea.service.confined` |
 | `host_outcome_unknown` | Interrupted host intent; no replay | `cardea.service.host_runtime` |
-| `host_refused` | The host reports a duplicate it does not list | `cardea_vcs_ops.ops` |
+| `host_refused` | The host did not name the repository's default branch; The host reports a duplicate it does not list | `cardea_vcs_ops.ops` |
 | `input_digest_mismatch` | Staged input {…} does not match its digest | `cardea.hosts.operation_worker` |
 | `input_too_large` | The call's inputs exceed what a worker may take | `cardea.service.confined` |
 | `input_unavailable` | The job's inputs were not staged; A staged input is missing | `cardea.hosts.operation_worker` |
-| `invalid_arguments` | Invalid decision; A post needs text; Name a channel or a post_id, not both (and 2 more) | `cardea.service.approval_requests`, `cardea.service.board`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
+| `invalid_arguments` | Invalid decision; A number argument must be a whole number; A post needs text (and 3 more) | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `invalid_query` | The search has no words | `cardea.service.board` |
 | `isolation_failed` | untrusted steps not contained: {…} | `cardea_coding_ops.session` |
 | `member_draining` | A draining group member takes no new claims | `cardea.service.records` |
@@ -320,6 +327,7 @@ used by the examples.
 | `merge_not_open` | Only an open pull request can be handed over; Only an open, ready pull request can merge | `cardea_vcs_ops.ops` |
 | `merge_not_opened` | No vcs.open_change receipt for this pull request | `cardea_vcs_ops.ops` |
 | `merge_not_opener` | Only the member that opened the pull request, the holder of its work item (with record_id) or the member it was handed over to may merge it | `cardea_vcs_ops.ops` |
+| `namespace_supervisor` | Only the namespace's supervisor may do this | `cardea.service.artifact_claims` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |
@@ -340,7 +348,7 @@ used by the examples.
 | `repository_unknown` | No such repository alias on this host | `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `risk_limit` | The order would breach the desk limit | `cardea_reference_ops.__init__` |
 | `snapshot_restored` | Historical execution sealed by snapshot recovery. | `cardea.service.admin` |
-| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.board`, `cardea.service.records` |
+| `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea.service.records` |
 | `transition_not_allowed` | Transition {…} needs state {…}; the record is in {…} | `cardea.service.records` |
 | `transition_unknown` | Collection {…} has no transition "{…}"; {…}; "{…}" is a state, not a transition; {…}; {…} | `cardea.service.records` |
 | `verification_failed` | Stored index or input versions failed checks.; result does not match the operation's output schema or size limit (at most 64 KiB is recorded) | `cardea.kernel.demo`, `cardea.service.invocation` |

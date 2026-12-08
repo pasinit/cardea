@@ -38,7 +38,7 @@ import sqlalchemy as sa
 from pydantic import JsonValue, ValidationError
 
 from cardea.kernel.store import KernelTransaction
-from cardea.service import mailbox
+from cardea.service import artifact_claims, mailbox
 from cardea.service.auth import Proof
 from cardea.service.database import Fault, borrow
 from cardea.service.models import (
@@ -699,6 +699,7 @@ def _finish(
     ):
         spec = CollectionSpec.model_validate_json(row["spec_json"])
         expire(conn, row, at, actor=runtime, reason="member_removed", spec=spec)
+    artifact_claims.release_for_member(conn, principal, at, runtime)
     mailbox.sweep(conn, tx, runtime, at)
     pool = f"{member['group_name']}.{member['pool']}"
     open_pool = group["state"] == "active" and mailbox.member_pool_open(conn, namespace, pool)

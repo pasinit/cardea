@@ -56,6 +56,8 @@ RESERVED_PREFIXES = (
     "mailbox.",
     # Built-in message board operations (board 3).
     "board.",
+    # Built-in claims on artifacts (ADR-044).
+    "claims.",
     # Built-in context sources (ADR-034 decision 5).
     "runs.",
     # Built-in approval operations (ADR-036 slice 4).
@@ -164,6 +166,11 @@ class OperationContext:
     # reads its value for this call. It raises `OperationRejected` (`credential_unavailable`)
     # when the secret cannot be read. The value is never recorded or returned.
     read_credential: Callable[[], str] | None = None
+    # The repository's live path claims, when the descriptor declares `claims.paths` (ADR-044
+    # decision 7): `{"ours": [...], "theirs": [...], "required": bool}`, each entry
+    # `{key, holder, epoch, expires_at}`, read by the kernel when the call was dispatched.
+    # The worker compares them with the paths it computes from the change itself.
+    claims: Mapping[str, JsonValue] | None = None
 
 
 @dataclass(frozen=True)
@@ -230,6 +237,28 @@ class ResourceGrant(Record):
 
     grant: Literal["repo"]
     argument: Pointer
+
+
+class ClaimsGate(Record):
+    """Which arguments of a call name claimable artifacts (ADR-044 decision 7).
+
+    Before dispatch the kernel refuses the call (`artifact_claimed`) when the `branch` or the
+    `change` it names is held by another principal. With `paths`, the call also receives the
+    repository's live path claims in `OperationContext.claims`, and the operation compares
+    them with the paths of the change it carries. Claims are always those of the
+    `repository` the call names.
+    """
+
+    repository: Pointer
+    branch: Pointer | None = None
+    change: Pointer | None = None
+    paths: Annotated[bool, Field(strict=True)] = False
+
+    @model_validator(mode="after")
+    def names_something(self) -> Self:
+        if self.branch is None and self.change is None and not self.paths:
+            raise ValueError("A claims gate names a branch, a change or paths")
+        return self
 
 
 # A value recorded in a receipt: `arguments/<key>/...` (the call's arguments) or
@@ -359,6 +388,9 @@ class Binding(Record):
     # caller and puts the chosen secret's name in `OperationContext.credential`. `vcs:review`
     # asks for its own binding first and then for `vcs`. Unset: the operation takes no bound key.
     credential: Literal["vcs", "vcs:review", "email"] | None = None
+    # Arguments that name claimable artifacts: the call is refused when another principal
+    # holds them (ADR-044).
+    claims: ClaimsGate | None = None
 
     @model_validator(mode="after")
     def effect_only(self) -> Self:
@@ -445,6 +477,7 @@ class OperationDescriptor(Record):
                 ("replies", self.cardea.replies),
                 ("run_window", self.cardea.run_window),
                 ("attach_record", self.cardea.attach_record),
+                ("claims", self.cardea.claims),
             )
             if value is None
         }
@@ -465,13 +498,14 @@ class Registry:
     ) -> None:
         from cardea.service import mailbox
         from cardea.service.approval_requests import DECIDE_DESCRIPTOR
+        from cardea.service.artifact_claims import DESCRIPTORS as CLAIMS
         from cardea.service.board import DESCRIPTORS as BOARD
         from cardea.service.records import DESCRIPTORS
 
         # Built-in record (ADR-034) and approval (ADR-036) operations are always installed;
         # the kernel binds their handlers, so they are not entry points.
         self.descriptors: dict[str, OperationDescriptor] = {
-            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD)
+            d.name: d for d in (*DESCRIPTORS, DECIDE_DESCRIPTOR, *BOARD, *CLAIMS)
         }
         for descriptor in descriptors:
             if descriptor.name in self.descriptors:
@@ -611,13 +645,14 @@ class Registry:
             # Harness grants (ADR-033) are checked against the installed harnesses. Record
             # grants (ADR-034) name collections, which are documents checked at each call;
             # mail grants name addresses, resolved when mail is sent. An approve grant
-            # (ADR-036) names an installed operation; a board grant names an action of the board.
+            # (ADR-036) names an installed operation; a board grant names an action of the
+            # board and a claims grant one of the artifact claims (ADR-044).
             if grant.startswith(APPROVE_GRANT_PREFIX):
                 resource = grant.removeprefix(APPROVE_GRANT_PREFIX)
                 if not resource.startswith(RECORD_GRANT_PREFIX):
                     self.get(resource)
             elif grant not in KERNEL_RIGHTS and not grant.startswith(
-                ("harness:", "mail:", "repo:", "http:", "board:", RECORD_GRANT_PREFIX)
+                ("harness:", "mail:", "repo:", "http:", "board:", "claims:", RECORD_GRANT_PREFIX)
             ):
                 self.get(grant)
 

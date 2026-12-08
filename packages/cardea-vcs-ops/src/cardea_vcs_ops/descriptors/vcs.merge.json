@@ -38,6 +38,7 @@
     "idempotency_scope": ["/repository", "/number"],
     "reconciler": "vcs.find_merge",
     "resource": {"grant": "repo", "argument": "/repository"},
+    "claims": {"repository": "/repository", "change": "/number"},
     "evidence": [
       {
         "name": "opened",

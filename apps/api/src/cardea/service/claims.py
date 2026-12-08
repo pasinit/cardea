@@ -39,7 +39,7 @@ import sqlalchemy as sa
 from pydantic import ValidationError
 
 from cardea.kernel.models import OperationReceipt, OperationState, RetryClass
-from cardea.service import mailbox, turns
+from cardea.service import artifact_claims, mailbox, turns
 from cardea.service.database import Fault, borrow
 from cardea.service.models import DISABLED_REQUEST_PREFIX, TriggerSpec, now
 from cardea.service.records import (
@@ -85,6 +85,8 @@ def renew_for_attempt(conn: sa.Connection, holder: str, attempt_deadline: dateti
 
     Every live claim of the holder then waits for this attempt's progress before the next
     attempt start may extend it again (`attempt_renewal`)."""
+    # Artifact claims (ADR-044) are renewed by an attempt start alone, with no progress rule.
+    artifact_claims.renew_for_attempt(conn, holder, attempt_deadline)
     rows = _live(conn, holder, now())
     until = attempt_deadline + timedelta(seconds=ATTEMPT_RENEWAL_MARGIN_SECONDS)
     renewed = 0
@@ -106,7 +108,7 @@ def mark_progress(conn: sa.Connection, holder: str, at: datetime) -> int:
 
 # Coordination is not progress on claimed work: mail and the shared records are how members
 # talk about work, so only a write to the claimed record itself counts among them.
-COORDINATION = ("mailbox.", "records.")
+COORDINATION = ("mailbox.", "records.", "claims.")
 RECORD_WRITES = frozenset({"records.update", "records.transition"})
 
 
@@ -344,6 +346,7 @@ def upkeep(kernel: "Kernel", at: datetime) -> None:
     """The tick's claim work; a failure is logged and the next tick retries."""
     try:
         sweep(kernel, at)
+        artifact_claims.sweep(kernel.database, kernel.runtime_id, at)
         followups(kernel, at)
         turns.reminders(kernel, at)
     except Exception:
