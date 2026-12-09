@@ -561,8 +561,8 @@ def spend_today(view: Json) -> Json:
 
 def supervisor_updates(view: Json) -> list[Json]:
     """The overview's unanswered messages to the owner as updates (`created_at`, `sender`,
-    `title`): the part of the owner's list a paused team still serves, because the kernel
-    refuses `needs-owner` to a disabled supervisor and serves the overview."""
+    `title`): the stand-in when the owner's list cannot be read (the oldest unanswered mail
+    only, as the overview lists no more)."""
     return [
         {
             "message_id": m.get("message_id"),
@@ -596,9 +596,6 @@ def mail_updates(messages: list[Json]) -> list[Json]:
     return found
 
 
-NO_NEEDS = {"questions": 0, "items": 0, "dead_mail": 0, "approvals": 0, "total": 0}
-
-
 def health(
     view: Json,
     state: str,
@@ -612,13 +609,16 @@ def health(
     say, so `state` carries it), then `blocked` (a failure repeated, or several members failing
     the same way), `stalled` (mail waits and nobody runs), `running`, else `idle`. A paused team
     is paused whatever it reported: what blocked it stays as `was_blocked`, and nothing counts as
-    running or as waiting on the owner, who cannot answer a paused team.
+    running. What waits on the owner still counts: a pause answers no question and settles no
+    undeliverable mail, and the kernel still serves that list; only the owner's actions are
+    refused until the team resumes.
     """
     people = Roster(view)
     now = parse_time(view.get("as_of")) or datetime.now(UTC)
     members = [m for p in view.get("pools", []) for m in p.get("members", [])]
     working = sum(1 for m in members if m.get("active_task_id") and not m.get("disabled"))
-    # A paused team's owner list is refused by the kernel; its unanswered mail stands in.
+    # Without the owner's list (a kernel that refuses it to a paused team), the overview's
+    # unanswered mail stands in.
     updates = (
         [*needs.get("updates", []), *needs.get("questions", [])]
         if needs is not None
@@ -674,7 +674,7 @@ def health(
             "in_review": by_state.get("in_review", 0) + by_state.get("approved", 0),
             "done": by_state.get("done", 0),
         },
-        "needs": dict(NO_NEEDS) if level == "paused" else counts(view, needs),
+        "needs": counts(view, needs),
         "spend": spend_today(view),
         "last_run_at": last.isoformat() if last else None,
         "pause": pause,

@@ -290,8 +290,6 @@ class FixtureBackend:
     def needs(self) -> dict[str, Any]:
         """What waits on the owner, as the fixture recorded it (`fixture.needs`), less the
         items decided since."""
-        if self.paused():  # the kernel refuses a disabled supervisor its owner list
-            raise DashboardError("principal_disabled", 403)
         recorded = self.extras.get("needs")
         items = recorded if isinstance(recorded, list) else []
         left = [i for i in items if i["record_id"] not in self.decided]
@@ -312,6 +310,8 @@ class FixtureBackend:
 
     def dead_mail_action(self, delivery_id: str, action: str) -> dict[str, Any]:
         """Recorded here only: the fixture's undeliverable message leaves the list."""
+        if self.paused():  # the kernel serves the list to a disabled supervisor, not this
+            raise DashboardError("principal_disabled", 403)
         mail = self.extras.get("needs_mail")
         known = mail.get("dead_mail", []) if isinstance(mail, dict) else []
         if not any(d["delivery_id"] == delivery_id for d in known):
@@ -324,6 +324,8 @@ class FixtureBackend:
 
     def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
         """Recorded here only: the fixture's item leaves the list."""
+        if self.paused():
+            raise DashboardError("principal_disabled", 403)
         found = next((i for i in self.needs()["items"] if i["record_id"] == record_id), None)
         if found is None:
             raise DashboardError("not_waiting_on_owner", 409)

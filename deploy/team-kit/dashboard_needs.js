@@ -94,6 +94,15 @@ function composer(card, { open, placeholder, submit, required, send, success }) 
   return { opener, form };
 }
 
+// A paused team's questions stay: the kernel serves the list, and refuses the owner's actions
+// until the team resumes. They are shown, disabled, with the reason, never hidden.
+function lock(node, team, verb) {
+  node.querySelectorAll("button, textarea").forEach((control) => { control.disabled = true; });
+  node.querySelectorAll("form").forEach((form) => { form.hidden = true; });
+  node.querySelectorAll("button[hidden]").forEach((control) => { control.hidden = false; });
+  node.append(el("p", `Resume ${team} to ${verb}.`, "row-note"));
+}
+
 function needCard(key, title, meta, kind) {
   const node = el("article", null, `need ${kind ? `kind-${kind}` : ""}`.trim());
   node.dataset.key = key;
@@ -112,7 +121,7 @@ function metaLine(who, team, stamp, multi) {
   return [who, multi ? team : "", stamp ? ago(stamp) : ""].filter(Boolean).join(" · ");
 }
 
-function questionCard(team, q, multi) {
+function questionCard(team, q, multi, paused) {
   const card = needCard(`q:${q.message_id}`, q.text || q.title, metaLine(q.who ? q.who.name : q.sender, team, q.created_at, multi), "question");
   const key = "needs-" + q.message_id.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100);
   const { opener, form } = composer(card, {
@@ -124,10 +133,11 @@ function questionCard(team, q, multi) {
     success: () => "Answer sent.",
   });
   card.node.append(opener, form);
+  if (paused) lock(card.node, team, "answer");
   return card;
 }
 
-function itemCard(team, item, multi) {
+function itemCard(team, item, multi, paused) {
   const mock = item.mock_version !== null;
   const since = item.waiting_since ? `waiting ${ago(item.waiting_since).replace(" ago", "")}` : "waiting";
   const card = needCard(`i:${item.record_id}`, item.needed, [multi ? team : "", since].filter(Boolean).join(" · "), "item");
@@ -174,10 +184,11 @@ function itemCard(team, item, multi) {
     });
     card.node.append(opener, form);
   }
+  if (paused) lock(card.node, team, mock ? "decide" : "answer");
   return card;
 }
 
-function deadRow(team, d, multi) {
+function deadRow(team, d, multi, paused) {
   const row = el("li", null, "item");
   row.dataset.key = `d:${d.delivery_id}`;
   row.append(el("span", `To ${d.who ? d.who.name : d.recipient}`, "who"));
@@ -210,6 +221,10 @@ function deadRow(team, d, multi) {
     act.append(b);
   });
   act.append(note);
+  if (paused) {
+    buttons.forEach((b) => { b.disabled = true; });
+    act.append(el("p", "Resume to retry or discard.", "row-note"));
+  }
   row.append(act);
   return state;
 }
@@ -252,7 +267,7 @@ function renderPaused() {
       const box = el("section", null, "alert");
       box.append(el("h3", `${entry.team} is paused`));
       const line = el("p", null, "meta");
-      line.append(entry.since ? "Paused " : "Paused", entry.since ? when(entry.since) : "", entry.reason ? `: ${entry.reason.replace(/\.+$/, "")}.` : ".", " Its questions and mail cannot be answered until it resumes.");
+      line.append(entry.since ? "Paused " : "Paused", entry.since ? when(entry.since) : "", entry.reason ? `: ${entry.reason.replace(/\.+$/, "")}.` : ".", " Its questions and mail are listed below; resume it to answer them.");
       box.append(line);
       if (entry.was_blocked) box.append(el("p", `It was blocked: ${lowerFirst(entry.was_blocked)}.`, "meta"));
       box.append(button(`Open ${entry.team}`, "", () => location.assign(`/?${new URLSearchParams({ team: entry.team })}`)));
@@ -350,9 +365,10 @@ function render() {
   const cards = [];
   const rows = [];
   data.teams.forEach((t) => {
-    (t.items || []).forEach((i) => cards.push([i.waiting_since || "", `i:${i.record_id}`, () => itemCard(t.team, i, multi)]));
-    (t.questions || []).forEach((q) => cards.push([q.created_at || "", `q:${q.message_id}`, () => questionCard(t.team, q, multi)]));
-    (t.dead_mail || []).forEach((d) => rows.push([d.failed_at || "", `d:${d.delivery_id}`, () => deadRow(t.team, d, multi)]));
+    const mark = t.paused ? ":paused" : ""; // resuming rebuilds the card with its actions on
+    (t.items || []).forEach((i) => cards.push([i.waiting_since || "", `i:${i.record_id}${mark}`, () => itemCard(t.team, i, multi, t.paused)]));
+    (t.questions || []).forEach((q) => cards.push([q.created_at || "", `q:${q.message_id}${mark}`, () => questionCard(t.team, q, multi, t.paused)]));
+    (t.dead_mail || []).forEach((d) => rows.push([d.failed_at || "", `d:${d.delivery_id}${mark}`, () => deadRow(t.team, d, multi, t.paused)]));
   });
   cards.sort((a, b) => (a[0] || "\uffff").localeCompare(b[0] || "\uffff")); // the longest wait first
   rows.sort((a, b) => a[0].localeCompare(b[0]));

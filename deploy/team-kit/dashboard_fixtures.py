@@ -29,7 +29,8 @@ Scenarios:
   collection without states, one question to the owner.
 * `halted`: the `blocked` team after the owner paused it with `teamkit pause`: the supervisor is
   disabled (a pause record), runs cancelled, yet members are enabled and the group is active, so
-  nothing in the overview says paused and the kernel refuses its owner list.
+  nothing in the overview says paused. The kernel still serves its owner list (a question, an
+  approval and undeliverable mail wait on the owner) and refuses the owner's actions on it.
 * `desk`: a trading desk (research, trader, risk, ops pools) for the multi-team tabs.
 """
 
@@ -1125,11 +1126,31 @@ def blocked_team(scenario: str, seed: int, group: str, namespace: str, halted: b
     )
     pause = {"paused_at": stamp(10), "reason": "Reviews cannot proceed until the repository token is fixed."} if halted else None
     extras = team.extras(grants_for(group, ["pm", "tl", "dev", "pe"]), pause)
-    extras["needs"] = []
+    extras["needs"] = [
+        {
+            "record_id": "rec-4d1e0000000000000000000000000003",
+            "kind": "mock",
+            "needed": "Approve mock v1: statement email redesign",
+            "title": "statement email redesign",
+            "mock_version": 1,
+            "mock_url": "https://example.com/mocks/statement-email-v1.html",
+            "waiting_since": stamp(30 * H),
+            "state": "open",
+        }
+    ] if halted else []
     extras["needs_mail"] = {
         "questions": [{"message_id": question["message_id"], "sender": question["from"]["address"], "title": question["parts"][0]["text"][:200], "created_at": question["sent_at"]}],
         "updates": sorted(updates, key=lambda u: u["created_at"], reverse=True),
-        "dead_mail": [],
+        "dead_mail": [
+            {
+                "delivery_id": "dlv-dead2",
+                "message_id": "msg-d2",
+                "recipient": f"{group}.dev.1",
+                "attempts": 3,
+                "title": "Please re-run the statement export once the repository token is fixed.",
+                "failed_at": stamp(5 * H),
+            }
+        ] if halted else [],
     }
     return {**view, "fixture": extras}
 

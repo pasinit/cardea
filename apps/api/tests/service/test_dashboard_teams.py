@@ -201,8 +201,22 @@ def test_a_disabled_supervisor_is_a_paused_team_though_the_overview_is_served(
     assert module.base.team_state(read.overview()) != "paused"  # ... and says nothing of it
     found = call(backend, "GET", "/api/status")[1]["teams"][0]
     assert found["state"] == "paused" and found["paused"] is True and "error" not in found
-    assert found["health"]["level"] == "paused" and found["health"]["needs"]["total"] == 0
+    assert found["health"]["level"] == "paused"
     assert found["view"]["group"] == "eng-team" and "pause" in found
+    # The owner's list is a read the kernel still serves a disabled supervisor; its actions it
+    # refuses. So a paused team's questions are listed, and answering them waits for the resume.
+    path = "/groups/eng-team/needs-owner"
+    assert sup.request("GET", path, params={"namespace": "eng"})["items"] == []
+    with pytest.raises(ClientError) as refused:
+        sup.request(
+            "POST", f"{path}/dead-mail/1", params={"namespace": "eng"}, json={"action": "retry"}
+        )
+    assert refused.value.code == "principal_disabled"
+    listed = module.TeamsBackend(
+        {"eng": read.overview}, needs={"eng": read.needs}, guards={"eng": group}
+    )
+    owner = call(listed, "GET", "/api/needs")[1]["teams"][0]
+    assert owner["paused"] is True and "error" not in owner and owner["blockers"] == []
     # Another principal, refused for another reason, is not read as paused.
     other = module.TeamsBackend(
         {"eng": read.overview},

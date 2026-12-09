@@ -167,9 +167,9 @@ class TeamsBackend:
         return False
 
     def owner_updates(self, name: str, view: dict[str, Any]) -> list[dict[str, Any]]:
-        """What the members told the owner, for a team whose owner list the kernel refuses (a
-        paused one): the newest mail to the owner from the mail view, which a paused team still
-        serves, else the overview's unanswered mail. Kept while the journal has not moved."""
+        """What the members told the owner, for a team whose owner list cannot be read (a kernel
+        that refuses it to a paused team): the newest mail to the owner from the mail view, else
+        the overview's unanswered mail. Kept while the journal has not moved."""
         key = view.get("cursor") if view.get("cursor") is not None else view.get("as_of")
         cached = self.owner_mail.get(name)
         if cached and cached[0] == key:
@@ -195,8 +195,8 @@ class TeamsBackend:
         return found
 
     def owner_needs(self, name: str) -> dict[str, Any] | None:
-        """What waits on the owner, or None when the kernel will not say (a paused team's
-        supervisor is disabled): the derived views then use the overview alone."""
+        """What waits on the owner, or None when the kernel will not say. The kernel serves a
+        paused team's owner list (a read); only the owner's actions on it are refused."""
         try:
             return self.needers[name]() if name in self.needers else None
         except Exception:
@@ -212,12 +212,10 @@ class TeamsBackend:
             found["paused"] = state == "paused"
             if state == "paused":
                 found["pause"] = self.pause(name)
-            needs: dict[str, Any] | None
-            if state == "paused":  # the kernel refuses a disabled supervisor its owner list
+            needs = self.owner_needs(name)
+            if needs is None and state == "paused":  # a kernel that refuses a paused owner list
                 updates = self.owner_updates(name, view)
                 needs = {"updates": updates, "questions": [], "items": [], "dead_mail": []}
-            else:
-                needs = self.owner_needs(name)
             # Derived views are additive: a shape they cannot read never hides the team.
             with contextlib.suppress(KeyError, TypeError, ValueError):
                 found |= derive.report(view, state, needs, found.get("pause"))
@@ -309,7 +307,7 @@ class TeamsBackend:
         return read(query) if read else {"total": 0, "items": [], "next": None}
 
     def _needs_of(self, name: str) -> dict[str, Any]:
-        refused = False  # the kernel refuses a disabled supervisor its owner list: paused
+        refused = False  # a kernel that refuses a paused team its owner list
         try:
             found = self.needers[name]()
             entry = {
@@ -329,7 +327,11 @@ class TeamsBackend:
             view = self.sources[name]()
         except Exception:
             view = {}
-        paused = refused or (bool(view) and base.team_state(view) == "paused")
+        paused = (
+            refused
+            or (bool(view) and base.team_state(view) == "paused")
+            or self.supervisor_disabled(name)
+        )
         if refused:
             entry["updates"] = self.owner_updates(name, view)  # what a paused team still serves
         try:
@@ -343,11 +345,11 @@ class TeamsBackend:
 
     def needs(self) -> dict[str, Any]:
         """Every team's work items waiting on the owner, as the kernel's view of each says:
-        `{teams: [{team, items | error}], count}`. Added to each team: `questions`, `dead_mail`
-        and `updates` with names and clean text, `digest` (the updates, repeats folded) and
-        `blockers` (repeated failures); `blocked`, the teams with a blocker; and `paused`, the
-        teams whose supervisor is disabled (the kernel refuses their owner list; nothing waits on
-        the owner there), with what blocked them."""
+        `{teams: [{team, items | error}], count}`; a paused team's are listed too (`paused`,
+        its actions refused by the kernel until it resumes). Added to each team: `questions`,
+        `dead_mail` and `updates` with names and clean text, `digest` (the updates, repeats
+        folded) and `blockers` (repeated failures); `blocked`, the teams with a blocker; and
+        `paused`, the teams whose supervisor is disabled, with what blocked them."""
         with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
             teams = list(pool.map(self._needs_of, self.sources))
         waiting = sum(len(t.get("items", [])) + len(t.get("questions", [])) for t in teams)

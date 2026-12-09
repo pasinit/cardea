@@ -526,13 +526,9 @@ def test_a_paused_team_is_paused_whatever_it_reported_and_keeps_what_blocked_it(
     ]
     assert found["was_blocked_headline"] == "Review approval refused ×3 in 4 h"
     assert found["members"]["working"] == 0  # the kernel cancelled the runs
-    assert found["needs"] == {
-        "questions": 0,
-        "items": 0,
-        "dead_mail": 0,
-        "approvals": 0,
-        "total": 0,
-    }
+    # A pause answers no question: what waits on the owner still counts (here, the overview's
+    # three unanswered messages, which stand in when the owner list is not read).
+    assert found["needs"]["questions"] == 3 and found["needs"]["total"] == 3
     assert found["pause"]["reason"] == "token"
     # The same team running is blocked, and was_blocked is empty.
     running = D.health(view, "running", None)
@@ -564,7 +560,17 @@ def test_a_halted_team_is_paused_on_both_routes_and_says_what_blocked_it() -> No
     team = body["teams"][0]
     assert status == 200 and "error" not in team and team["paused"] is True
     assert team["blockers"] == [] and team["was_blocked"][0]["code"] == "approve_refused"
-    assert team["questions"] == [] and team["dead_mail"] == [] and team["digest"]["groups"]
+    # What waits on the owner is still listed: a pause answers nothing and settles no mail.
+    assert len(team["questions"]) == 1 and len(team["dead_mail"]) == 1 and len(team["items"]) == 1
+    assert team["digest"]["groups"]
+    assert body["count"] == 3  # halted: a question and an item, blocked: a question
+    assert halted["health"]["needs"] == {
+        "questions": 1,
+        "items": 1,
+        "dead_mail": 1,
+        "approvals": 0,
+        "total": 3,
+    }
     assert [p["team"] for p in body["paused"]] == ["halted"]
     assert body["paused"][0]["was_blocked"].startswith("Review approval refused")
     assert [b["team"] for b in body["blocked"]] == ["blocked"]  # a paused team is not blocked
