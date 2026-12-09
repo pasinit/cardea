@@ -29,6 +29,7 @@
         "/?team=gen-paused",
         "/?team=gen-desk",
         "/?team=gen-blocked",
+        "/?team=gen-halted",
         "/member?team=gen-busy&member=web-team.dev.0"
       ]
     }

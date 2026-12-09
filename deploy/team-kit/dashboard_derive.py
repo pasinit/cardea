@@ -559,6 +559,46 @@ def spend_today(view: Json) -> Json:
     }
 
 
+def supervisor_updates(view: Json) -> list[Json]:
+    """The overview's unanswered messages to the owner as updates (`created_at`, `sender`,
+    `title`): the part of the owner's list a paused team still serves, because the kernel
+    refuses `needs-owner` to a disabled supervisor and serves the overview."""
+    return [
+        {
+            "message_id": m.get("message_id"),
+            "sender": m.get("from"),
+            "title": m.get("preview"),
+            "created_at": m.get("sent_at"),
+        }
+        for m in (view.get("supervisor_mail") or {}).get("items", [])
+    ]
+
+
+def mail_updates(messages: list[Json]) -> list[Json]:
+    """The mail view's messages to the owner (`to.role` is `supervisor`) as updates, the text
+    clipped as the kernel clips an owner-list title. This is the newest mail, which a paused
+    team still serves in full (the overview lists only the oldest unanswered)."""
+    found: list[Json] = []
+    for message in messages:
+        if (message.get("to") or {}).get("role") != "supervisor" or message.get(
+            "kind"
+        ) != "message":
+            continue
+        texts = [p["text"] for p in message.get("parts", []) if isinstance(p.get("text"), str)]
+        found.append(
+            {
+                "message_id": message.get("message_id"),
+                "sender": (message.get("from") or {}).get("address"),
+                "title": (texts[0] if texts else "")[:200],
+                "created_at": message.get("sent_at"),
+            }
+        )
+    return found
+
+
+NO_NEEDS = {"questions": 0, "items": 0, "dead_mail": 0, "approvals": 0, "total": 0}
+
+
 def health(
     view: Json,
     state: str,
@@ -568,16 +608,23 @@ def health(
     """One team's health: `level`, a one-line `headline`, the failures behind a block, and the
     numbers the overview shows. `state` is the old four-way state (`dashboard.team_state`).
 
-    `paused` first (the owner did it), then `blocked` (a failure repeated, or several members
-    failing the same way), `stalled` (mail waits and nobody runs), `running`, else `idle`.
+    `paused` first (the owner did it: the supervisor is disabled, which the overview does not
+    say, so `state` carries it), then `blocked` (a failure repeated, or several members failing
+    the same way), `stalled` (mail waits and nobody runs), `running`, else `idle`. A paused team
+    is paused whatever it reported: what blocked it stays as `was_blocked`, and nothing counts as
+    running or as waiting on the owner, who cannot answer a paused team.
     """
     people = Roster(view)
     now = parse_time(view.get("as_of")) or datetime.now(UTC)
     members = [m for p in view.get("pools", []) for m in p.get("members", [])]
     working = sum(1 for m in members if m.get("active_task_id") and not m.get("disabled"))
-    found = failures(
-        [*(needs or {}).get("updates", []), *(needs or {}).get("questions", [])], now, people
+    # A paused team's owner list is refused by the kernel; its unanswered mail stands in.
+    updates = (
+        [*needs.get("updates", []), *needs.get("questions", [])]
+        if needs is not None
+        else supervisor_updates(view)
     )
+    found = failures(updates, now, people)
     found += failing_runs(view, now, people)
     blockers = [f for f in found if f["blocking"]]
     by_state: dict[str, int] = {}
@@ -590,7 +637,7 @@ def health(
         for a in (view.get("mailbox") or {}).get("addresses", [])
     )
     if state == "paused":
-        level = "paused"
+        level, working = "paused", 0
     elif blockers:
         level = "blocked"
     elif not working and queued:
@@ -614,7 +661,11 @@ def health(
     return {
         "level": level,
         "headline": headline,
-        "blockers": blockers,
+        "blockers": [] if level == "paused" else blockers,
+        "was_blocked": blockers if level == "paused" else [],
+        "was_blocked_headline": blocked_headline(blockers)
+        if level == "paused" and blockers
+        else None,
         "failures": found,
         "members": {"total": len(members), "working": working},
         "work": {
@@ -623,7 +674,7 @@ def health(
             "in_review": by_state.get("in_review", 0) + by_state.get("approved", 0),
             "done": by_state.get("done", 0),
         },
-        "needs": counts(view, needs),
+        "needs": dict(NO_NEEDS) if level == "paused" else counts(view, needs),
         "spend": spend_today(view),
         "last_run_at": last.isoformat() if last else None,
         "pause": pause,

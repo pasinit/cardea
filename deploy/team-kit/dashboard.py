@@ -255,6 +255,16 @@ class FixtureBackend:
     def overview(self) -> dict[str, Any]:
         return self.view
 
+    def paused(self) -> bool:
+        """Whether the fixture is a team whose supervisor was disabled: it records a pause."""
+        return isinstance(self.extras.get("pause"), dict)
+
+    def guard(self) -> None:
+        """A read that needs an enabled supervisor (the group itself): the kernel refuses it
+        for a paused team, though it serves that team's overview."""
+        if self.paused():
+            raise DashboardError("principal_disabled", 403)
+
     def pause_record(self) -> dict[str, Any]:
         """The host's pause record as the fixture recorded it: `{paused_at, reason}`."""
         pause = self.extras.get("pause")
@@ -280,6 +290,8 @@ class FixtureBackend:
     def needs(self) -> dict[str, Any]:
         """What waits on the owner, as the fixture recorded it (`fixture.needs`), less the
         items decided since."""
+        if self.paused():  # the kernel refuses a disabled supervisor its owner list
+            raise DashboardError("principal_disabled", 403)
         recorded = self.extras.get("needs")
         items = recorded if isinstance(recorded, list) else []
         left = [i for i in items if i["record_id"] not in self.decided]

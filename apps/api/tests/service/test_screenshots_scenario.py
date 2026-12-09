@@ -465,10 +465,13 @@ def test_the_fixtures_show_a_paused_a_running_and_a_stalled_team() -> None:
     assert teams["paused"] == "paused" and teams["stalled"] == "stalled"
     assert teams["running"] == "running"
     assert health["paused"] == "paused" and health["blocked"] == "blocked"
+    assert health["halted"] == "paused" and teams["halted"] == "paused"  # supervisor disabled
     assert health["stalled"] == "stalled" and health["running"] == "running"
     assert "Resume team" in script and "pill(levelOf(team)" in script
     routes = module.dashboard_routes(ROOT)
-    assert {f"/?team={name}" for name in ("paused", "running", "stalled", "blocked")} <= set(routes)
+    assert {
+        f"/?team={name}" for name in ("paused", "running", "stalled", "blocked", "halted")
+    } <= set(routes)
 
 
 def page_png(width: int, height: int) -> bytes:

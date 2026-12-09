@@ -27,6 +27,9 @@ Scenarios:
 * `blocked`: the team lead and the principal engineer repeat the same refused-approval and
   refused-read failure every couple of hours for most of a day; two items wait on them, a
   collection without states, one question to the owner.
+* `halted`: the `blocked` team after the owner paused it with `teamkit pause`: the supervisor is
+  disabled (a pause record), runs cancelled, yet members are enabled and the group is active, so
+  nothing in the overview says paused and the kernel refuses its owner list.
 * `desk`: a trading desk (research, trader, risk, ops pools) for the multi-team tabs.
 """
 
@@ -1054,11 +1057,22 @@ def quiet(seed: int) -> Json:
 
 
 def blocked(seed: int) -> Json:
-    team = Team("blocked", seed, "billing-team", "billing")
+    return blocked_team("blocked", seed, "billing-team", "billing", halted=False)
+
+
+def halted(seed: int) -> Json:
+    """The `blocked` team after `teamkit pause`: the supervisor disabled, its runs cancelled,
+    its members still enabled and the group still active, so the overview does not say paused."""
+    return blocked_team("halted", seed, "ledger-team", "ledger", halted=True)
+
+
+def blocked_team(scenario: str, seed: int, group: str, namespace: str, halted: bool) -> Json:
+    team = Team(scenario, seed, group, namespace)
     team.call_runs = 3
     team.add_pool("pm", [{"last": ("succeeded", None), "idle_minutes": 3 * H}])
     team.add_pool("tl", [{"last": ("succeeded", None), "idle_minutes": 35}])
-    team.add_pool("dev", [{"running": True, "running_minutes": 9}, {"last": ("succeeded", None), "idle_minutes": 42}])
+    working = {"last": ("cancelled", "cancelled"), "idle_minutes": 9} if halted else {"running": True, "running_minutes": 9}
+    team.add_pool("dev", [working, {"last": ("succeeded", None), "idle_minutes": 42}])
     team.add_pool("pe", [{"last": ("succeeded", None), "idle_minutes": 20}])
     for spec in team.members:
         tools = {"dev": DEV_TOOLS, "pe": REVIEW_TOOLS}.get(spec["pool"], LEAD_TOOLS)
@@ -1103,13 +1117,14 @@ def blocked(seed: int) -> Json:
     view = team.overview(
         state="active", generation=3, cursor=7410,
         collections=[team.collection("work"), team.collection("decisions")],
-        addresses=[address("billing-team", "dev", 0, 0, 0, 120), address("billing-team", "pe", 0, 0, 0, 64), address("billing-team", "tl", 0, 0, 0, 212)],
+        addresses=[address(group, "dev", 0, 0, 0, 120), address(group, "pe", 0, 0, 0, 64), address(group, "tl", 0, 0, 0, 212)],
         approvals=[],
         accounts=[account("group", 30.0, 12.4, 100, 41), account("pool:pe", 10.0, 6.1, None, None)],
         expectations=[expectation("pe", 1, "missed", 0)],
         events=team.events(7410, kinds, 60), events_total=7410 - 200,
     )
-    extras = team.extras(grants_for("billing-team", ["pm", "tl", "dev", "pe"]))
+    pause = {"paused_at": stamp(10), "reason": "Reviews cannot proceed until the repository token is fixed."} if halted else None
+    extras = team.extras(grants_for(group, ["pm", "tl", "dev", "pe"]), pause)
     extras["needs"] = []
     extras["needs_mail"] = {
         "questions": [{"message_id": question["message_id"], "sender": question["from"]["address"], "title": question["parts"][0]["text"][:200], "created_at": question["sent_at"]}],
@@ -1203,6 +1218,7 @@ SCENARIOS: dict[str, Callable[[int], Json]] = {
     "quiet": quiet,
     "paused": paused,
     "blocked": blocked,
+    "halted": halted,
     "desk": desk,
 }
 

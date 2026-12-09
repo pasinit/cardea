@@ -95,6 +95,8 @@ function renderAnswers() {
   const levels = teams.map(levelOf);
   const blocked = teams.filter((t, i) => levels[i] === "blocked");
   const stuck = teams.filter((t, i) => levels[i] === "stalled" || levels[i] === "unreachable");
+  const paused = teams.filter((t, i) => levels[i] === "paused");
+  const allPaused = teams.length > 0 && paused.length === teams.length;
   const count = (what) => levels.filter((l) => l === what).length;
   const status = ["running", "idle", "paused", "stalled"]
     .map((l) => [count(l), LABELS[l].toLowerCase()])
@@ -110,13 +112,17 @@ function renderAnswers() {
     const word = (t) => (levelOf(t) === "unreachable" ? "cannot be reached" : "is stalled");
     tile("tile-blocked", "warn", one ? `${stuck[0].name} ${word(stuck[0])}` : `${stuck.length} teams need a look`,
       stuck.map((t) => (levelOf(t) === "unreachable" ? `${t.name}: no answer` : `${t.name}: ${t.health.headline}`)).join(" · "));
+  } else if (allPaused) {
+    const was = paused.filter((t) => t.health && t.health.was_blocked_headline);
+    tile("tile-blocked", "", paused.length === 1 ? `${paused[0].name} is paused` : `${paused.length} teams are paused`,
+      was.length ? was.map((t) => `${t.name} was blocked: ${lowerFirst(t.health.was_blocked_headline)}`).join(" · ") : "Nothing runs until you resume");
   } else {
     tile("tile-blocked", "ok", "Nothing is blocked", status);
   }
   const needs = { questions: 0, items: 0, approvals: 0, dead_mail: 0, total: 0 };
   teams.forEach((t) => Object.keys(needs).forEach((k) => { needs[k] += ((t.health || {}).needs || {})[k] || 0; }));
   if (needs.total) tile("tile-needs", "info", `${needs.total} ${needs.total === 1 ? "needs" : "need"} you`, needsText(needs));
-  else tile("tile-needs", "ok", "Nothing needs you", "You are all caught up");
+  else tile("tile-needs", "ok", "Nothing needs you", paused.length ? "Paused teams cannot ask you" : "You are all caught up");
   const live = teams.filter((t) => t.health);
   const working = sum(live, (t) => t.health.members.working);
   const members = sum(live, (t) => t.health.members.total);
@@ -124,7 +130,8 @@ function renderAnswers() {
   const spent = sum(live, (t) => t.health.spend.usd);
   const latest = live.map((t) => t.health.last_run_at).filter(Boolean).sort().pop();
   const extra = [review ? `${review} in review` : "", spent ? `${money(spent)} today` : ""].filter(Boolean).join(" · ");
-  if (working) tile("tile-moving", "", `${working} of ${members} working`, extra || " ");
+  if (allPaused) tile("tile-moving", "", "Nothing is running", `${plural(paused.length, "team")} paused`);
+  else if (working) tile("tile-moving", "", `${working} of ${members} working`, extra || " ");
   else tile("tile-moving", "", "Nobody is working", latest ? `Last run ${ago(latest)}` : extra || " ");
   const total = needs.total;
   const badge = document.getElementById("nav-needs");
@@ -162,7 +169,7 @@ function renderTeamList() {
   root.hidden = teams.length < 2;
   document.getElementById("teams-label").hidden = teams.length < 2;
   if (teams.length < 2) return root.replaceChildren();
-  const signature = JSON.stringify([selected, teams.map((t) => [t.name, levelOf(t), cardLine(t), cardFoot(t)])]);
+  const signature = JSON.stringify([selected, teams.map((t) => [t.name, levelOf(t), cardLine(t), cardFoot(t), t.health && t.health.was_blocked_headline])]);
   if (root.dataset.sig === signature) return;
   root.dataset.sig = signature;
   root.replaceChildren(
@@ -173,6 +180,8 @@ function renderTeamList() {
       const top = el("span", null, "top");
       top.append(span(team.name, "name"), pill(levelOf(team), LABELS[levelOf(team)]));
       card.append(top, span(cardLine(team), "line clamp"));
+      const was = team.health && team.health.was_blocked_headline;
+      if (levelOf(team) === "paused" && was) card.append(span(`Was blocked: ${lowerFirst(was)}`, "foot clamp"));
       const foot = cardFoot(team);
       if (foot) card.append(span(foot, "foot"));
       card.addEventListener("click", () => selectTeam(team.name, false));
@@ -253,10 +262,12 @@ function alerts(team) {
   }
   const h = team.health;
   if (!h) return out;
-  h.blockers.forEach((b) => {
-    const box = el("section", null, "alert bad");
-    box.setAttribute("aria-label", "Blocked");
-    box.append(el("h3", b.summary.charAt(0).toUpperCase() + b.summary.slice(1)));
+  const failures = [...h.blockers.map((b) => [b, false]), ...(h.was_blocked || []).map((b) => [b, true])];
+  failures.forEach(([b, was]) => {
+    const box = el("section", null, was ? "alert" : "alert bad");
+    box.setAttribute("aria-label", was ? "Was blocked" : "Blocked");
+    const title = b.summary.charAt(0).toUpperCase() + b.summary.slice(1);
+    box.append(el("h3", was ? `Was blocked: ${title.toLowerCase()}` : title));
     const who = b.who.map((w) => w.name).join(", ");
     const line = el("p", null, "meta");
     line.append(b.kind === "runs" ? `${plural(b.count, "member")}' last runs failed` : `Reported ${b.count} times in ${b.span}`, ` · ${who} · last `, when(b.last_at));

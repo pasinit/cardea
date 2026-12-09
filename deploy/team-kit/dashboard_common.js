@@ -118,3 +118,8 @@ function expandable(node) {
   });
   return node;
 }
+
+// "Review approval refused" inside a sentence: the first letter in lower case.
+function lowerFirst(text) {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}

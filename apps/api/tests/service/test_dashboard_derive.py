@@ -499,3 +499,78 @@ def test_the_needs_page_acts_inline_and_folds_updates() -> None:
     ):
         assert text in script
     assert "innerHTML" not in script and "item.kind" not in script
+
+
+def sent(text: str, hours_ago: float, key: str) -> dict[str, Any]:
+    """An unanswered message to the owner as the overview lists it."""
+    at = (NOW - timedelta(hours=hours_ago)).isoformat()
+    return {"message_id": key, "from": "g.tl.0", "sent_at": at, "preview": text}
+
+
+def test_a_paused_team_is_paused_whatever_it_reported_and_keeps_what_blocked_it() -> None:
+    # A paused team's owner list is refused by the kernel; its overview still names the mail.
+    items = [sent(APPROVE, h, f"m{h}") for h in (1, 3, 5)]
+    view = small_view(supervisor_mail={"unanswered": 3, "items": items})
+    assert D.supervisor_updates(view)[0] == {
+        "message_id": "m1",
+        "sender": "g.tl.0",
+        "title": APPROVE,
+        "created_at": items[0]["sent_at"],
+    }
+    found = D.health(
+        view, "paused", None, {"since": "2026-12-01T12:00:00+00:00", "reason": "token"}
+    )
+    assert found["level"] == "paused" and found["headline"] == "Paused"
+    assert found["blockers"] == [] and [b["code"] for b in found["was_blocked"]] == [
+        "approve_refused"
+    ]
+    assert found["was_blocked_headline"] == "Review approval refused ×3 in 4 h"
+    assert found["members"]["working"] == 0  # the kernel cancelled the runs
+    assert found["needs"] == {
+        "questions": 0,
+        "items": 0,
+        "dead_mail": 0,
+        "approvals": 0,
+        "total": 0,
+    }
+    assert found["pause"]["reason"] == "token"
+    # The same team running is blocked, and was_blocked is empty.
+    running = D.health(view, "running", None)
+    assert running["level"] == "blocked" and running["was_blocked"] == []
+    quiet = D.health(small_view(), "paused")
+    assert quiet["was_blocked"] == [] and quiet["was_blocked_headline"] is None
+
+
+@pytest.mark.loopback
+def test_a_halted_team_is_paused_on_both_routes_and_says_what_blocked_it() -> None:
+    # The fixture is `teamkit pause` after a block: supervisor disabled, members enabled, the
+    # group active, the owner list refused. Nothing in its overview says paused.
+    document = load("gen-halted")
+    document.pop("fixture")
+    assert document["state"] == "active"
+    assert not any(m["disabled"] for p in document["pools"] for m in p["members"])
+    path = KIT / "dashboard.fixture.gen-halted.json"
+    backend = teams().fixture_backend(
+        [("halted", path), ("blocked", KIT / "dashboard.fixture.gen-blocked.json")], now=NOW
+    )
+    status, body = call(backend, "GET", "/api/status")
+    halted, blocked = body["teams"]
+    assert status == 200 and halted["state"] == "paused" and halted["paused"] is True
+    assert halted["pause"]["reason"].startswith("Reviews cannot proceed")
+    assert halted["health"]["level"] == "paused" and halted["health"]["blockers"] == []
+    assert halted["health"]["was_blocked_headline"].startswith("Review approval refused ×9 in 16 h")
+    assert blocked["health"]["level"] == "blocked" and blocked["paused"] is False
+    status, body = call(backend, "GET", "/api/needs")
+    team = body["teams"][0]
+    assert status == 200 and "error" not in team and team["paused"] is True
+    assert team["blockers"] == [] and team["was_blocked"][0]["code"] == "approve_refused"
+    assert team["questions"] == [] and team["dead_mail"] == [] and team["digest"]["groups"]
+    assert [p["team"] for p in body["paused"]] == ["halted"]
+    assert body["paused"][0]["was_blocked"].startswith("Review approval refused")
+    assert [b["team"] for b in body["blocked"]] == ["blocked"]  # a paused team is not blocked
+    assert call(
+        backend,
+        "POST",
+        "/api/team-message",
+        {"team": "halted", "to": {"pool": "dev"}, "text": "x", "client_key": "k"},
+    )[0] in (404, 409)

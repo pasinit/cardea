@@ -177,6 +177,61 @@ def test_the_message_box_sends_to_a_pool_or_member_and_refuses_while_paused() ->
     assert len(mess.sent) == count
 
 
+@pytest.mark.loopback
+def test_a_disabled_supervisor_is_a_paused_team_though_the_overview_is_served(
+    team: tuple[Kernel, str, str],
+) -> None:
+    # `teamkit pause` disables only the supervisor. The kernel still serves it the overview, in
+    # which members are enabled and the group is active, so only the group read tells.
+    kernel, _, _ = team
+    module = teams()
+    sup = Supervisor(kernel, "sup-eng")
+    read = module.base.KernelBackend(sup.request, "eng", "eng-team")
+
+    def group() -> Any:
+        return sup.request("GET", "/groups/eng-team", params={"namespace": "eng"})
+
+    backend = module.TeamsBackend({"eng": read.overview}, guards={"eng": group})
+    running = call(backend, "GET", "/api/status")[1]["teams"][0]
+    assert running["state"] != "paused" and running["paused"] is False
+    assert running["health"]["level"] != "paused"
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE principals SET disabled=1 WHERE principal_id='sup-eng'")
+    assert read.overview()["group"] == "eng-team"  # still served to a disabled supervisor
+    assert module.base.team_state(read.overview()) != "paused"  # ... and says nothing of it
+    found = call(backend, "GET", "/api/status")[1]["teams"][0]
+    assert found["state"] == "paused" and found["paused"] is True and "error" not in found
+    assert found["health"]["level"] == "paused" and found["health"]["needs"]["total"] == 0
+    assert found["view"]["group"] == "eng-team" and "pause" in found
+    # Another principal, refused for another reason, is not read as paused.
+    other = module.TeamsBackend(
+        {"eng": read.overview},
+        guards={
+            "eng": lambda: Supervisor(kernel, "sup-desk").request(
+                "GET", "/groups/eng-team", params={"namespace": "eng"}
+            )
+        },
+    )
+    assert call(other, "GET", "/api/status")[1]["teams"][0]["state"] != "paused"
+
+
+@pytest.mark.loopback
+def test_the_message_box_is_refused_for_a_disabled_supervisor_though_the_overview_reads() -> None:
+    module = teams()
+    mess = Messenger()
+    refused = type("Refused", (Exception,), {"code": "principal_disabled"})()
+
+    def guard() -> None:
+        raise refused
+
+    b = module.TeamsBackend(
+        {"dev": lambda: fixture()}, messengers={"dev": mess}, guards={"dev": guard}
+    )
+    body = {"team": "dev", "to": {"pool": "dev"}, "text": "hello", "client_key": "dash-1"}
+    assert call(b, "POST", "/api/team-message", body) == (409, {"code": "team_paused"})
+    assert mess.sent == []
+
+
 def test_a_non_loopback_bind_is_refused() -> None:
     module = teams()
     for bind in ("0.0.0.0", "192.168.1.5", "", "::"):
@@ -312,6 +367,7 @@ def test_a_kernel_that_refuses_a_paused_team_still_shows_it_paused() -> None:
     assert found == {
         "name": "dev",
         "state": "paused",
+        "paused": True,
         "controls": False,
         "pause": {"since": None, "reason": "The team has been paused by the owner."},
     }

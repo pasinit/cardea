@@ -15,7 +15,7 @@ let data = null;
 let lastOk = 0;
 const waiting = new Map(); // key -> {node, settled}: cards stay put once drawn
 const dead = new Map();
-const signatures = { blocked: "", digest: "" };
+const signatures = { blocked: "", paused: "", digest: "" };
 const expanded = new Set(); // digest teams the owner expanded, kept through a refresh
 
 const byId = (id) => document.getElementById(id);
@@ -239,6 +239,28 @@ function renderBlocked() {
   );
 }
 
+// ---- paused teams: nothing waits on the owner there, and the team says why ---------------
+
+function renderPaused() {
+  const paused = data.paused || [];
+  const signature = JSON.stringify(paused);
+  byId("paused-box").hidden = paused.length === 0;
+  if (signature === signatures.paused) return;
+  signatures.paused = signature;
+  byId("paused").replaceChildren(
+    ...paused.map((entry) => {
+      const box = el("section", null, "alert");
+      box.append(el("h3", `${entry.team} is paused`));
+      const line = el("p", null, "meta");
+      line.append(entry.since ? "Paused " : "Paused", entry.since ? when(entry.since) : "", entry.reason ? `: ${entry.reason.replace(/\.+$/, "")}.` : ".", " Its questions and mail cannot be answered until it resumes.");
+      box.append(line);
+      if (entry.was_blocked) box.append(el("p", `It was blocked: ${lowerFirst(entry.was_blocked)}.`, "meta"));
+      box.append(button(`Open ${entry.team}`, "", () => location.assign(`/?${new URLSearchParams({ team: entry.team })}`)));
+      return box;
+    }),
+  );
+}
+
 // ---- reconciling cards: a new one is added at the end, a settled one stays -----------------
 
 function reconcile(map, container, desired) {
@@ -345,6 +367,7 @@ function render() {
   byId("dead-box").hidden = dead.size === 0;
   showMore(byId("dead-more"), [...byId("dead").children], DEAD_SHOWN, "messages");
   renderBlocked();
+  renderPaused();
   renderDigest();
   const nothing = waiting.size === 0 && dead.size === 0 && !failed.length;
   byId("count").textContent = nothing ? "" : failed.length && !total ? "Some teams could not be read." : summary(items, questions, deadOpen);

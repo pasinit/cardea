@@ -540,6 +540,7 @@ DASHBOARD_FIXTURES = (
     ("busy", "dashboard.fixture.gen-busy.json"),  # synthetic: a large team, everything at once
     ("desk", "dashboard.fixture.gen-desk.json"),  # synthetic: a trading desk's roles
     ("blocked", "dashboard.fixture.gen-blocked.json"),  # synthetic: the same failure, repeated
+    ("halted", "dashboard.fixture.gen-halted.json"),  # synthetic: that team, paused by the owner
 )
 # Extra routes a commit wants captured, one per line (for example a member page), else "/".
 DASHBOARD_ROUTES = f"{DASHBOARD}/screenshots.routes"
