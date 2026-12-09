@@ -95,7 +95,7 @@ function composer(card, { open, placeholder, submit, required, send, success }) 
 }
 
 function needCard(key, title, meta, kind) {
-  const node = el("article", null, `need ${kind || ""}`.trim());
+  const node = el("article", null, `need ${kind ? `kind-${kind}` : ""}`.trim());
   node.dataset.key = key;
   node.append(el("p", meta, "meta"), el("h3", title));
   const state = { node, settled: false };
