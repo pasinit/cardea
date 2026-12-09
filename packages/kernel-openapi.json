@@ -5295,10 +5295,7 @@
         "additionalProperties": false,
         "properties": {
           "kind": {
-            "enum": [
-              "mock",
-              "question"
-            ],
+            "description": "`question`, or the label of the approval the item asks for (`mock` in the team kit): the collection's `turn.owner.approval.label`.",
             "title": "Kind",
             "type": "string"
           },
@@ -5311,7 +5308,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the item says its mock can be opened.",
+            "description": "Where the item says the approval's artifact can be opened.",
             "title": "Mock Url"
           },
           "mock_version": {
@@ -5323,6 +5320,7 @@
                 "type": "null"
               }
             ],
+            "description": "The version to approve, whatever the approval's label; null for a question.",
             "title": "Mock Version"
           },
           "needed": {

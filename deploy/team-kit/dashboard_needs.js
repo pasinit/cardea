@@ -56,7 +56,8 @@ const status = document.getElementById("status");
 const list = document.getElementById("list");
 
 function card(team, item) {
-  const mock = item.kind === "mock";
+  // An approval has a version, whatever the team calls it; a question has none.
+  const mock = item.mock_version !== null;
   const article = el("article", null, "post");
   article.append(el("h3", item.needed));
   const since = item.waiting_since ? "waiting since " + ago(item.waiting_since) : "waiting";

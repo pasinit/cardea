@@ -1294,11 +1294,18 @@ class MailboxMessage(Wire):
 
 class NeedsOwnerItem(Record):
     record_id: str
-    kind: Literal["mock", "question"]
+    kind: str = Field(
+        description="`question`, or the label of the approval the item asks for (`mock` in the "
+        "team kit): the collection's `turn.owner.approval.label`."
+    )
     needed: str = Field(description="What is needed, e.g. `Approve mock v1: <title>`.")
     title: str
-    mock_version: int | None
-    mock_url: str | None = Field(description="Where the item says its mock can be opened.")
+    mock_version: int | None = Field(
+        description="The version to approve, whatever the approval's label; null for a question."
+    )
+    mock_url: str | None = Field(
+        description="Where the item says the approval's artifact can be opened."
+    )
     waiting_since: str | None
     state: str | None
 

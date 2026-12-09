@@ -1,7 +1,8 @@
-"""The kernel emails the owner when a work item waits on the owner (and once more later).
+"""The kernel emails the owner when an item waits on the owner (and once more later).
 
-No agent has to remember it: a periodic job reads the work items whose `waiting_on` is
-`owner` (see `waiting.py`) and, through the optional email component, sends
+No agent has to remember it: a periodic job reads, in every collection whose `turn` block
+names an owner (`turn.owner`, see `turn_spec.py`), the records in the block's `live_states`
+whose `waiting_on` is the owner's `value`, and, through the optional email component, sends
 
 * one notice when the wait starts (`waiting_since`), and
 * one reminder when the item still waits `reminder_after` later.
@@ -23,11 +24,12 @@ from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import sqlalchemy as sa
 from pydantic import JsonValue
 
+from cardea.service.needs_owner import Queue, queues
 from cardea.service.records import append_history, journal, record_view
 
 log = logging.getLogger("cardea.owner_notice")
@@ -35,7 +37,6 @@ log = logging.getLogger("cardea.owner_notice")
 FIELD = "owner_notice"
 REMINDER_AFTER = timedelta(hours=24)
 ACTOR = "kernel"
-LIVE = ("in_progress", "in_review", "approved")
 
 
 @dataclass(frozen=True)
@@ -80,9 +81,10 @@ def parse(stamp: object) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def due(data: Mapping[str, Any], at: datetime, reminder_after: timedelta) -> str | None:
-    """`start`, `reminder` or None for an item's data at time `at`."""
-    if data.get("waiting_on") != "owner":
+def due(data: Mapping[str, Any], owner: str, at: datetime, reminder_after: timedelta) -> str | None:
+    """`start`, `reminder` or None for an item's data at time `at`; `owner` is the turn value
+    that means the owner."""
+    if data.get("waiting_on") != owner:
         return None
     since = data.get("waiting_since")
     if not isinstance(since, str):
@@ -121,20 +123,40 @@ def sent_within(rows: list[Mapping[str, Any]], at: datetime, window: timedelta) 
     return count
 
 
+class Item(NamedTuple):
+    """A record of a collection that has an owner queue."""
+
+    seq: int
+    namespace: str
+    record_id: str
+    data: dict[str, Any]
+    state: str | None
+    queue: Queue
+
+
 def notify(database: Store, sender: Sender, clock: Callable[[], datetime]) -> int:
     """One pass: send what is due, within the rate limit. Returns the notices sent."""
     at = clock()
     with database.read() as conn:
-        rows = conn.exec_driver_sql(
-            "SELECT seq,namespace,record_id,data_json,state FROM records WHERE collection='work'"
-        ).all()
-    everything = [(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]
+        everything = [
+            Item(r[0], r[1], r[2], json.loads(r[3]), r[4], queue)
+            for queue in queues(conn)
+            for r in conn.exec_driver_sql(
+                "SELECT seq,namespace,record_id,data_json,state FROM records "
+                "WHERE namespace=? AND collection=?",
+                (queue.namespace, queue.collection),
+            )
+        ]
+    # Oldest record first, as one query over all of them gave: under the rate limit the same
+    # items go first, whatever the collections are called.
+    everything.sort(key=lambda item: item.seq)
     # The rate limit counts notices of every item, finished ones included.
-    used = sent_within([i[3] for i in everything], at, sender.window)
-    items = [i[:4] for i in everything if i[4] in LIVE]
+    used = sent_within([i.data for i in everything], at, sender.window)
     sent = 0
-    for seq, namespace, record_id, data in items:
-        kind = due(data, at, sender.reminder_after)
+    for seq, namespace, record_id, data, state, queue in everything:
+        if state not in queue.turn.live_states:
+            continue
+        kind = due(data, queue.owner.value, at, sender.reminder_after)
         if kind is None:
             continue
         if used + sent >= sender.limit:

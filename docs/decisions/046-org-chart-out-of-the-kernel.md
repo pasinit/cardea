@@ -120,7 +120,10 @@ Checked 2026-12-08. The question is whether a standard or an engine should carry
   - Only `chain.approvers` may approve or be required; the kit sets `ux`, `pe`, `tl`, as the old constants did.
   - The migration fits the block to the collection (`live_states` and `board_states` keep only states the collection has and does not finish in) and leaves a collection that cannot hold it (a board state missing or terminal, a closed schema without the fields) unchanged.
   - A stored `turn` block that does not fit its collection (it cannot be applied, but an edited store or a later schema change could produce one) is ignored on load, with one warning per process, so one collection cannot stop the claim sweeps of every namespace; apply still refuses it.
-- **Not yet implemented:** the owner's queue (`needs_owner.py`), owner notices (`owner_notice.py`), the owner half of acceptance tests 1 and 6.
+- **Implemented (2026-12-08, portable tests only), the owner's queue and notices:**
+  - The owner's queue and notices (`needs_owner.py`, `owner_notice.py`) read the collection's `turn.owner` block: the owner's value, the live states, the approval's label, version and link, the decisions collection and the hand-off. They name no collection, role or title; a test scans both modules for those names (acceptance 6, for these modules).
+  - `NeedsOwnerItem.kind` is a string: `question` or the approval's label (`mock` for the team kit). `mock_version` and `mock_url` keep their names.
+  - They load collection specs through `records.load_spec` and `records.turn_of`, and write the hand-off with `waiting.apply`.
 - **Verified on Debian:** nothing.
 
 ## Revisit
