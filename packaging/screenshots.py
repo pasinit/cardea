@@ -110,8 +110,8 @@ MEASURE = (
 MIN_WINDOW = 500
 RUNNER = ""
 FRAME = (
-    '<!doctype html><body style="margin:0"><iframe id=f src="{src}" '
-    'style="width:{width}px;height:{tall}px;border:0;display:block"></iframe>'
+    "<!doctype html><body style=\"margin:0\"><iframe id=f src=\"{src}\" "
+    "style=\"width:{width}px;height:{tall}px;border:0;display:block\"></iframe>"
     "<script>setTimeout(() => {{const i = document.getElementById('f'), "
     "d = i.contentDocument.documentElement, r = document.documentElement;"
     "for (const a of ['data-page-height', 'data-scroll-width', 'data-client-width', 'data-wide',"
@@ -165,11 +165,9 @@ def summary(dom: str, width: int) -> list[str]:
         width390, scroll390, wide390 = (seen["narrow"].split("|") + ["", "", ""])[:3]
         if int(scroll390) > int(width390):
             OVERFLOWS.append(f"{width}px (iframe): content {scroll390}px wide")
-        out.append(
-            f"  AT 390px (iframe): viewport {width390}px, content {scroll390}px: "
-            f"{'HORIZONTAL OVERFLOW' if int(scroll390) > int(width390) else 'no overflow'}"
-            f"{' past the edge: ' + wide390 if wide390 else ''}"
-        )
+        out.append(f"  AT 390px (iframe): viewport {width390}px, content {scroll390}px: "
+                   f"{'HORIZONTAL OVERFLOW' if int(scroll390) > int(width390) else 'no overflow'}"
+                   f"{' past the edge: ' + wide390 if wide390 else ''}")
     if "scroll-width" in seen:
         scroll, client = seen["scroll-width"], seen["client-width"]
         over = int(scroll) > width
@@ -178,10 +176,8 @@ def summary(dom: str, width: int) -> list[str]:
             over = False
         if over:
             OVERFLOWS.append(f"{width}px: content {scroll}px wide")
-        out.append(
-            f"  viewport {client}px, content {scroll}px: "
-            f"{'HORIZONTAL OVERFLOW' if over else 'no horizontal overflow'}"
-        )
+        out.append(f"  viewport {client}px, content {scroll}px: "
+                   f"{'HORIZONTAL OVERFLOW' if over else 'no horizontal overflow'}")
         if seen["wide"]:
             out.append(f"  elements past the right edge: {seen['wide']}")
     else:
@@ -210,8 +206,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         if query.get("frame") and path.suffix in {".html", ".htm"} and path.is_file():
             src = urllib.parse.urlsplit(self.path).path
             body = FRAME.format(
-                src=html.escape(src),
-                width=int(query["frame"][0]),
+                src=html.escape(src), width=int(query["frame"][0]),
                 tall=int(query.get("tall", ["800"])[0]),
             ).encode()
             self.send_response(200)
@@ -307,7 +302,7 @@ def direct(found: str) -> str:
         config.write_text(
             '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
             f"<dir>{shipped}</dir><cachedir>{scratch}/cache</cachedir>"
-            f'<include ignore_missing="yes">{root}/etc/fonts/conf.d</include></fontconfig>'
+            f"<include ignore_missing=\"yes\">{root}/etc/fonts/conf.d</include></fontconfig>"
         )
         EXTRA_ENV["FONTCONFIG_FILE"] = str(config)
         EXTRA_ENV["FONTCONFIG_PATH"] = str(root / "etc" / "fonts")
@@ -434,11 +429,8 @@ def height(binary: str, scratch: Path, url: str, width: int, tall: int) -> int:
     if not problem:
         rows = summary(shown, width)
         LINES.extend(rows)
-        DIGEST.extend(
-            f"{url.split('/', 3)[-1] or '/'} @{width}: {r.strip()}"
-            for r in rows[:3]
-            if "viewport" in r
-        )
+        DIGEST.extend(f"{url.split('/', 3)[-1] or '/'} @{width}: {r.strip()}" for r in rows[:3]
+                      if "viewport" in r)
         DOMS.append(f"<!-- {url.split('/', 3)[-1] or '/'} at {width}px -->\n{sanitize(shown)}")
         if width >= MIN_WINDOW:
             reader = Texts()
@@ -587,7 +579,9 @@ def dashboard_pages(root: Path) -> list[str]:
     return [n.strip() for n in lines if n.strip() and (root / n.strip()).is_file()]
 
 
-def start_dashboard(root: Path, single: bool = False) -> tuple[subprocess.Popen[bytes], str] | None:
+def start_dashboard(
+    root: Path, single: bool = False
+) -> tuple[subprocess.Popen[bytes], str] | None:
     """The commit's dashboard on a free loopback port, reading its fixtures; None if it fails.
     `single` starts the one-team page (dashboard.py) on the paused fixture instead."""
     probe = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
@@ -595,26 +589,11 @@ def start_dashboard(root: Path, single: bool = False) -> tuple[subprocess.Popen[
     probe.server_close()
     fixtures = [f"{name}={root / DASHBOARD / file}" for name, file in DASHBOARD_FIXTURES]
     if single:
-        command = [
-            sys.executable,
-            "-I",
-            str(root / DASHBOARD / "dashboard.py"),
-            "--fixture",
-            str(root / DASHBOARD / DASHBOARD_FIXTURES[0][1]),
-            "--port",
-            str(port),
-        ]
+        command = [sys.executable, "-I", str(root / DASHBOARD / "dashboard.py"), "--fixture",
+                   str(root / DASHBOARD / DASHBOARD_FIXTURES[0][1]), "--port", str(port)]
     else:
-        command = [
-            sys.executable,
-            "-I",
-            str(root / DASHBOARD_SERVER),
-            "--fixtures",
-            *fixtures,
-            "--preview-controls",
-            "--port",
-            str(port),
-        ]
+        command = [sys.executable, "-I", str(root / DASHBOARD_SERVER), "--fixtures", *fixtures,
+                   "--preview-controls", "--port", str(port)]
     process = subprocess.Popen(
         command,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
