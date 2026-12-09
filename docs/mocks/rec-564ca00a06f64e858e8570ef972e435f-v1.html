@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock v1: Settings while paused</title>
+<style>
+/* The dashboard's one stylesheet, linked by every page before its own <style>.
+
+   Shared design tokens (colours light and dark, type scale, spacing), the navigation and
+   the components every page uses live here, once. A page's own <style> keeps only what is
+   specific to that page. Anything shared is added here, never in a page. Source: the
+   approved site redesign mock (docs/mocks/rec-07fb9148a4744dbc90c99a6f7f6a4085-v1.html). */
+
+:root {
+  --bg: #f6f8fa; --surface: #fff; --sunken: #eef1f4; --line: #d0d7de;
+  --text: #1f2328; --muted: #59636e; --accent: #0969da; --accent-fg: #fff; --accent-soft: #ddf4ff;
+  --ok: #1a7f37; --ok-soft: #dafbe1; --bad: #c4281c; --bad-soft: #ffebe9; --warn: #8a5a00; --warn-soft: #fff8c5;
+  --radius: 10px; --shadow: 0 1px 2px rgba(31, 35, 40, .08);
+  /* names older page rules and scripts still use */
+  --fg: var(--text); --card: var(--surface); --link: var(--accent); --pin: var(--warn);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --surface: #161b22; --sunken: #1c232c; --line: #30363d;
+    --text: #e6edf3; --muted: #9da7b3; --accent: #4493f8; --accent-fg: #0d1117; --accent-soft: #0c2d6b;
+    --ok: #3fb950; --ok-soft: #0f2d1a; --bad: #ff7b72; --bad-soft: #3d1512; --warn: #e3b341; --warn-soft: #33270a;
+    --shadow: none;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { overflow-x: hidden; max-width: 100%; }
+body { margin: 0 auto; padding: 16px 16px 32px; max-width: 72rem; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); overflow-wrap: anywhere; }
+@media (min-width: 900px) { body { padding: 24px 24px 40px; } }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
+h2 { font-size: 1.125rem; line-height: 1.3; margin: 16px 0 8px; }
+h3 { font-size: 1rem; margin: 12px 0 4px; }
+p { margin: 0 0 8px; }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* navigation: one bar on every page, the current page underlined */
+.nav { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.nav a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+.nav a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.badge, .count { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent); color: var(--accent-fg); font-size: .75rem; font-weight: 700; text-align: center; line-height: 22px; }
+.crumb, .back { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* buttons and form controls: every control is at least 44px high */
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; cursor: pointer; }
+button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button.danger, .btn.danger { color: var(--bad); border-color: var(--bad); }
+button[disabled], .btn[disabled] { opacity: .55; cursor: not-allowed; }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+input, select, textarea { font: inherit; min-height: 44px; max-width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+input, textarea { width: 100%; }
+input[type=checkbox] { width: 24px; min-height: 24px; }
+textarea { min-height: 112px; }
+.hint { color: var(--muted); font-size: .875rem; margin: 4px 0 0; }
+.err { color: var(--bad); font-size: .875rem; margin: 4px 0 0; }
+@media (max-width: 600px) { select, .btn.block, button.block { width: 100%; } }
+
+/* cards, banners, status pills, pill tabs */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); min-width: 0; }
+.banner { display: flex; gap: 12px; align-items: flex-start; margin: 8px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius); background: var(--surface); }
+.banner.paused, .banner.warn { border-color: var(--warn); background: var(--warn-soft); }
+.banner.problem, .banner.bad { border-color: var(--bad); background: var(--bad-soft); }
+.state { display: inline-flex; align-items: center; margin-left: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; background: var(--surface); font-size: .8125rem; font-weight: 600; }
+.state-running { color: var(--ok); }
+.state-stalled { color: var(--bad); }
+.state-paused { color: var(--warn); }
+.state-idle { color: var(--muted); }
+.jump, .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.jump a, .chip { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; }
+.chip[aria-current], .jump a[aria-current] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* posts, timelines, meters, tables */
+.post { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; min-width: 0; }
+.post.pinned { border-left: 5px solid var(--warn); }
+.meta { color: var(--muted); font-size: .875rem; }
+.tl { list-style: none; margin: 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); }
+.tl li { padding: 6px 0; }
+.tool { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 600; }
+.meter { height: 8px; background: var(--sunken); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+.meter i { display: block; height: 100%; background: var(--ok); }
+.meter.warn i { background: var(--warn); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 10px 12px 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: .875rem; border-top: 0; }
+pre { white-space: pre-wrap; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+pre, code { overflow-wrap: anywhere; }
+
+dl{margin:0} dt{font-size:.875rem} dd{margin:0 0 12px;font-weight:600}
+.grid{display:grid;gap:0 16px;grid-template-columns:1fr 1fr}
+@media(min-width:900px){.grid{grid-template-columns:repeat(3,1fr)}}
+.card{margin-bottom:12px}
+.banner{flex-wrap:wrap;align-items:center} .banner .txt{flex:1 1 16rem}
+.banner button{width:100%} @media(min-width:900px){.banner button{width:auto}}
+.jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+</style></head><body>
+<nav class="nav" aria-label="Main"><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<p><a href="#">&larr; Back</a></p>
+<h1>Team settings</h1>
+<p><label for="t" class="muted">Team</label><br><select id="t"><option>Aerarium (paused)</option></select></p>
+<div class="banner paused" role="status"><div class="txt"><b>Paused:</b> changes are disabled until you resume.<br><span class="muted">Reason: budget limit reached</span></div><button class="primary" type="button">Resume team</button></div>
+<div class="jump"><a href="#limits">Limits</a><a href="#pause">Pause</a><a href="#schedules">Schedules</a><a href="#team">Team</a><a href="#product">Product</a></div>
+<section class="card" id="limits"><h2>Limits</h2><dl class="grid"><div><dt class="muted">Daily budget</dt><dd>$40.00</dd></div><div><dt class="muted">Monthly budget</dt><dd>$600.00</dd></div><div><dt class="muted">Max parallel runs</dt><dd>4</dd></div><div><dt class="muted">Stall alert after</dt><dd>30 min</dd></div></dl></section><section class="card" id="pause"><h2>Pause</h2><dl class="grid"><div><dt class="muted">Auto-pause on budget</dt><dd>On</dd></div><div><dt class="muted">Pause reason</dt><dd><span class="muted">Not set</span></dd></div><div><dt class="muted">Resume needs approval</dt><dd>Off</dd></div></dl></section><section class="card" id="schedules"><h2>Schedules</h2><dl class="grid"><div><dt class="muted">Weekly report</dt><dd>Mon 09:00</dd></div><div><dt class="muted">Nightly sweep</dt><dd>02:00</dd></div><div><dt class="muted">Quiet hours</dt><dd><span class="muted">Not set</span></dd></div></dl></section><section class="card" id="team"><h2>Team</h2><dl class="grid"><div><dt class="muted">Name</dt><dd>Aerarium</dd></div><div><dt class="muted">Timezone</dt><dd>Europe/Berlin</dd></div><div><dt class="muted">Members</dt><dd>6</dd></div></dl></section><section class="card" id="product"><h2>Product</h2><dl class="grid"><div><dt class="muted">Product</dt><dd>Aerarium</dd></div><div><dt class="muted">Repository</dt><dd>cardea</dd></div><div><dt class="muted">Default branch</dt><dd>main</dd></div></dl></section>
+<p class="muted">Showing the last known settings. Resume the team to change them.</p>
+</body></html>
