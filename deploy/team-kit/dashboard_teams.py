@@ -3,14 +3,15 @@
     python3 -I deploy/team-kit/dashboard_teams.py --teams TEAMS.json [--port 8766]
     python3 -I deploy/team-kit/dashboard_teams.py --fixtures dev=A.json aerarium=B.json
 
-One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's group overview side by
-side. Each team is read through its own host file, the one `teamkit.py` uses: that file names the
-kernel socket and the supervisor's credential source, so the credential is read by this process
-and never reaches the page. The page and its API carry the overviews and, for a team that cannot
-be read, a short error code. The message box (`POST /api/team-message`) and the controls are
-the only write routes.
+One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's health and the selected
+team's group overview; `dashboard_derive.py` computes what it shows (health, repeated failures,
+the roster and work in plain words) and the page only draws it. Each team is read through its own
+host file, the one `teamkit.py` uses: that file names the kernel socket and the supervisor's
+credential source, so the credential is read by this process and never reaches the page. The
+page and its API carry the overviews and, for a team that cannot be read, a short error code.
+The message box (`POST /api/team-message`) and the controls are the only write routes.
 
-Each team has a tab showing its state (running, stalled, paused or idle) and a mail view:
+Each team has a card showing its health (running, idle, stalled, blocked or paused) and a mail view:
 `GET /api/mail?team=NAME[&member=ID][&item=COLLECTION/RECORD][&after=CURSOR][&limit=N]` returns
 one page of the team's messages with their full text, newest first. The kernel serves it to the
 team's supervisor only (`GET /v0.2/groups/{name}/status/mail/text`), checking that authority live

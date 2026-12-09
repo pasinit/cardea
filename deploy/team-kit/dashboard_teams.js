@@ -1,566 +1,449 @@
 "use strict";
 
-// Everything from the API is untrusted text: it is only ever put in with textContent.
-function el(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  if (className) node.className = className;
-  return node;
+// The Teams page renders what the dashboard server derived (`health`, `roster`, `work`,
+// `recent` on each team of /api/status): the page decides nothing, it only draws. Needs
+// dashboard_common.js. Everything from the API is put in as text, never as markup or a link.
+
+const LABELS = { running: "Running", idle: "Quiet", paused: "Paused", blocked: "Blocked", stalled: "Stalled", unreachable: "Unreachable" };
+const RANK = { blocked: 0, unreachable: 1, stalled: 2, running: 3, idle: 4, paused: 5 }; // the cards, worst first
+const LOAD_ERROR = "We could not load this team. Try again in a moment.";
+const PAUSED_RELEASE = "Paused. Claims can't be released until the team resumes.";
+const PAUSED_SEND = "Team paused. Messages cannot be sent until the team is resumed.";
+const SEND_FAILED = "We could not send your message. Try again in a moment.";
+const STALE_MS = 24 * 3600 * 1000;
+const FLIGHT_SHOWN = 5;
+const REPLIES_SHOWN = 4;
+const REFRESH_MS = 15000;
+
+let teams = [];
+let selected = new URLSearchParams(location.search).get("team"); // a link or screenshot may open on one team
+let lastOk = 0;
+let view = null; // the slots of the selected team's page, and what each last drew
+const open = new Set(); // panels the owner opened, kept through a refresh
+
+// ---- small helpers ----------------------------------------------------------------------
+
+function levelOf(team) {
+  if (team.error && team.error !== "principal_disabled") return "unreachable";
+  if (team.health) return team.health.level;
+  return { stalled: "stalled", paused: "paused", running: "running" }[team.state] || "idle";
 }
 
-function table(head, rows) {
-  const t = el("table", null, "stack");
-  const tr = el("tr");
-  head.forEach((h) => tr.append(el("th", h)));
-  t.append(tr);
-  rows.forEach((row) => {
-    const r = el("tr");
-    row.forEach((cell, i) => {
-      const td = el("td", cell instanceof Node || cell === null || cell === undefined ? null : cell);
-      td.dataset.l = head[i];
-      if (cell instanceof Node) td.append(cell);
-      else if (cell === null || cell === undefined) td.textContent = "-";
-      r.append(td);
-    });
-    t.append(r);
+function money(usd) {
+  if (usd === null || usd === undefined) return "";
+  return `$${usd >= 100 ? Math.round(usd).toLocaleString() : usd.toFixed(2)}`;
+}
+
+function sum(list, pick) {
+  return list.reduce((n, t) => n + (pick(t) || 0), 0);
+}
+
+function needsText(n) {
+  const parts = [];
+  if (n.questions) parts.push(plural(n.questions, "question"));
+  if (n.items) parts.push(plural(n.items, "item") + " to decide");
+  if (n.dead_mail) parts.push(plural(n.dead_mail, "undeliverable message"));
+  return parts.join(" · ");
+}
+
+function span(text, className) {
+  return el("span", text, className);
+}
+
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+// Draw a slot only when what it shows changed, so a refresh moves nothing under the reader.
+function mount(key, signature, build) {
+  const slot = view.slots[key];
+  const wanted = typeof signature === "string" ? signature : JSON.stringify(signature);
+  if (view.sig[key] === wanted) return;
+  view.sig[key] = wanted;
+  const built = build();
+  slot.replaceChildren(...(Array.isArray(built) ? built : built ? [built] : []));
+}
+
+function panel(key, title, hint, body, onOpen) {
+  const box = el("details", null, "panel");
+  box.dataset.key = key;
+  const head = el("summary");
+  head.append(span(title));
+  if (hint) head.append(span(hint, "muted"));
+  box.append(head, body);
+  box.open = open.has(key);
+  box.addEventListener("toggle", () => {
+    if (box.open) {
+      open.add(key);
+      if (onOpen) onOpen();
+    } else open.delete(key);
   });
-  const box = el("div", null, "scroll");
-  box.append(t);
+  if (box.open && onOpen) onOpen();
   return box;
 }
 
-function section(title, node) {
-  return [el("h3", title), node];
+// ---- the three answers --------------------------------------------------------------------
+
+function tile(id, className, big, sub) {
+  const node = document.getElementById(id);
+  node.className = `answer ${className}`.trim();
+  setText(node.querySelector(".big"), big);
+  setText(node.querySelector(".sub"), sub);
 }
 
-function note(text) {
-  return el("p", text, "muted");
+function renderAnswers() {
+  const levels = teams.map(levelOf);
+  const blocked = teams.filter((t, i) => levels[i] === "blocked");
+  const stuck = teams.filter((t, i) => levels[i] === "stalled" || levels[i] === "unreachable");
+  const count = (what) => levels.filter((l) => l === what).length;
+  const status = ["running", "idle", "paused", "stalled"]
+    .map((l) => [count(l), LABELS[l].toLowerCase()])
+    .filter(([n]) => n)
+    .map(([n, l]) => `${n} ${l}`)
+    .join(" · ");
+  if (blocked.length) {
+    const one = blocked.length === 1;
+    tile("tile-blocked", "bad", one ? `${blocked[0].name} is blocked` : `${blocked.length} teams are blocked`,
+      blocked.map((t) => (one ? t.health.headline : `${t.name}: ${t.health.headline}`)).join(" · ") + (stuck.length ? ` · ${stuck.length} more need a look` : ""));
+  } else if (stuck.length) {
+    const one = stuck.length === 1;
+    const word = (t) => (levelOf(t) === "unreachable" ? "cannot be reached" : "is stalled");
+    tile("tile-blocked", "warn", one ? `${stuck[0].name} ${word(stuck[0])}` : `${stuck.length} teams need a look`,
+      stuck.map((t) => (levelOf(t) === "unreachable" ? `${t.name}: no answer` : `${t.name}: ${t.health.headline}`)).join(" · "));
+  } else {
+    tile("tile-blocked", "ok", "Nothing is blocked", status);
+  }
+  const needs = { questions: 0, items: 0, approvals: 0, dead_mail: 0, total: 0 };
+  teams.forEach((t) => Object.keys(needs).forEach((k) => { needs[k] += ((t.health || {}).needs || {})[k] || 0; }));
+  if (needs.total) tile("tile-needs", "info", `${needs.total} ${needs.total === 1 ? "needs" : "need"} you`, needsText(needs));
+  else tile("tile-needs", "ok", "Nothing needs you", "You are all caught up");
+  const live = teams.filter((t) => t.health);
+  const working = sum(live, (t) => t.health.members.working);
+  const members = sum(live, (t) => t.health.members.total);
+  const review = sum(live, (t) => t.health.work.in_review);
+  const spent = sum(live, (t) => t.health.spend.usd);
+  const latest = live.map((t) => t.health.last_run_at).filter(Boolean).sort().pop();
+  const extra = [review ? `${review} in review` : "", spent ? `${money(spent)} today` : ""].filter(Boolean).join(" · ");
+  if (working) tile("tile-moving", "", `${working} of ${members} working`, extra || " ");
+  else tile("tile-moving", "", "Nobody is working", latest ? `Last run ${ago(latest)}` : extra || " ");
+  const total = needs.total;
+  const badge = document.getElementById("nav-needs");
+  const found = badge.querySelector(".badge");
+  if (total && !found) badge.append(" ", el("span", total, "badge"));
+  else if (total) setText(found, String(total));
+  else if (found) found.remove();
+  document.title = blocked.length ? `Blocked: Teams` : total ? `(${total}) Teams` : "Teams";
 }
 
-// The member's own page. It opens by a button, not a link: nothing from the API becomes a link.
-// The team and member go in the query as encoded data, never as markup.
-function memberLink(team, id) {
-  const open = el("button", id);
-  open.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team, member: id })}`));
-  return open;
+document.getElementById("tile-blocked").addEventListener("click", () => {
+  const first = [...teams].sort((a, b) => RANK[levelOf(a)] - RANK[levelOf(b)])[0];
+  if (first) selectTeam(first.name, true);
+});
+
+// ---- the team list ------------------------------------------------------------------------
+
+function cardLine(team) {
+  const level = levelOf(team);
+  if (level === "unreachable") return "We cannot read this team right now.";
+  if (level === "paused") {
+    const pause = team.pause || {};
+    return ["Paused", pause.reason].filter(Boolean).join(": ");
+  }
+  return team.health ? team.health.headline : LABELS[level];
 }
 
-function members(view, team) {
-  const rows = [];
-  view.pools.forEach((pool) =>
-    pool.members.forEach((m) => {
-      const last = m.last_run ? m.last_run.outcome + (m.last_run.failure_code ? ` (${m.last_run.failure_code})` : "") : "-";
-      rows.push([pool.name, memberLink(team, m.principal_id), m.disabled ? `${m.state}, disabled` : m.state, m.active_task_id || "idle", last]);
+function cardFoot(team) {
+  const n = team.health ? team.health.needs.total : 0;
+  return n ? `${n} ${n === 1 ? "needs" : "need"} you` : "";
+}
+
+function renderTeamList() {
+  const root = document.getElementById("teamlist");
+  root.hidden = teams.length < 2;
+  document.getElementById("teams-label").hidden = teams.length < 2;
+  if (teams.length < 2) return root.replaceChildren();
+  const signature = JSON.stringify([selected, teams.map((t) => [t.name, levelOf(t), cardLine(t), cardFoot(t)])]);
+  if (root.dataset.sig === signature) return;
+  root.dataset.sig = signature;
+  root.replaceChildren(
+    ...teams.map((team) => {
+      const card = el("button", null, "team-card");
+      card.type = "button";
+      card.setAttribute("aria-current", String(team.name === selected));
+      const top = el("span", null, "top");
+      top.append(span(team.name, "name"), pill(levelOf(team), LABELS[levelOf(team)]));
+      card.append(top, span(cardLine(team), "line clamp"));
+      const foot = cardFoot(team);
+      if (foot) card.append(span(foot, "foot"));
+      card.addEventListener("click", () => selectTeam(team.name, false));
+      return card;
     }),
   );
-  return rows.length ? table(["Pool", "Member", "State", "Running", "Last run"], rows) : note("No members.");
 }
 
-const READ_ONLY_NOTE = "Read-only while paused";
-const PAUSED_RELEASE = "Paused. Claims can't be released until the team resumes.";
-const LOAD_ERROR = "We could not load the team status. Try again in a moment.";
-
-function sectionError(what) {
-  return el("p", `We could not load ${what}. Try again in a moment.`, "bad");
+function selectTeam(name, scroll) {
+  if (name !== selected) {
+    selected = name;
+    const url = new URL(String(window.location));
+    url.searchParams.set("team", name);
+    history.replaceState(null, "", url);
+  }
+  render();
+  if (scroll) document.getElementById("team").scrollIntoView({ block: "start" });
 }
 
-// A heading with, while the team is paused, the small note that the section is read-only.
-function heading(title, paused) {
-  return paused ? [el("h3", title), el("p", READ_ONLY_NOTE, "muted small")] : [el("h3", title)];
+// ---- the selected team --------------------------------------------------------------------
+
+const SLOTS = ["head", "confirm", "alerts", "roster", "work", "message", "details"];
+
+function buildView(team) {
+  const root = document.getElementById("team");
+  const slots = {};
+  const nodes = SLOTS.map((key) => {
+    slots[key] = el("div");
+    slots[key].dataset.slot = key;
+    return slots[key];
+  });
+  root.replaceChildren(...nodes);
+  view = { name: team.name, slots, sig: {}, mail: null, replies: 0 };
 }
 
-function shortName(id) {
-  const parts = String(id).split(".");
-  return parts.length > 1 ? parts.slice(1).join(".") : String(id);
+function head(team) {
+  const lvl = levelOf(team);
+  const box = el("div", null, "team-head");
+  const title = el("h2", team.name);
+  title.append(pill(lvl, LABELS[lvl]));
+  box.append(title);
+  const actions = el("div", null, "actions");
+  box.append(actions);
+  const pausedNow = lvl === "paused";
+  if (team.controls && (!team.error || pausedNow)) {
+    const verb = pausedNow ? "resume" : "pause";
+    const button = el("button", pausedNow ? "Resume team" : "Pause team", pausedNow ? "primary" : "");
+    button.type = "button";
+    button.id = "team-control";
+    button.addEventListener("click", () => controlDialog(team, verb));
+    actions.append(button);
+  }
+  const sub = el("p", null, "team-sub");
+  if (lvl === "paused") {
+    const pause = team.pause || {};
+    sub.append(pause.since ? "Paused " : "Paused", pause.since ? when(pause.since) : "", pause.reason ? `: ${pause.reason.replace(/\.+$/, "")}.` : ".");
+    sub.append(team.view ? " Nothing is being processed; what you see is the last known state." : " Resume it to see its members and work.");
+  } else if (team.health) {
+    const parts = [];
+    if (lvl !== "blocked") parts.push(team.health.headline);
+    if (team.health.spend.usd) parts.push(`${money(team.health.spend.usd)} spent today`);
+    sub.append(parts.join(" · "));
+    if (lvl === "idle" && team.health.last_run_at) sub.append(" · last run ", when(team.health.last_run_at));
+  }
+  return [box, sub];
 }
 
-function ago(iso) {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "-";
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
-}
-
-const BOARD = [
-  ["Open", ["open", "ready"]],
-  ["In progress", ["in_progress"]],
-  ["In review", ["in_review"]],
-  ["Done", ["done"]],
-];
-
-// Plain-language labels for a state the board has no column for.
-function plain(state) {
-  return String(state).replace(/_/g, " ");
-}
-
-function work(view, team) {
-  const box = el("div");
-  view.collections.forEach((c) => {
-    if (c.status !== "ok") return box.append(el("p", `${c.name}: unavailable`, "bad"));
-    const by = c.by_state || {};
-    const known = new Set(BOARD.flatMap(([, states]) => states));
-    const columns = BOARD.map(([title, states]) => [title, states, states.reduce((n, s) => n + (by[s] || 0), 0)]);
-    Object.entries(by)
-      .filter(([k, v]) => !known.has(k) && v > 0)
-      .forEach(([k, v]) => columns.push([plain(k).replace(/^./, (ch) => ch.toUpperCase()), [k], v]));
-    box.append(el("p", `${c.name}: ${c.total} records`, "muted"));
-    const board = el("div", null, "board");
-    columns.forEach(([title, states, count]) => {
-      const col = el("div", null, "col");
-      col.append(el("h4", `${title} (${count})`));
-      const held = (c.claimed || []).filter((r) => states.includes(r.state));
-      held.forEach((r) => {
-        const item = el("div", null, "item");
-        item.append(el("div", r.title || r.record_id));
-        if (r.state === "done") item.append(el("span", `Done, ${ago(r.claimed_at)}`, "ok"));
-        else {
-          const w = WAITING.includes(r.waiting_on) ? `${r.waiting_on} \u00b7 For: ${WAIT_REASON[r.waiting_on]}` : r.holder ? "nobody (working)" : "not set, ask the holder to record it";
-          item.append(el("span", `${shortName(r.holder)}, ${ago(r.claimed_at)} \u00b7 Waiting on: ${w}`, r.waiting_on || r.holder ? "muted" : "bad"));
-        }
-        if (team && team.controls) item.append(releaseButton(team, c.name, r));
-        col.append(item);
-      });
-      const rest = count - held.length;
-      if (rest > 0) col.append(el("p", states.includes("done") ? `${rest} more done` : `${held.length ? rest + " more" : rest + " not claimed"}`, "muted"));
-      if (!count) col.append(el("p", "Nothing here", "muted"));
-      board.append(col);
+function alerts(team) {
+  const out = [];
+  if (levelOf(team) === "unreachable") {
+    const box = el("section", null, "alert warn");
+    box.append(el("h3", "We cannot read this team"), el("p", LOAD_ERROR));
+    const retry = el("button", "Try again", "primary");
+    retry.type = "button";
+    retry.addEventListener("click", () => refresh());
+    box.append(retry);
+    return [box];
+  }
+  const h = team.health;
+  if (!h) return out;
+  h.blockers.forEach((b) => {
+    const box = el("section", null, "alert bad");
+    box.setAttribute("aria-label", "Blocked");
+    box.append(el("h3", b.summary.charAt(0).toUpperCase() + b.summary.slice(1)));
+    const who = b.who.map((w) => w.name).join(", ");
+    const line = el("p", null, "meta");
+    line.append(b.kind === "runs" ? `${plural(b.count, "member")}' last runs failed` : `Reported ${b.count} times in ${b.span}`, ` · ${who} · last `, when(b.last_at));
+    box.append(line);
+    if (b.sample) box.append(expandable(el("p", b.sample, "quote clamp three")));
+    out.push(box);
+  });
+  const pending = (team.view && team.view.approvals ? team.view.approvals.items : []).filter((a) => a.state === "pending");
+  if (pending.length) {
+    const box = el("section", null, "alert info");
+    box.setAttribute("aria-label", "Approvals");
+    box.append(el("h3", `${plural(pending.length, "approval")} waiting for you`));
+    pending.forEach((a) => {
+      const line = el("p", `${a.operation} on ${a.resource}, requested `, "meta");
+      line.append(when(a.created_at));
+      box.append(line);
     });
-    box.append(board);
-    if (c.truncated) box.append(note(`${c.truncated} more claimed items not shown.`));
-  });
-  return view.collections.length ? box : note("No work items.");
+    out.push(box);
+  }
+  if (h.needs.total && levelOf(team) !== "paused") {
+    const box = el("section", null, "alert info split");
+    box.setAttribute("aria-label", "Needs you");
+    const text = el("div");
+    text.append(el("h3", `${h.needs.total} ${h.needs.total === 1 ? "thing needs" : "things need"} you`), el("p", needsText(h.needs), "meta"));
+    const go = el("button", "Open Needs you", "primary");
+    go.type = "button";
+    go.addEventListener("click", () => location.assign("/needs"));
+    box.append(text, go);
+    out.push(box);
+  }
+  return out;
 }
 
-// Whose turn it is on the items being worked (`waiting_on`), and for how long.
-const WAITING = ["dev", "ux", "pe", "tl", "owner", "merger"];
-// Muted reason shown next to the turn; derived from the turn, the kernel stores no free text.
-const WAIT_REASON = {
-  dev: "changes requested",
-  ux: "UX review",
-  pe: "PE review",
-  tl: "lead to triage",
-  owner: "question sent",
-  merger: "approved, to merge",
-};
-const STALE_MS = 24 * 3600 * 1000;
-const WAIT_BOARD_ERROR = "Could not load the work board. Reload to try again.";
-let waitFilter = "";
-
-// "40 min", "3 h 10 min", "2 d 4 h"; a whole unit drops the smaller one ("1 h", "1 d").
-function waitAge(ms) {
-  const minutes = Math.max(0, Math.floor(ms / 60000));
-  if (minutes < 1) return "under 1 min";
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
-  const days = Math.floor(hours / 24);
-  return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
+function personTile(team, person) {
+  const tile = el("li", null, "person");
+  const name = el("button", person.name, "link");
+  name.type = "button";
+  name.title = person.id;
+  name.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team: team.name, member: person.id })}`));
+  tile.append(name);
+  const state = el("p", null, "pstate");
+  const text = el("span", null, "clamp three");
+  const last = person.last_run;
+  let dot = "idle";
+  if (person.status === "working") {
+    dot = "working";
+    text.append(person.working_on ? `Working on “${person.working_on}”` : "Working");
+  } else if (person.status === "paused") {
+    dot = "paused";
+    text.append("Paused");
+  } else if (last && last.failed) {
+    dot = "failed";
+    text.append(span(`Last run failed: ${last.words}`, "bad-text"), " · ", when(last.at));
+  } else if (person.claims.length) {
+    text.append(`Holding “${person.claims[0]}”`);
+  } else {
+    text.append("Idle");
+    if (last) text.append(" · ", when(last.at));
+  }
+  state.append(span("", `dot ${dot}`), text);
+  tile.append(state);
+  return tile;
 }
 
-// The items being worked, longest wait first; those without a recorded turn last.
-function waitingItems(view) {
-  const now = Date.parse(view.as_of);
-  const rows = [];
-  (view.collections || []).forEach((c) => {
-    if (c.status !== "ok") return;
-    (c.claimed || []).forEach((r) => {
-      if (r.state !== "in_progress" && r.state !== "in_review") return;
-      const since = Date.parse(r.waiting_since);
-      const known = WAITING.includes(r.waiting_on) && !Number.isNaN(since) && !Number.isNaN(now);
-      rows.push({ r, on: known ? r.waiting_on : null, ms: known ? Math.max(0, now - since) : null });
-    });
-  });
-  return rows.sort((a, b) => (a.ms === null) - (b.ms === null) || (b.ms || 0) - (a.ms || 0));
+function rosterList(team) {
+  if (!team.roster || !team.roster.length) return [];
+  if (levelOf(team) === "paused") return [el("h3", "Members", "eyebrow"), el("p", `${plural(team.roster.length, "member")} paused.`, "quiet")];
+  const list = el("ul", null, "people");
+  team.roster.forEach((p) => list.append(personTile(team, p)));
+  return [el("h3", "Members", "eyebrow"), list];
 }
 
-function waitingRows(rows) {
-  return rows.map(({ r, on, ms }) => {
-    const turn = el("td");
-    if (on) {
-      turn.append(el("span", on, `who who-${on}`));
+function flightRow(team, item, paused) {
+  const row = el("li", null, "item");
+  row.append(span(item.holder.name, "who"));
+  const what = el("div", null, "what");
+  what.append(el("p", item.title, "flight-title clamp"));
+  const meta = el("p", null, "flight-meta");
+  if (item.waiting_name) {
+    meta.append(`Waiting on ${item.waiting_name}`);
+    if (item.since) {
+      const late = Date.now() - Date.parse(item.since) > STALE_MS;
+      const age = el("span", null, late ? "warn-text" : "");
+      age.append(" for ", elapsed(item.since));
+      meta.append(age);
     }
-    else if (r.holder) turn.append(el("span", "nobody (working)", "muted"));
-    else turn.append(el("span", "not set, ask the holder to record it", "bad"));
-    const age = el("td");
-    if (ms === null || !WAIT_REASON[on]) age.append(el("span", "none", "muted"));
-    else {
-      age.append(`${WAIT_REASON[on]}, `);
-      if (ms > STALE_MS) age.append(el("span", `${waitAge(ms)} (stale)`, "stale"));
-      else age.append(waitAge(ms));
-    }
-    const tr = el("tr");
-    tr.append(el("td", r.title || r.record_id), el("td", r.state), el("td", r.holder), turn, age);
-    ["Item", "State", "Holder", "Waiting on", "For"].forEach((h, i) => { tr.children[i].dataset.l = h; });
-    return tr;
-  });
+  } else meta.append(item.state === "in_review" ? "In review" : "In progress");
+  if (item.stuck && item.changed_at) {
+    const quiet = span(" · no change for ", "warn-text");
+    quiet.append(elapsed(item.changed_at));
+    meta.append(quiet);
+  }
+  what.append(meta);
+  row.append(what);
+  if (team.controls && item.stuck) {
+    const act = el("div", null, "act");
+    act.append(releaseButton(team, item, paused));
+    row.append(act);
+  }
+  return row;
 }
 
-function waitingBoard(view) {
-  // `?wait=states` adds the board's empty, loading and error states under it (screenshots only).
-  if (new URLSearchParams(location.search).get("wait") !== "states") return waitingBoardFor(view);
-  const whole = el("div");
-  whole.append(waitingBoardFor(view));
-  const keep = waitFilter;
-  waitFilter = "owner";
-  const empty = waitingBoardFor({ ...view, collections: [] });
-  waitFilter = keep;
-  whole.append(el("h4", "Empty"), empty, el("h4", "Loading"), el("p", "Loading work board\u2026", "muted"));
-  whole.append(el("h4", "Error"), el("p", WAIT_BOARD_ERROR, "bad"));
-  return whole;
-}
-
-function waitingBoardFor(view) {
-  const box = el("div");
-  const items = waitingItems(view);
-  const filters = el("div", null, "filters");
-  const label = el("label", "Waiting on ", "wait-filter");
-  const select = el("select");
-  select.setAttribute("aria-label", "Waiting on");
-  ["Anyone", ...WAITING].forEach((w) => {
-    const option = el("option", w);
-    option.value = w === "Anyone" ? "" : w;
-    select.append(option);
-  });
-  select.value = waitFilter;
-  label.append(select);
-  filters.append(label);
-  const out = el("div");
-  const draw = () => {
-    out.textContent = "";
-    const shown = waitFilter ? items.filter((i) => i.on === waitFilter) : items;
-    if (!shown.length) {
-      out.append(note(waitFilter ? `No items are waiting on ${waitFilter}.` : "No items are in progress or in review."));
+function workBlock(team) {
+  const out = [];
+  const paused = levelOf(team) === "paused";
+  (team.work || []).filter((w) => w.available === false || w.stateful || w.total).forEach((w, index) => {
+    const label = w.name.charAt(0).toUpperCase() + w.name.slice(1);
+    if (!w.available) {
+      out.push(el("p", `${label}: unavailable. Try again in a moment.`, "bad-text"));
       return;
     }
-    const t = el("table", null, "wait-table stack");
-    t.append(el("caption", "In progress and in review, longest wait first", "muted"));
-    const head = el("tr");
-    ["Item", "State", "Holder", "Waiting on", "For"].forEach((h) => head.append(el("th", h)));
-    const thead = el("thead");
-    thead.append(head);
-    const tbody = el("tbody");
-    tbody.append(...waitingRows(shown));
-    t.append(thead, tbody);
-    const wrap = el("div", null, "scroll");
-    wrap.append(t);
-    out.append(wrap);
-  };
-  select.addEventListener("change", () => {
-    waitFilter = select.value;
-    draw();
-  });
-  draw();
-  box.append(filters, out);
-  return box;
-}
-
-function mail(view) {
-  const rows = view.mailbox.addresses.map((a) => [a.address, a.pending, a.in_flight, a.dead]);
-  return rows.length ? table(["Address", "Pending", "In flight", "Dead"], rows) : note("No messages.");
-}
-
-function approvals(view) {
-  const rows = view.approvals.items.map((a) => [a.request_id, a.operation, a.state]);
-  return rows.length ? table(["Request", "Operation", "State"], rows) : note("Nothing waits for approval.");
-}
-
-function spend(view) {
-  const rows = view.spend.accounts.map((a) => [
-    a.account,
-    a.window,
-    a.usd === null ? "-" : `${a.used_usd} / ${a.usd}`,
-    a.runs === null || a.runs === undefined ? "-" : `${a.used_runs} / ${a.runs}`,
-  ]);
-  return rows.length ? table(["Account", "Window", "USD", "Runs"], rows) : note("No ceilings.");
-}
-
-function events(view) {
-  const items = view.journal.events;
-  if (!items.length) return note("No events.");
-  const list = el("ul", null, "tl");
-  items.forEach((e) => {
-    const row = el("li");
-    row.append(el("span", `#${e.cursor}`, "id"), el("time", e.at, "when"), el("span", e.type, "tool"), el("span", e.subject));
-    list.append(row);
-  });
-  return list;
-}
-
-const ROLE_WORDS = { dev: "developer", pm: "product manager", tl: "team lead", pe: "principal engineer", ux: "designer" };
-
-function shortName(id) {
-  const parts = String(id).split(".");
-  return parts.length > 1 ? parts.slice(1).join(".") : String(id);
-}
-
-const FAILURE_WORDS = {
-  attempt_timeout: "it ran out of time",
-  budget_exceeded: "it hit its spending limit",
-  cancelled: "it was stopped",
-};
-
-function failureWords(code) {
-  return FAILURE_WORDS[code] || "it did not finish";
-}
-
-function allMembers(view) {
-  return view.pools.flatMap((pool) => pool.members.map((m) => ({ pool: pool.name, m })));
-}
-
-function ago(iso) {
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "-";
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
-}
-
-// A held item with no change for this long is flagged: its holder may be stuck.
-const STUCK_SECONDS = 2 * 3600;
-
-// What needs the owner: unanswered mail to you, approvals waiting, items held without
-// progress, dead-lettered mail, failed last runs.
-function needsYou(view) {
-  const items = [];
-  const asked = view.supervisor_mail;
-  if (asked && asked.unanswered > 0) {
-    asked.items.forEach((m) => items.push(`${shortName(m.from)} asked you ${ago(m.sent_at)}: "${m.preview}"`));
-    const more = asked.unanswered - asked.items.length;
-    if (more > 0) items.push(`${more} more unanswered message${more === 1 ? "" : "s"} for you (see Mail).`);
-  }
-  view.collections
-    .filter((c) => c.status === "ok")
-    .forEach((c) => c.claimed
-      .filter((r) => r.updated_at && (Date.now() - Date.parse(r.updated_at)) / 1000 > STUCK_SECONDS)
-      .forEach((r) => items.push(`${shortName(r.holder)} has held "${r.title || r.record_id}" with no change for ${ago(r.updated_at).replace(" ago", "")}.`)));
-  view.approvals.items
-    .filter((a) => a.state === "pending")
-    .forEach((a) => items.push(`${a.operation} on ${a.resource} waits for your approval.`));
-  view.mailbox.addresses
-    .filter((a) => a.dead > 0)
-    .forEach((a) => items.push(`${a.dead} undeliverable mail for ${a.address}.`));
-  allMembers(view)
-    .filter(({ m }) => !m.active_task_id && m.last_run && m.last_run.outcome === "failed")
-    .forEach(({ m }) => items.push(`${shortName(m.principal_id)}: last run failed: ${failureWords(m.last_run.failure_code)}.`));
-  const box = el("section", null, "needs");
-  box.setAttribute("role", "status");
-  box.append(el("h3", items.length ? `Needs you (${items.length})` : "Needs you"));
-  if (!items.length) return box.append(el("p", "Nothing needs you right now.")), box;
-  const list = el("ul");
-  items.forEach((text) => list.append(el("li", text)));
-  box.append(list);
-  return box;
-}
-
-function summary(view) {
-  const members = allMembers(view);
-  const working = members.filter(({ m }) => m.active_task_id).length;
-  let open = 0;
-  let review = 0;
-  view.collections.forEach((c) => {
-    if (c.status !== "ok") return;
-    const by = c.by_state || {};
-    Object.entries(by).forEach(([k, v]) => {
-      if (k === "in_review") review += v;
-      if (k === "open" || k === "ready" || k === "in_progress" || k === "in_review") open += v;
+    if (!w.stateful) {
+      if (!w.total) return;
+      const line = el("p", `${label}: ${plural(w.total, "record")}, without states.`, "quiet");
+      line.style.marginTop = "16px";
+      out.push(line);
+      return;
+    }
+    if (index) {
+      const line = el("p", `${label}: ${w.summary}.`, "quiet");
+      line.style.marginTop = "16px";
+      out.push(line);
+      return;
+    }
+    out.push(el("h3", "Work", "eyebrow"));
+    const stats = el("div", null, "stats");
+    w.stats.forEach((s) => {
+      const box = el("div", null, "stat");
+      box.append(el("b", s.count), span(s.label));
+      stats.append(box);
     });
+    out.push(stats);
+    if (w.other.length) out.push(el("p", `Also ${w.other.map((o) => `${o.count} ${o.label.toLowerCase()}`).join(", ")}.`, "quiet"));
+    if (paused) out.push(el("p", PAUSED_RELEASE, "quiet small"));
+    if (w.in_flight.length) {
+      out.push(el("h3", `In flight (${w.in_flight.length + (w.in_flight_more || 0)})`, "eyebrow"));
+      const list = el("ul", null, "rows items-3");
+      w.in_flight.forEach((item, i) => {
+        const row = flightRow(team, item, paused);
+        if (i >= FLIGHT_SHOWN) row.hidden = true;
+        list.append(row);
+      });
+      out.push(list);
+      if (w.in_flight.length > FLIGHT_SHOWN) {
+        const more = el("button", `Show ${w.in_flight.length - FLIGHT_SHOWN} more`, "ghost");
+        more.type = "button";
+        more.addEventListener("click", () => {
+          list.querySelectorAll("li[hidden]").forEach((row) => { row.hidden = false; });
+          more.remove();
+        });
+        out.push(more);
+      }
+    }
   });
-  const mails = view.mailbox.addresses.reduce((n, a) => n + a.pending + a.in_flight, 0);
-  const day = view.spend.accounts.find((a) => a.account === "group" && a.window === "day");
-  const cards = el("div", null, "cards");
-  cards.setAttribute("role", "group");
-  cards.setAttribute("aria-label", "Summary");
-  const card = (big, small) => {
-    const c = el("div", null, "card");
-    c.append(el("b", big), el("span", small));
-    return c;
-  };
-  cards.append(card(`${working} of ${members.length}`, "members working"));
-  cards.append(card(String(open), `work items open, ${review} in review`));
-  cards.append(card(String(mails), "mails waiting"));
-  if (day && day.usd !== null && day.usd > 0) {
-    const c = card(`$${day.used_usd} of $${day.usd}`, "spent today");
-    const meter = el("div", null, "meter");
-    meter.setAttribute("role", "img");
-    const pct = Math.min(100, Math.round((100 * day.used_usd) / day.usd));
-    meter.setAttribute("aria-label", `${pct} percent of the daily limit`);
-    const bar = el("i");
-    bar.style.width = `${pct}%`;
-    meter.append(bar);
-    c.append(meter);
-    cards.append(c);
-  } else if (day) {
-    cards.append(card(`$${day.used_usd}`, "spent today"));
-  }
-  return cards;
+  return out;
 }
 
-function memberCard(pool, m) {
-  const card = el("div", null, "member");
-  const running = Boolean(m.active_task_id);
-  const state = m.disabled ? "paused" : running ? "running" : "idle";
-  const head = el("div");
-  head.append(memberLink(selected, m.principal_id), document.createTextNode(" "), el("span", ROLE_WORDS[pool] || pool, "muted"));
-  head.append(el("span", state, `state state-${state}`));
-  card.append(head);
-  const claim = m.claims && m.claims[0];
-  card.append(el("div", running ? (claim ? `Working on ${claim}` : "Working") : "Waiting for work"));
-  if (m.last_run) {
-    const failed = m.last_run.outcome === "failed" || Boolean(m.last_run.failure_code);
-    const outcome = failed ? `failed, ${failureWords(m.last_run.failure_code)}` : m.last_run.outcome === "succeeded" ? "finished" : String(m.last_run.outcome);
-    card.append(el("div", `Last run ${outcome}, ${ago(m.last_run.finished_at)}`, m.last_run.outcome === "failed" ? "bad" : "muted"));
-  } else {
-    card.append(el("div", "Has not run yet", "muted"));
-  }
-  return card;
-}
+// ---- pause, resume and releasing a claim -------------------------------------------------
 
-function overview(team) {
-  const box = el("div");
-  const paused = team.state === "paused";
-  if (!team.view) {
-    // Nothing could be read: each section says so, and the banner offers the retry.
-    box.append(...heading("Work", paused), sectionError("work"), ...heading("Mail", paused), sectionError("mail"));
-    box.append(...section("Waiting on", el("p", WAIT_BOARD_ERROR, "bad")));
-    return box;
-  }
-  const view = team.view;
-  box.append(note(`${view.group} (${view.namespace}): ${team.state}. Updated ${ago(view.as_of)}. Refreshes every 15 seconds.`));
-  box.append(needsYou(view), summary(view));
-  const grid = el("div", null, "grid");
-  allMembers(view).forEach(({ pool, m }) => grid.append(memberCard(pool, m)));
-  box.append(el("h3", "Members"), allMembers(view).length ? grid : note("No members."));
-  const workHead = heading("Work", paused);
-  if (paused) {
-    workHead[1] = el("p", PAUSED_RELEASE, "muted small");
-    workHead[1].id = "work-paused-hint";
-  }
-  box.append(...workHead, work(view, team), ...section("Waiting on", waitingBoard(view)), ...heading("Mail", paused), mail(view));
-  box.append(...section("Approvals", approvals(view)), ...section("Spend", spend(view)), ...section("Latest events", events(view)));
-  return box;
-}
-
-function when(iso) {
-  const date = new Date(iso);
-  if (typeof iso !== "string" || Number.isNaN(date.getTime())) return null;
-  const time = el("time", `${date.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`);
-  time.dateTime = date.toISOString();
-  return time;
-}
-
-// The status banner above Work and Mail. Only fixed sentences and text from the API, as text.
-function banner(team) {
-  const box = el("div", null, "banner");
-  box.setAttribute("role", "status");
-  if (team.state !== "paused") {
-    if (!team.error && team.view) return null;
-    box.className = "banner banner-error";
-    box.append(el("p", LOAD_ERROR));
-    const retry = el("button", "Try again", "retry");
-    retry.type = "button";
-    retry.addEventListener("click", retryNow);
-    box.append(retry);
-    return box;
-  }
-  box.className = "banner banner-paused";
-  const icon = el("span", null, "pause-icon");
-  icon.setAttribute("aria-hidden", "true");
-  icon.append(el("span"), el("span"));
-  const text = el("div");
-  const pause = team.pause || {};
-  const line = el("p");
-  const at = when(pause.since);
-  if (at) line.append("Paused since ", at, ". ");
-  line.append(`Reason: ${(pause.reason || "not given").replace(/\.+$/, "")}.`);
-  text.append(el("h2", "Team paused"), line, el("p", "Work and mail below are the last known state. Nothing is being processed."));
-  box.append(icon, text);
-  return box;
-}
-
-async function get(path) {
-  const response = await fetch(path, { cache: "no-store" });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.code);
-  return body;
-}
-
-async function post(path, body) {
-  const response = await fetch(path, {
-    method: "POST",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.code);
-  return result;
-}
-
-// A paused team's supervisor is disabled, so its overview cannot be read: that refusal means paused.
-function isPaused(team) {
-  return team.state === "paused" || team.error === "principal_disabled";
-}
-
-function controlKeyOf(team) {
-  if (!(team && team.controls && (!team.error || isPaused(team)))) return null;
-  return `${team.name}/${isPaused(team)}`;
-}
-
-let controlKey = null;
-let controlMessage = "";
-// `?confirm=pause` (or `release`, the first board item's) opens that dialog on load: for screenshots of the dialog.
+let confirmMessage = "";
 let autoOpen = new URLSearchParams(location.search).get("confirm");
 
-// `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
-function previewPaused(list) {
-  if (new URLSearchParams(location.search).get("view") !== "paused") return list;
-  return list.map((t) => {
-    if (!t.view) return t;
-    const view = { ...t.view, state: "paused" };
-    view.pools = (view.pools || []).map((p) => ({
-      ...p,
-      members: p.members.map((m) => ({ ...m, disabled: true, active_task_id: null })),
-    }));
-    return { ...t, state: "paused", view };
-  });
-}
-
-// The controls area; made if the page has none, so the page always draws.
-function controlsRoot() {
-  let root = document.getElementById("controls");
-  if (!root) {
-    root = document.createElement("div");
-    root.id = "controls";
-    document.body.insertBefore(root, document.getElementById("team"));
-  }
-  return root;
-}
-
-// Every action asks first; the kernel and the host decide, not this page. `ask` shows the
-// question, with an optional reason field, and runs `act(reason)` only on the confirming button.
-function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, failed }) {
-  const root = controlsRoot();
+// Every action asks first; the kernel and the host decide, not this page.
+function ask(team, { title, text, yes, reasonLabel, reasonRequired, act, done, failed }) {
   const box = el("div", null, "confirm");
   box.setAttribute("role", "alertdialog");
   box.setAttribute("aria-labelledby", "confirm-title");
   const heading = el("b", title);
   heading.id = "confirm-title";
+  box.append(heading, el("p", text));
   const reason = el("input");
-  reason.placeholder = reasonLabel || "Reason (optional)";
-  reason.maxLength = reasonLabel ? 500 : 200;
-  reason.setAttribute("aria-label", reasonLabel || "Reason");
-  const confirm = el("button", yes, "danger");
-  const cancel = el("button", "Cancel");
-  cancel.addEventListener("click", () => controls(team));
+  reason.placeholder = reasonLabel;
+  reason.maxLength = reasonRequired ? 500 : 200;
+  reason.setAttribute("aria-label", reasonLabel);
   const inline = el("p", "", "error");
   inline.setAttribute("role", "alert");
+  if (reasonLabel) box.append(reason, inline);
+  const confirm = el("button", yes, "danger");
+  confirm.type = "button";
+  const cancel = el("button", "Cancel");
+  cancel.type = "button";
+  const row = el("div", null, "actions");
+  row.append(confirm, cancel);
+  box.append(row);
+  cancel.addEventListener("click", () => closeDialog());
   confirm.addEventListener("click", async () => {
-    if (reasonField && reasonLabel && !reason.value.trim()) {
+    if (reasonRequired && !reason.value.trim()) {
       inline.textContent = "Give a reason.";
       reason.setAttribute("aria-invalid", "true");
       reason.focus();
@@ -569,392 +452,410 @@ function ask(team, { title, text, yes, reasonField, reasonLabel, act, done, fail
     confirm.disabled = cancel.disabled = true;
     try {
       await act(reason.value);
-      controlMessage = done;
+      confirmMessage = done;
     } catch (error) {
-      controlMessage = failed;
+      confirmMessage = failed;
     }
     await refresh();
-    controls(teams.find((t) => t.name === team.name));
+    closeDialog();
   });
-  const row = el("div", null, "actions");
-  row.append(confirm, cancel);
-  box.append(heading, el("p", text));
-  if (reasonField) box.append(reason, inline);
-  box.append(row);
-  const status = el("p", "", "muted");
-  status.setAttribute("role", "status");
-  root.replaceChildren(box, status);
-  (reasonField ? reason : confirm).focus();
+  view.slots.confirm.replaceChildren(box);
+  view.sig.confirm = "dialog";
+  (reasonLabel ? reason : confirm).focus();
   box.scrollIntoView({ block: "center" });
 }
 
-// Taking a stuck claim back: asks for a reason first; the kernel checks the supervisor live.
-function releaseButton(team, collection, record) {
-  const button = el("button", "Release claim…", "release");
-  button.setAttribute("aria-label", `Release claim on ${record.title || record.record_id}`);
-  if (isPaused(team)) {
-    // Paused: shown but not usable, with the reason as text (same look as the disabled Send button).
+function statusNote(text) {
+  const note = el("p", text, "quiet");
+  note.setAttribute("role", "status");
+  return note;
+}
+
+function closeDialog() {
+  view.sig.confirm = "";
+  view.slots.confirm.replaceChildren(...(confirmMessage ? [statusNote(confirmMessage)] : []));
+}
+
+function controlDialog(team, verb) {
+  const resume = verb === "resume";
+  ask(team, {
+    title: resume ? `Resume ${team.name}?` : `Pause ${team.name}?`,
+    text: resume
+      ? "The members can start new runs again. This is recorded in the audit log."
+      : "Every unfinished run stops and nothing new starts until you resume. This is recorded in the audit log.",
+    yes: resume ? "Yes, resume the team" : "Yes, pause the team",
+    reasonLabel: resume ? "" : "Reason (optional)",
+    act: (reason) => post("/api/control", { team: team.name, action: verb, confirm: true, ...(resume ? {} : { reason }) }),
+    done: resume ? "Team resumed." : "Team paused.",
+    failed: `Could not ${verb} the team. Check the team status, then try again.`,
+  });
+}
+
+function releaseButton(team, item, paused) {
+  const button = el("button", "Release claim…", "ghost");
+  button.type = "button";
+  button.setAttribute("aria-label", `Release claim on ${item.title}`);
+  if (paused) {
     button.disabled = true;
-    button.setAttribute("aria-describedby", "work-paused-hint");
     return button;
   }
   button.addEventListener("click", () => ask(team, {
     title: "Take this claim back?",
-    text: `${record.title || record.record_id} goes back to the queue and its holder stops working on it. This is recorded with your reason.`,
+    text: `${item.title} goes back to the queue and its holder stops working on it. This is recorded with your reason.`,
     yes: "Yes, release the claim",
-    reasonField: true,
     reasonLabel: "Reason (required)",
-    act: (reason) => {
-      if (!reason.trim()) return Promise.reject(new Error("reason"));
-      return post("/api/release", { team: team.name, collection, record_id: record.record_id, reason: reason.trim() });
-    },
+    reasonRequired: true,
+    act: (reason) => post("/api/release", { team: team.name, collection: item.collection, record_id: item.record_id, reason: reason.trim() }),
     done: "Claim released.",
     failed: "Could not release the claim. Give a reason, check that it is still held, then try again.",
   }));
   return button;
 }
 
-// Team-wide Pause / Resume.
-function controls(team) {
-  const root = controlsRoot();
-  controlKey = controlKeyOf(team);
-  if (!controlKey) return root.replaceChildren();
-  const paused = isPaused(team);
-  const verb = paused ? "resume" : "pause";
-  const status = el("p", controlMessage, "muted");
-  status.setAttribute("role", "status");
-  const actions = el("div", null, "actions");
-  const start = el("button", paused ? "Resume team" : "Pause team", paused ? "" : "danger");
-  start.addEventListener("click", () => ask(team, {
-    title: paused ? `Resume ${team.name}?` : `Pause ${team.name}?`,
-    text: paused
-      ? "The members can start new runs again. This is recorded in the audit log."
-      : "Every unfinished run stops and nothing new starts until you resume. This is recorded in the audit log.",
-    yes: paused ? "Yes, resume the team" : "Yes, pause the team",
-    reasonField: !paused,
-    act: (reason) => post("/api/control", { team: team.name, action: verb, confirm: true, ...(paused ? {} : { reason }) }),
-    done: paused ? "Team resumed." : "Team paused.",
-    failed: `Could not ${verb} the team. Check the team status, then try again.`,
-  }));
-  actions.append(start);
-  root.replaceChildren(actions, status);
-  if (autoOpen) {
-    const wanted = autoOpen === "release" ? document.querySelector("button.release") : start; // release, pause, or resume when paused
-    autoOpen = null;
-    if (wanted) wanted.click();
-  }
-}
+// ---- message box --------------------------------------------------------------------------
 
-let teams = [];
-let selected = new URLSearchParams(location.search).get("team");  // a link or screenshot may open on one team
-let filter = { member: "", item: "" };
-let mailRun = 0;
-let drawn = false;
-
-function retryNow() {
-  showLoading();
-  refresh();
-}
-
-function showLoading() {
-  const box = el("div", "Checking team status…", "banner");
-  box.setAttribute("role", "status");
-  document.getElementById("team").replaceChildren(box);
-  drawn = false;
-}
-
-function selectTeam(name) {
-  if (name === selected) return;
-  selected = name;
-  filter = { member: "", item: "" };
-  draw();
-}
-
-function tabs() {
-  const bar = document.getElementById("tabs");
-  bar.replaceChildren(
-    ...teams.map((team) => {
-      const tab = el("button", team.name);
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-selected", String(team.name === selected));
-      const state = team.state || "unreadable";
-      tab.append(el("span", state, `state state-${team.state || "stalled"}`));
-      tab.addEventListener("click", () => selectTeam(team.name));
-      return tab;
-    }),
-  );
-}
-
-// One message, collapsed to a heading line; the body opens on tap. Every string is put in as text,
-// never as markup, and nothing becomes a link.
-function message(m) {
-  const box = el("details", null, "message");
-  const who = (p) => (p.role ? `${p.role} (${p.address})` : p.address);
-  const kind = m.kind === "notice" ? " [notice]" : "";
-  const item = m.item ? `; about ${m.item.collection}/${m.item.record_id}` : "";
-  const delivery = Object.entries(m.deliveries).map(([k, v]) => `${k} ${v}`).join(", ");
-  const texts = m.parts.map((part) =>
-    typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2),
-  );
-  const first = (texts[0] || "").split("\n").find((l) => l.trim()) || "(no text)";
-  const summary = el("summary");
-  summary.append(
-    el("span", `${m.sent_at}${kind}: ${who(m.from)} to ${who(m.to)}${item}${delivery ? `; ${delivery}` : ""}`, "head"),
-    el("span", first.length > 100 ? `${first.slice(0, 100)}…` : first, "first"),
-  );
-  box.append(summary);
-  texts.forEach((text) => box.append(el("pre", text)));
-  return box;
-}
-
-async function loadMail(team, after, list, more, run) {
-  const query = new URLSearchParams({ team: team.name });
-  if (filter.member) query.set("member", filter.member);
-  if (filter.item) query.set("item", filter.item);
-  if (after) query.set("after", after);
-  try {
-    const page = await get(`/api/mail?${query}`);
-    if (run !== mailRun) return;
-    list.append(...page.items.map(message));
-    if (!list.children.length) list.append(note("No messages."));
-    more.replaceChildren();
-    if (page.next) {
-      const next = el("button", "Load older");
-      next.addEventListener("click", () => loadMail(team, page.next, list, more, run));
-      more.append(next);
-    }
-    more.append(note(`${page.total} matching`));
-  } catch (error) {
-    if (run === mailRun) more.replaceChildren(sectionError("mail"));
-  }
-}
-
-function mailView(team) {
-  const run = ++mailRun;
-  const root = document.getElementById("mail");
-  const list = el("div");
-  const more = el("div");
-  const member = el("select");
-  member.append(el("option", "Any member"));
-  member.firstChild.value = "";
-  if (team.view) {
-    team.view.pools.forEach((pool) =>
-      pool.members.forEach((m) => {
-        const option = el("option", m.principal_id);
-        option.value = m.principal_id;
-        member.append(option);
-      }),
-    );
-  }
-  member.value = filter.member;
-  const item = el("input");
-  item.placeholder = "Item: collection/record-id";
-  item.maxLength = 200;
-  item.value = filter.item;
-  const apply = el("button", "Filter");
-  apply.addEventListener("click", () => {
-    filter = { member: member.value, item: item.value.trim() };
-    mailView(team);
-  });
-  const paused = team.state === "paused";
-  document.getElementById("mail-note").hidden = !paused;
-  root.replaceChildren(el("div", null, "filters"), list, more);
-  root.firstChild.append(member, item, apply);
-  loadMail(team, "", list, more, run);
-}
-
-// ---- Message box: send to a role pool or one member of the selected team, and see replies. ----
-const PAUSED_SEND = "Team paused. Messages cannot be sent until the team is resumed.";
-const SEND_FAILED = "We could not send your message. Try again in a moment.";
-let boxTeam = null;
-let boxSignature = "";
 let pendingSend = null;
-let repliesRun = 0;
 
-function recipients(view) {
-  const pools = view.pools.map((p) => ({ label: `${view.group}.${p.name}`, to: { pool: p.name } }));
-  const people = [];
-  view.pools.forEach((p) => p.members.forEach((m) => people.push({ label: m.principal_id, to: { instance: m.principal_id } })));
-  return { pools, people };
+function recipients(team) {
+  const pools = [];
+  const seen = new Set();
+  team.roster.forEach((p) => {
+    const size = team.roster.filter((q) => q.pool === p.pool).length;
+    if (size > 1 && !seen.has(p.pool)) {
+      seen.add(p.pool);
+      pools.push({ label: `Any ${p.name.replace(/ \d+$/, "").toLowerCase()}`, to: { pool: p.pool } });
+    }
+  });
+  return { pools, people: team.roster.map((p) => ({ label: p.name, to: { instance: p.id } })) };
 }
 
-function group(label, list) {
-  const g = el("optgroup");
-  g.label = label;
+function optGroup(label, list) {
+  const group = el("optgroup");
+  group.label = label;
   list.forEach((r) => {
-    const o = el("option", r.label);
-    o.value = JSON.stringify(r.to);
-    g.append(o);
+    const option = el("option", r.label);
+    option.value = JSON.stringify(r.to);
+    group.append(option);
   });
-  return g;
+  return group;
 }
 
 async function sendMessage(team, select, text, status, button) {
-  status.className = "";
-  status.removeAttribute("role");
+  status.className = "note";
   if (!text.value.trim()) {
     status.textContent = "Write a message first.";
-    status.className = "bad";
+    status.className = "note bad";
     status.setAttribute("role", "alert");
     return;
   }
-  const body = { team, to: JSON.parse(select.value), text: text.value, client_key: "" };
-  if (!pendingSend || pendingSend.team !== team || pendingSend.value !== select.value || pendingSend.text !== text.value) {
-    pendingSend = { team, value: select.value, text: text.value, key: "dash-" + crypto.randomUUID() };
+  if (!pendingSend || pendingSend.value !== select.value || pendingSend.text !== text.value) {
+    pendingSend = { value: select.value, text: text.value, key: "dash-" + crypto.randomUUID() };
   }
-  body.client_key = pendingSend.key;
   button.disabled = true;
   status.textContent = "Sending…";
   try {
-    await post("/api/team-message", body);
-    const to = select.selectedOptions[0].textContent;
-    status.textContent = `Sent to ${to} at ${new Date().toLocaleTimeString("en-US", { timeZone: "UTC" })} UTC.`;
-    status.className = "ok";
+    await post("/api/team-message", { team: team.name, to: JSON.parse(select.value), text: text.value, client_key: pendingSend.key });
+    status.textContent = `Sent to ${select.selectedOptions[0].textContent}.`;
+    status.className = "note ok";
     status.setAttribute("role", "status");
     text.value = "";
     pendingSend = null;
-    loadReplies(team);
+    loadReplies(team.name);
   } catch (error) {
     status.textContent = SEND_FAILED;
-    status.className = "bad";
+    status.className = "note bad";
     status.setAttribute("role", "alert");
   } finally {
     button.disabled = false;
   }
 }
 
-async function loadReplies(team) {
-  const run = ++repliesRun;
+async function loadReplies(name) {
+  const run = ++view.replies;
   const list = document.getElementById("replies");
   if (!list) return;
   try {
-    const found = await get(`/api/team-replies?${new URLSearchParams({ team })}`);
-    if (run !== repliesRun) return;
-    if (!found.length) return list.replaceChildren(note("No replies yet."));
-    list.replaceChildren(
-      ...found.map((m) => {
-        const item = el("div", null, "reply");
-        const head = el("div");
-        head.append(el("b", m.sender_id), " ");
-        const at = when(m.created_at);
-        if (at) {
-          at.className = "muted";
-          head.append(at);
-        }
-        const text = m.parts.map((p) => (p.text !== undefined ? p.text : JSON.stringify(p.data))).join("\n");
-        item.append(head, el("pre", text));
-        return item;
-      }),
-    );
+    const found = await get(`/api/team-replies?${new URLSearchParams({ team: name })}`);
+    if (run !== view.replies) return;
+    if (!found.length) return list.replaceChildren(el("p", "No replies yet.", "quiet"));
+    const team = teams.find((t) => t.name === name);
+    const names = Object.fromEntries(((team && team.roster) || []).map((p) => [p.id, p.name]));
+    const replies = found.map((m, i) => {
+      const item = el("div", null, "reply");
+      const who = el("div");
+      who.append(el("b", names[m.sender_id] || m.sender_id), " ", when(m.created_at));
+      const text = m.parts.map((p) => (p.text !== undefined ? p.text : JSON.stringify(p.data))).join("\n");
+      item.append(who, expandable(el("pre", text, "clamp three")));
+      item.hidden = i >= REPLIES_SHOWN;
+      return item;
+    });
+    list.replaceChildren(...replies);
+    const hidden = replies.filter((r) => r.hidden);
+    if (hidden.length) {
+      const more = el("button", `Show ${hidden.length} more`, "ghost");
+      more.type = "button";
+      more.addEventListener("click", () => {
+        hidden.forEach((r) => { r.hidden = false; });
+        more.remove();
+      });
+      list.append(more);
+    }
   } catch (error) {
-    if (run === repliesRun) list.replaceChildren(sectionError("replies"));
+    if (run === view.replies) list.replaceChildren(el("p", "We could not load the replies. Try again in a moment.", "bad-text"));
   }
 }
 
-// Built once per team and state, so what is being typed survives the 15-second refresh.
+// Built once per team and state, so what is being typed survives a refresh.
 function messageBox(team) {
-  const root = document.getElementById("messagebox");
-  if (!team || !team.view) {
-    boxTeam = null;
-    boxSignature = "";
-    return root.replaceChildren();
-  }
-  const paused = isPaused(team);
-  const { pools, people } = recipients(team.view);
-  const signature = JSON.stringify([team.name, paused, pools, people]);
-  if (signature === boxSignature) return;
-  const same = boxTeam === team.name;
-  const keep = same ? { to: document.getElementById("msg-to"), text: document.getElementById("msg-text"), status: document.getElementById("msg-status") } : null;
-  const previous = keep && keep.to && keep.text ? { to: keep.to.value, text: keep.text.value, status: keep.status ? keep.status.cloneNode(true) : null } : null;
-  boxTeam = team.name;
-  boxSignature = signature;
+  const paused = levelOf(team) === "paused";
+  const body = el("div", null, "body");
   const card = el("div", null, "composer");
-  const toLabel = el("label", "To");
-  toLabel.htmlFor = "msg-to";
+  const { pools, people } = recipients(team);
+  const label = el("label", "To");
+  label.htmlFor = "msg-to";
   const select = el("select");
   select.id = "msg-to";
-  select.append(group("Role pools", pools), group("Members", people));
-  const textLabel = el("label", "Message");
-  textLabel.htmlFor = "msg-text";
+  if (pools.length) select.append(optGroup("Whoever is free", pools));
+  select.append(optGroup("A member", people));
   const text = el("textarea");
   text.id = "msg-text";
   text.maxLength = 4000;
-  const button = el("button", "Send", "send");
+  text.rows = 3;
+  text.setAttribute("aria-label", "Message");
+  const button = el("button", "Send", "primary");
   button.type = "button";
-  const status = el("p");
+  const status = el("p", "", "note");
   status.id = "msg-status";
-  if (previous) {
-    if ([...select.options].some((o) => o.value === previous.to)) select.value = previous.to;
-    text.value = previous.text;
-    if (previous.status && !paused) {
-      status.textContent = previous.status.textContent;
-      status.className = previous.status.className;
-      if (previous.status.getAttribute("role")) status.setAttribute("role", previous.status.getAttribute("role"));
-    }
-  }
+  const row = el("div", null, "send-row");
+  row.append(button, status);
   if (paused) {
     select.disabled = text.disabled = button.disabled = true;
-    const banner = el("div", PAUSED_SEND, "banner");
-    banner.setAttribute("role", "status");
-    card.append(banner);
+    card.append(el("p", PAUSED_SEND, "quiet"));
   }
-  button.addEventListener("click", () => sendMessage(team.name, select, text, status, button));
-  card.append(toLabel, select, textLabel, text, button, status);
+  button.addEventListener("click", () => sendMessage(team, select, text, status, button));
+  card.append(label, select, text, row);
   const replies = el("div");
   replies.id = "replies";
-  replies.append(note("Loading…"));
-  root.replaceChildren(el("h3", "Send a message"), card, el("h3", "Replies"), replies);
-  loadReplies(team.name);
+  body.append(card, el("h3", "Replies", "eyebrow"), replies);
+  return panel("message", "Message the team", "", body, () => loadReplies(team.name));
 }
 
-function paint(team) {
-  const found = banner(team);
-  const top = document.querySelector("#team .status");
-  top.replaceChildren(...(found ? [found] : []));
-  document.querySelector("#team .scroll").replaceChildren(overview(team));
+// ---- details: queues, spend, activity, every message ------------------------------------
+
+function table(head, rows) {
+  const t = el("table");
+  const tr = el("tr");
+  head.forEach((h) => tr.append(el("th", h)));
+  t.append(tr);
+  rows.forEach((row) => {
+    const r = el("tr");
+    row.forEach((cell) => r.append(el("td", cell)));
+    t.append(r);
+  });
+  const box = el("div", null, "table-wrap");
+  box.append(t);
+  return box;
 }
 
-function draw() {
-  tabs();
-  const team = teams.find((t) => t.name === selected);
-  const target = document.getElementById("team");
-  if (!team) {
-    drawn = false;
-    return target.replaceChildren(note("No team."));
+function who(team, party) {
+  if (party.role === "supervisor") return "You";
+  const found = (team.roster || []).find((p) => p.id === party.address);
+  if (found) return found.name;
+  const same = (team.roster || []).find((p) => p.pool === party.role);
+  if (same) return party.address.split(".").length > 2 ? same.name : `Any ${same.name.replace(/ \d+$/, "").toLowerCase()}`;
+  return party.address.split(".").slice(-2).join(".");
+}
+
+function message(team, m) {
+  const box = el("details", null, "message");
+  const texts = m.parts.map((part) => (typeof part.text === "string" ? part.text : JSON.stringify(part.data === undefined ? part : part.data, null, 2)));
+  const first = (texts[0] || "").split("\n").find((l) => l.trim()) || "(no text)";
+  const summary = el("summary");
+  const headLine = el("span", null, "head");
+  headLine.append(`${who(team, m.from)} to ${who(team, m.to)} · `, when(m.sent_at));
+  const failed = Object.keys(m.deliveries || {}).filter((k) => k === "dead" || k === "failed");
+  if (failed.length) headLine.append(" ", span("undelivered", "tag bad"));
+  summary.append(headLine, el("span", first.length > 110 ? `${first.slice(0, 110)}…` : first, "first"));
+  box.append(summary);
+  texts.forEach((text) => box.append(el("pre", text)));
+  return box;
+}
+
+async function loadMail(team, after, list, more, run, filter) {
+  const query = new URLSearchParams({ team: team.name });
+  if (filter.member) query.set("member", filter.member);
+  if (after) query.set("after", after);
+  try {
+    const page = await get(`/api/mail?${query}`);
+    if (run !== view.mail) return;
+    list.append(...page.items.map((m) => message(team, m)));
+    if (!list.children.length) list.append(el("p", "No messages.", "quiet"));
+    more.replaceChildren();
+    if (page.next) {
+      const next = el("button", "Load older");
+      next.type = "button";
+      next.addEventListener("click", () => loadMail(team, page.next, list, more, run, filter));
+      more.append(next);
+    }
+    more.append(el("p", `${page.total.toLocaleString()} matching`, "quiet"));
+  } catch (error) {
+    if (run === view.mail) more.replaceChildren(el("p", "We could not load the messages. Try again in a moment.", "bad-text"));
   }
-  target.replaceChildren(el("h2", team.name), el("div", null, "status"), el("div", null, "scroll"));
-  drawn = true;
-  paint(team);
-  boxSignature = "";
-  messageBox(team);
-  mailView(team);
-  controls(team);
+}
+
+function mailFeed(team) {
+  const body = el("div");
+  const filter = { member: "" };
+  const list = el("div");
+  const more = el("div");
+  const start = () => {
+    const run = (view.mail = (view.mail || 0) + 1);
+    list.replaceChildren();
+    loadMail(team, "", list, more, run, filter);
+  };
+  const select = el("select");
+  select.setAttribute("aria-label", "Filter by member");
+  const any = el("option", "Everyone");
+  any.value = "";
+  select.append(any);
+  (team.roster || []).forEach((p) => {
+    const option = el("option", p.name);
+    option.value = p.id;
+    select.append(option);
+  });
+  select.addEventListener("change", () => {
+    filter.member = select.value;
+    start();
+  });
+  const filters = el("div", null, "filters");
+  filters.append(select);
+  body.append(filters, list, more);
+  let loaded = false;
+  return panel("mail", "All messages", "", body, () => {
+    if (!loaded) start();
+    loaded = true;
+  });
+}
+
+function detailsBlock(team) {
+  const v = team.view;
+  const body = el("div", null, "body");
+  if (!v) return panel("details", "Details", "", body);
+  const strip = (a) => a.replace(`${v.group}.`, "");
+  const queued = v.mailbox.addresses.filter((a) => a.pending || a.in_flight || a.dead);
+  body.append(el("h3", "Mail queues", "eyebrow"));
+  body.append(queued.length
+    ? table(["Address", "Waiting", "Undeliverable"], queued.map((a) => [strip(a.address), a.pending + a.in_flight, a.dead]))
+    : el("p", `Nothing is queued. ${sum(v.mailbox.addresses, (a) => a.consumed).toLocaleString()} messages delivered so far.`, "quiet"));
+  body.append(el("h3", "Spend today", "eyebrow"));
+  const spend = v.spend.accounts.map((a) => [
+    a.account.replace("pool:", ""),
+    a.usd === null ? `${money(a.used_usd) || "$0.00"}, no limit` : `${money(a.used_usd)} of ${money(a.usd)}`,
+    a.runs === null || a.runs === undefined ? "" : `${a.used_runs} of ${a.runs}`,
+  ]);
+  body.append(spend.length ? table(["Account", "Spent", "Runs"], spend) : el("p", "No limits are set.", "quiet"));
+  body.append(el("h3", "Recent activity", "eyebrow"));
+  const recent = team.recent || [];
+  body.append(recent.length ? activity(recent) : el("p", "No activity yet.", "quiet"));
+  body.append(mailFeed(team));
+  return panel("details", "Details", "mail, spend, activity", body);
+}
+
+function activity(recent) {
+  const list = el("ul", null, "rows");
+  recent.forEach((e) => {
+    const row = el("li", null, "item");
+    const left = el("span", null, "who");
+    left.append(when(e.at));
+    const text = [e.what, e.about ? `: ${e.about}` : "", e.by ? ` (by ${e.by})` : ""].join("");
+    row.append(left, el("span", text, "what"));
+    list.append(row);
+  });
+  return list;
+}
+
+// ---- drawing ------------------------------------------------------------------------------
+
+function renderTeam() {
+  const team = teams.find((t) => t.name === selected);
+  const root = document.getElementById("team");
+  if (!team) {
+    view = null;
+    return root.replaceChildren(el("p", "No team.", "quiet"));
+  }
+  if (!view || view.name !== team.name) buildView(team);
+  const lvl = levelOf(team);
+  mount("head", [lvl, team.pause, team.controls, team.error, team.health && team.health.headline, team.health && team.health.spend, team.health && team.health.last_run_at], () => head(team));
+  if (!view.sig.confirm || view.sig.confirm === "") {
+    mount("confirm", `msg:${confirmMessage}`, () => (confirmMessage ? [statusNote(confirmMessage)] : []));
+  }
+  if (!team.view) {
+    mount("alerts", [lvl, team.error], () => alerts(team));
+    for (const key of ["roster", "work", "message", "details"]) mount(key, "none", () => []);
+    return;
+  }
+  mount("alerts", [team.health, team.view.approvals, lvl], () => alerts(team));
+  mount("roster", [team.roster, team.name], () => rosterList(team));
+  mount("work", [team.work, lvl], () => workBlock(team));
+  mount("message", [team.name, lvl, (team.roster || []).map((p) => p.id)], () => messageBox(team));
+  mount("details", [team.name, team.view.mailbox, team.view.spend, team.recent, team.roster && team.roster.map((p) => p.id)], () => detailsBlock(team));
+  if (autoOpen) {
+    const wanted = autoOpen === "release" ? document.querySelector("button.ghost[aria-label^='Release']") : document.getElementById("team-control");
+    autoOpen = null;
+    if (wanted && !wanted.disabled) wanted.click();
+  }
+}
+
+// `?view=paused` shows every team as paused, for screenshots of the Resume state (preview only).
+function previewPaused(list) {
+  if (new URLSearchParams(location.search).get("view") !== "paused") return list;
+  return list.map((t) => {
+    if (!t.view) return t;
+    const since = new Date(Date.now() - 95 * 60000).toISOString();
+    const pause = { since, reason: "Release branch frozen for the app-store review." };
+    const roster = (t.roster || []).map((p) => ({ ...p, status: "paused" }));
+    return { ...t, state: "paused", pause, roster, health: { ...t.health, level: "paused", headline: "Paused", blockers: [] } };
+  });
+}
+
+function stamp() {
+  const node = document.getElementById("stamp");
+  setText(node, lastOk ? `Updated ${ago(new Date(lastOk).toISOString())}` : "Loading…");
+}
+
+function render() {
+  if (!selected || !teams.some((t) => t.name === selected)) {
+    const pick = teams.find((t) => levelOf(t) === "blocked") || teams[0];
+    selected = pick ? pick.name : null;
+  }
+  renderAnswers();
+  renderTeamList();
+  renderTeam();
+  tick();
+  stamp();
+}
+
+function offline(on) {
+  const box = document.getElementById("offline");
+  box.hidden = !on;
+  if (on) box.textContent = lastOk ? `Cannot reach the dashboard. Showing the last data, from ${ago(new Date(lastOk).toISOString())}.` : "Cannot reach the dashboard. Retrying.";
 }
 
 async function refresh() {
   try {
-    teams = previewPaused((await get("/api/status")).teams);
-    const before = selected;
-    if (!teams.some((t) => t.name === selected)) selected = teams.length ? teams[0].name : null;
-    if (before === selected && drawn) {
-      // Keep the open mail view and its filters; only the tabs, banner and overview are redrawn.
-      tabs();
-      const team = teams.find((t) => t.name === selected);
-      if (team) paint(team);
-      messageBox(team);
-      if (team) loadReplies(team.name);
-      if (team) document.querySelector("#team .scroll").replaceChildren(overview(team));
-      if (team && controlKeyOf(team) !== controlKey) controls(team);
-    } else {
-      draw();
-    }
+    teams = previewPaused((await get("/api/status")).teams).sort((a, b) => RANK[levelOf(a)] - RANK[levelOf(b)]);
+    lastOk = Date.now();
+    offline(false);
+    render();
   } catch (error) {
-    drawn = false;
-    document.getElementById("tabs").replaceChildren();
-    const failed = banner({ error: "unreadable" });
-    document.getElementById("team").replaceChildren(failed);
+    offline(true);
+    if (!teams.length) {
+      document.getElementById("team").replaceChildren(el("div", "We could not load the team status. Try again in a moment.", "skeleton"));
+    }
   }
 }
 
+setInterval(() => { tick(); stamp(); }, 30000);
+
 refresh();
-setInterval(refresh, 15000);
+setInterval(refresh, REFRESH_MS);

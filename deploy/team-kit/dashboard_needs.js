@@ -1,22 +1,24 @@
 "use strict";
 
-// The page renders what the kernel says waits on the owner (GET /api/needs) and sends the
-// owner's decision (POST /api/decide). Everything from the API is untrusted text: it is only
-// ever put in with textContent, and a link only when it is an https or same-site address.
+// The page renders what the dashboard server derived from the kernel's owner-needs view
+// (GET /api/needs): blocked teams, what waits on the owner (with its action inline), the
+// undeliverable mail, and a short digest of updates with repeats folded. The owner's decisions
+// go through POST /api/decide, /api/team-message and /api/dead-mail. Needs dashboard_common.js.
+// Everything from the API is untrusted text: it is only ever put in with textContent, and a
+// link only when it is an https or same-site address.
 
-function el(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined && text !== null) node.textContent = String(text);
-  if (className) node.className = className;
-  return node;
-}
+const REFRESH_MS = 30000;
+const DEAD_SHOWN = 3;
+const DIGEST_SHOWN = 3;
 
-function banner(text, className, role, action) {
-  const box = el("p", text + " ", "banner" + (className ? " " + className : ""));
-  box.setAttribute("role", role || "status");
-  if (action) box.append(action);
-  return box;
-}
+let data = null;
+let lastOk = 0;
+const waiting = new Map(); // key -> {node, settled}: cards stay put once drawn
+const dead = new Map();
+const signatures = { blocked: "", digest: "" };
+const expanded = new Set(); // digest teams the owner expanded, kept through a refresh
+
+const byId = (id) => document.getElementById(id);
 
 function link(url, label, fragment) {
   if (typeof url !== "string" || !/^(https:\/\/|\/)[^\s<>"']+$/.test(url)) return null;
@@ -27,273 +29,357 @@ function link(url, label, fragment) {
   return a;
 }
 
-function ago(stamp) {
-  const seconds = (Date.now() - Date.parse(stamp)) / 1000;
-  if (!isFinite(seconds) || seconds < 0) return "";
-  const units = [["day", 86400], ["hour", 3600], ["minute", 60]];
-  for (const [name, size] of units) {
-    if (seconds >= size) {
-      const n = Math.floor(seconds / size);
-      return n + " " + name + (n === 1 ? "" : "s") + " ago";
-    }
-  }
-  return "just now";
+function banner(text, className, role, action) {
+  const box = el("p", text + " ", className);
+  box.setAttribute("role", role || "status");
+  if (action) box.append(action);
+  return box;
 }
 
-async function call(method, path, body) {
-  const options = { method, cache: "no-store" };
-  if (body !== undefined) {
-    options.headers = { "Content-Type": "application/json" };
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch(path, options);
-  const found = await response.json();
-  if (!response.ok) throw new Error(found.code || "failed");
-  return found;
+function button(label, className, onClick) {
+  const b = el("button", label, className);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
 }
 
-const status = document.getElementById("status");
-const list = document.getElementById("list");
+function cap(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
-function card(team, item) {
-  // An approval has a version, whatever the team calls it; a question has none.
-  const mock = item.mock_version !== null;
-  const article = el("article", null, "post");
-  article.append(el("h3", item.needed));
-  const since = item.waiting_since ? "waiting since " + ago(item.waiting_since) : "waiting";
-  article.append(
-    el("div", `${team} · Work item ${item.record_id.slice(0, 8)}… · ${since}${mock ? "" : " · no mock"}`, "meta"),
-  );
-  if (mock) {
-    const phone = link(item.mock_url, "Phone (390px)", "#width=390");
-    const desktop = link(item.mock_url, "Desktop (1280px)", "#width=1280");
-    const open = link(item.mock_url, "Open the mock", "");
-    const links = el("p", "Link: ", "sub");
-    if (phone && desktop && open) {
-      links.append(phone, " · ", desktop, " · ", open);
-    } else {
-      links.append("the item names no mock address yet");
-    }
-    article.append(links);
-  }
+// ---- a card whose answer the owner types: Answer, then Send ------------------------------
+
+// `send(text)` records it or throws. The form opens on the button and keeps what is typed.
+function composer(card, { open, placeholder, submit, required, send, success }) {
   const form = el("form");
-  const label = el("label", null, "field");
-  label.append(el("span", mock ? "Comment (needed when you request changes)" : "Your answer"));
+  form.hidden = true;
+  const field = el("label", null, "field");
+  field.append(el("span", placeholder));
   const text = el("textarea");
   text.maxLength = 4000;
-  label.append(text);
-  const row = el("div", null, "row");
-  const message = el("div");
-  const buttons = [];
-  let last = null;
-
-  function lock(on) {
-    for (const b of buttons) b.disabled = on;
-    text.disabled = on;
-  }
-
-  async function send(decision) {
-    last = decision;
-    message.replaceChildren();
-    if (decision !== "approve" && !text.value.trim()) {
-      message.append(
-        banner(
-          decision === "answer" ? "Write your answer first." : "Add a comment to request changes.",
-          "bad",
-          "alert",
-        ),
-      );
+  field.append(text);
+  const row = el("div", null, "actions");
+  const sendBtn = el("button", submit, "primary");
+  sendBtn.type = "submit";
+  const cancel = button("Cancel", "", () => {
+    form.hidden = true;
+    opener.hidden = false;
+    note.replaceChildren();
+  });
+  row.append(sendBtn, cancel);
+  const note = el("div");
+  form.append(field, row, note);
+  const opener = button(open, "primary", () => {
+    form.hidden = false;
+    opener.hidden = true;
+    text.focus();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    note.replaceChildren();
+    if (required && !text.value.trim()) {
+      note.append(banner(required, "fail", "alert"));
       text.focus();
       return;
     }
-    lock(true);
+    sendBtn.disabled = cancel.disabled = text.disabled = true;
     try {
-      const done = await call("POST", "/api/decide", {
-        team,
-        record_id: item.record_id,
-        decision,
-        comment: text.value,
-      });
-      const what =
-        decision === "approve" ? "Approved" : decision === "answer" ? "Answer sent" : "Changes requested";
-      article.replaceChildren(banner(`${what}. Recorded as “${done.recorded_as}”.`, "ok", "status"));
-      await refresh(false);
+      const done = await send(text.value);
+      card.settle(success(done));
     } catch (error) {
-      lock(false);
-      const again = el("button", "Try again");
-      again.type = "button";
-      again.addEventListener("click", () => send(last));
-      message.append(banner("Could not record your decision. Nothing was saved.", "bad", "alert", again));
-    }
-  }
-
-  function button(name, decision, primary) {
-    const b = el("button", name);
-    b.type = "button";
-    if (primary) b.className = "primary";
-    b.addEventListener("click", () => send(decision));
-    buttons.push(b);
-    row.append(b);
-  }
-  if (mock) {
-    button("Approve", "approve", true);
-    button("Request changes", "request_changes", false);
-  } else {
-    button("Send answer", "answer", true);
-  }
-  form.addEventListener("submit", (event) => event.preventDefault());
-  form.append(label, row, message);
-  article.append(form);
-  return article;
-}
-
-function replyCard(team, q) {
-  const article = el("article", null, "post");
-  article.append(el("h3", "Question from " + q.sender));
-  article.append(el("div", `${team} · ${q.created_at ? "waiting since " + ago(q.created_at) : "waiting"}`, "meta"));
-  article.append(el("p", q.title, "sub"));
-  const form = el("form");
-  const label = el("label", null, "field");
-  label.append(el("span", "Your answer"));
-  const text = el("textarea");
-  text.maxLength = 4000;
-  label.append(text);
-  const message = el("div");
-  const send = el("button", "Send answer");
-  send.type = "button";
-  send.className = "primary";
-  const key = "needs-" + q.message_id.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100);
-  send.addEventListener("click", async () => {
-    message.replaceChildren();
-    if (!text.value.trim()) {
-      message.append(banner("Write your answer first.", "bad", "alert"));
-      text.focus();
-      return;
-    }
-    send.disabled = text.disabled = true;
-    try {
-      await call("POST", "/api/team-message", {
-        team,
-        to: { instance: q.sender },
-        text: text.value,
-        client_key: key,
-      });
-      article.replaceChildren(banner("Answer sent.", "ok", "status"));
-    } catch (error) {
-      send.disabled = text.disabled = false;
-      message.append(banner("Could not send your answer. Nothing was saved.", "bad", "alert"));
+      sendBtn.disabled = cancel.disabled = text.disabled = false;
+      note.append(banner("Could not record this. Nothing was saved. Try again.", "fail", "alert"));
     }
   });
-  const row = el("div", null, "row");
-  row.append(send);
-  form.addEventListener("submit", (event) => event.preventDefault());
-  form.append(label, row, message);
-  article.append(form);
-  return article;
+  return { opener, form };
 }
 
-function updateCard(team, u) {
-  const article = el("article", null, "post");
-  article.append(el("h3", "From " + u.sender));
-  article.append(el("div", `${team} · ${u.created_at ? ago(u.created_at) : ""}`, "meta"));
-  article.append(el("p", u.title, "sub"));
-  return article;
+function needCard(key, title, meta, kind) {
+  const node = el("article", null, `need ${kind || ""}`.trim());
+  node.dataset.key = key;
+  node.append(el("p", meta, "meta"), el("h3", title));
+  const state = { node, settled: false };
+  state.settle = (message) => {
+    state.settled = true;
+    const done = el("p", message, "done");
+    done.setAttribute("role", "status");
+    node.replaceChildren(done);
+  };
+  return state;
 }
 
-function deadCard(team, d) {
-  const article = el("article", null, "post");
-  article.append(el("h3", "Undeliverable message to " + d.recipient));
-  const tries = d.attempts === 1 ? "1 attempt" : d.attempts + " attempts";
-  article.append(el("div", `${team} · failed ${d.failed_at ? ago(d.failed_at) : ""} · ${tries}`, "meta"));
-  article.append(el("p", d.title, "sub"));
-  const row = el("div", null, "row");
-  const message = el("div");
+function metaLine(who, team, stamp, multi) {
+  return [who, multi ? team : "", stamp ? ago(stamp) : ""].filter(Boolean).join(" · ");
+}
+
+function questionCard(team, q, multi) {
+  const card = needCard(`q:${q.message_id}`, q.text || q.title, metaLine(q.who ? q.who.name : q.sender, team, q.created_at, multi), "question");
+  const key = "needs-" + q.message_id.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 100);
+  const { opener, form } = composer(card, {
+    open: "Answer",
+    placeholder: "Your answer",
+    submit: "Send answer",
+    required: "Write your answer first.",
+    send: (text) => post("/api/team-message", { team, to: { instance: q.sender }, text, client_key: key }),
+    success: () => "Answer sent.",
+  });
+  card.node.append(opener, form);
+  return card;
+}
+
+function itemCard(team, item, multi) {
+  const mock = item.mock_version !== null;
+  const since = item.waiting_since ? `waiting ${ago(item.waiting_since).replace(" ago", "")}` : "waiting";
+  const card = needCard(`i:${item.record_id}`, item.needed, [multi ? team : "", since].filter(Boolean).join(" · "), "item");
+  card.node.title = item.title || "";
+  if (mock) {
+    const links = el("p", null, "links");
+    const parts = [link(item.mock_url, "Phone (390px)", "#width=390"), link(item.mock_url, "Desktop (1280px)", "#width=1280"), link(item.mock_url, "Open the mock", "")];
+    if (parts.every(Boolean)) parts.forEach((a) => links.append(a));
+    else links.append("The item names no mock address yet.");
+    card.node.append(links);
+  }
+  const decide = (decision) => (text) => post("/api/decide", { team, record_id: item.record_id, decision, comment: text });
+  const said = (done) => `${done.decision === "approve" ? "Approved" : done.decision === "answer" ? "Answer sent" : "Changes requested"}. Recorded as “${done.recorded_as}”.`;
+  if (mock) {
+    const changes = composer(card, {
+      open: "Request changes",
+      placeholder: "What should change?",
+      submit: "Send changes",
+      required: "Add a comment to request changes.",
+      send: decide("request_changes"),
+      success: said,
+    });
+    const actions = el("div", null, "actions");
+    const approve = button("Approve", "primary", async () => {
+      approve.disabled = true;
+      try {
+        card.settle(said(await decide("approve")("")));
+      } catch (error) {
+        approve.disabled = false;
+        card.node.append(banner("Could not record your decision. Nothing was saved.", "fail", "alert"));
+      }
+    });
+    changes.opener.className = "";
+    actions.append(approve, changes.opener);
+    card.node.append(actions, changes.form);
+  } else {
+    const { opener, form } = composer(card, {
+      open: "Answer",
+      placeholder: "Your answer",
+      submit: "Send answer",
+      required: "Write your answer first.",
+      send: decide("answer"),
+      success: said,
+    });
+    card.node.append(opener, form);
+  }
+  return card;
+}
+
+function deadRow(team, d, multi) {
+  const row = el("li", null, "item");
+  row.dataset.key = `d:${d.delivery_id}`;
+  row.append(el("span", `To ${d.who ? d.who.name : d.recipient}`, "who"));
+  const what = el("div", null, "what");
+  what.append(expandable(el("p", d.text || d.title, "text clamp")));
+  const tries = d.attempts === 1 ? "1 attempt" : `${d.attempts} attempts`;
+  what.append(el("p", [multi ? team : "", `failed ${ago(d.failed_at)}`, tries].filter(Boolean).join(" · "), "row-note"));
+  row.append(what);
+  const state = { node: row, settled: false };
+  const note = el("div");
+  const act = el("div", null, "act");
   const buttons = [];
-  async function act(action) {
-    message.replaceChildren();
-    for (const b of buttons) b.disabled = true;
+  async function choose(action) {
+    note.replaceChildren();
+    buttons.forEach((b) => { b.disabled = true; });
     try {
-      await call("POST", "/api/dead-mail", { team, delivery_id: d.delivery_id, action });
-      article.replaceChildren(
-        banner(action === "retry" ? "Queued to be sent again." : "Discarded.", "ok", "status"),
-      );
+      await post("/api/dead-mail", { team, delivery_id: d.delivery_id, action });
+      state.settled = true;
+      const done = el("p", action === "retry" ? "Queued to be sent again." : "Discarded.", "done");
+      done.setAttribute("role", "status");
+      act.replaceChildren(done);
     } catch (error) {
-      for (const b of buttons) b.disabled = false;
-      message.append(banner("Could not record your choice. Nothing was saved.", "bad", "alert"));
+      buttons.forEach((b) => { b.disabled = false; });
+      note.append(banner("Could not record your choice. Nothing was saved.", "fail", "alert"));
     }
   }
-  for (const [name, action, primary] of [["Retry", "retry", true], ["Discard", "discard", false]]) {
-    const b = el("button", name);
-    b.type = "button";
-    if (primary) b.className = "primary";
-    b.addEventListener("click", () => act(action));
+  [["Retry", "retry"], ["Discard", "discard"]].forEach(([label, action]) => {
+    const b = button(label, "", () => choose(action));
     buttons.push(b);
-    row.append(b);
-  }
-  article.append(row, message);
-  return article;
+    act.append(b);
+  });
+  act.append(note);
+  row.append(act);
+  return state;
 }
 
-function badge(count) {
-  const node = document.getElementById("badge");
-  node.hidden = count === 0;
-  node.textContent = String(count);
-  node.setAttribute("aria-label", count + " waiting");
+// ---- blocked teams ------------------------------------------------------------------------
+
+function renderBlocked() {
+  const blocked = data.blocked || [];
+  const signature = JSON.stringify(blocked.map((b) => [b.team, b.blockers.map((x) => [x.code, x.count, x.last_at])]));
+  byId("blocked-box").hidden = blocked.length === 0;
+  if (signature === signatures.blocked) return;
+  signatures.blocked = signature;
+  byId("blocked").replaceChildren(
+    ...blocked.map((entry) => {
+      const box = el("section", null, "alert bad");
+      box.append(el("h3", `${entry.team} is blocked`));
+      entry.blockers.forEach((b) => {
+        const line = el("p");
+        line.append(el("b", `${cap(b.summary)} ×${b.count} in ${b.span}`));
+        line.append(` · ${b.who.map((w) => w.name).join(", ")} · last `, when(b.last_at));
+        box.append(line);
+      });
+      const open = button(`Open ${entry.team}`, "", () => location.assign(`/?${new URLSearchParams({ team: entry.team })}`));
+      box.append(open);
+      return box;
+    }),
+  );
 }
 
-async function refresh(first) {
-  if (first) status.replaceChildren(banner("Loading what is waiting on you…", "", "status"));
-  let found;
-  try {
-    found = await call("GET", "/api/needs");
-  } catch (error) {
-    const retry = el("button", "Retry");
-    retry.type = "button";
-    retry.addEventListener("click", () => refresh(true));
-    status.replaceChildren(banner("Could not load the list.", "bad", "alert", retry));
-    return;
+// ---- reconciling cards: a new one is added at the end, a settled one stays -----------------
+
+function reconcile(map, container, desired) {
+  const keys = new Set(desired.map(([key]) => key));
+  for (const [key, state] of map) {
+    if (!keys.has(key) && !state.settled) {
+      state.node.remove();
+      map.delete(key);
+    }
   }
-  const failed = found.teams.filter((t) => t.error).map((t) => t.team);
+  desired.forEach(([key, build]) => {
+    if (map.has(key)) return;
+    const state = build();
+    map.set(key, state);
+    container.append(state.node);
+  });
+}
+
+// Show the first `shown` rows and a button for the rest; the button goes in `host`.
+function showMore(host, rows, shown, label, onOpen) {
+  host.querySelectorAll(".more-btn").forEach((b) => b.remove());
+  rows.forEach((row, i) => { row.hidden = i >= shown && !row.dataset.shown; });
+  const hidden = rows.filter((row) => row.hidden);
+  if (!hidden.length) return;
+  const more = button(`Show ${hidden.length} more ${label}`, "ghost more-btn", () => {
+    hidden.forEach((row) => { row.hidden = false; row.dataset.shown = "1"; });
+    more.remove();
+    if (onOpen) onOpen();
+  });
+  host.append(more);
+}
+
+// ---- digest ------------------------------------------------------------------------------
+
+function renderDigest() {
+  const teams = data.teams.filter((t) => t.digest && t.digest.groups.length);
+  const signature = JSON.stringify(teams.map((t) => [t.team, t.digest.groups.map((g) => [g.message_id, g.count, g.last_at])]));
+  byId("digest-box").hidden = teams.length === 0;
+  if (signature === signatures.digest) return;
+  signatures.digest = signature;
+  const multi = data.teams.length > 1;
+  byId("digest").replaceChildren(
+    ...teams.map((t) => {
+      const box = el("div");
+      if (multi) box.append(el("h3", t.team, "digest-team"));
+      const list = el("ul", null, "rows");
+      t.digest.groups.forEach((g) => {
+        const row = el("li", null, "item");
+        const who = el("span", null, "who who-line");
+        const at = when(g.last_at);
+        at.className = "meta";
+        who.append(el("span", g.who.name), at);
+        const what = el("div", null, "what");
+        what.append(expandable(el("p", g.text, "text clamp")));
+        if (g.count > 1) {
+          const repeat = el("p", null, "row-note");
+          repeat.append(span(`×${g.count}`, "tag"), " first sent ", when(g.first_at));
+          what.append(repeat);
+        }
+        row.append(who, what);
+        list.append(row);
+      });
+      box.append(list);
+      showMore(box, [...list.children], expanded.has(t.team) ? list.children.length : DIGEST_SHOWN, "updates", () => expanded.add(t.team));
+      return box;
+    }),
+  );
+}
+
+function span(text, className) {
+  return el("span", text, className);
+}
+
+// ---- the page ----------------------------------------------------------------------------
+
+function summary(items, questions, deadCount) {
+  const parts = [];
+  if (questions) parts.push(plural(questions, "question"));
+  if (items) parts.push(plural(items, "item") + " to decide");
+  if (deadCount) parts.push(plural(deadCount, "undeliverable message"));
+  return parts.join(" · ");
+}
+
+function render() {
+  const multi = data.teams.length > 1;
+  const failed = data.teams.filter((t) => t.error).map((t) => t.team);
   const cards = [];
-  for (const t of found.teams) for (const item of t.items || []) cards.push([t, item]);
-  cards.sort((a, b) => (a[1].waiting_since || "￿").localeCompare(b[1].waiting_since || "￿"));
-  const questions = [];
-  for (const t of found.teams) for (const q of t.questions || []) questions.push([t.team, q]);
-  const updates = [];
-  for (const t of found.teams) for (const u of t.updates || []) updates.push([t.team, u]);
-  const dead = [];
-  for (const t of found.teams) for (const d of t.dead_mail || []) dead.push([t.team, d]);
-  const n = cards.length + questions.length;
-  document.getElementById("count").textContent =
-    n === 1 ? "1 item waiting on you" : `${n} items waiting on you`;
-  document.title = "Needs you (" + n + ")";
-  badge(n);
-  status.replaceChildren();
-  if (failed.length) {
-    status.append(banner("Could not read: " + failed.join(", ") + ".", "bad", "alert"));
-  }
-  if (n === 0 && !failed.length) {
-    const back = el("a", "Back to Overview");
-    back.href = "/";
-    status.append(banner("Nothing is waiting on you.", "", "status", back));
-  }
-  // After a decision the cards stay as they are, so the confirmation and any typing remain.
-  if (first) {
-    list.replaceChildren(
-      ...cards.map(([t, i]) => {
-        const c = card(t.team, i);
-        c.dataset.id = i.record_id;
-        return c;
-      }),
-      ...questions.map(([team, q]) => replyCard(team, q)),
-    );
-    document.getElementById("updates").replaceChildren(...updates.map(([t, u]) => updateCard(t, u)));
-    document.getElementById("updates-box").hidden = updates.length === 0;
-    document.getElementById("health").replaceChildren(...dead.map(([t, d]) => deadCard(t, d)));
-    document.getElementById("health-box").hidden = dead.length === 0;
-    document.getElementById("health-count").textContent =
-      dead.length === 1 ? "1 undeliverable message" : dead.length + " undeliverable messages";
+  const rows = [];
+  data.teams.forEach((t) => {
+    (t.items || []).forEach((i) => cards.push([i.waiting_since || "", `i:${i.record_id}`, () => itemCard(t.team, i, multi)]));
+    (t.questions || []).forEach((q) => cards.push([q.created_at || "", `q:${q.message_id}`, () => questionCard(t.team, q, multi)]));
+    (t.dead_mail || []).forEach((d) => rows.push([d.failed_at || "", `d:${d.delivery_id}`, () => deadRow(t.team, d, multi)]));
+  });
+  cards.sort((a, b) => (a[0] || "\uffff").localeCompare(b[0] || "\uffff")); // the longest wait first
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+  reconcile(waiting, byId("list"), cards.map(([, key, build]) => [key, build]));
+  reconcile(dead, byId("dead"), rows.map(([, key, build]) => [key, build]));
+  const open = (prefix) => [...waiting].filter(([key, c]) => key.startsWith(prefix) && !c.settled).length;
+  const questions = open("q:");
+  const items = open("i:");
+  const deadOpen = [...dead.values()].filter((c) => !c.settled).length;
+  const total = questions + items + deadOpen;
+  byId("waiting-box").hidden = waiting.size === 0;
+  byId("dead-box").hidden = dead.size === 0;
+  showMore(byId("dead-more"), [...byId("dead").children], DEAD_SHOWN, "messages");
+  renderBlocked();
+  renderDigest();
+  const nothing = waiting.size === 0 && dead.size === 0 && !failed.length;
+  byId("count").textContent = nothing ? "" : failed.length && !total ? "Some teams could not be read." : summary(items, questions, deadOpen);
+  byId("empty").hidden = !nothing;
+  document.title = total ? `Needs you (${total})` : "Needs you";
+  const badge = byId("badge");
+  badge.hidden = total === 0;
+  badge.textContent = String(total);
+  badge.setAttribute("aria-label", `${total} waiting`);
+  byId("status").replaceChildren(...(failed.length ? [banner(`Could not read: ${failed.join(", ")}.`, "offline", "alert")] : []));
+  tick();
+  byId("stamp").textContent = `Updated ${ago(new Date(lastOk).toISOString())}`;
+}
+
+function offline(on) {
+  const box = byId("offline");
+  box.hidden = !on;
+  if (on) box.textContent = lastOk ? `Cannot reach the dashboard. Showing the last data, from ${ago(new Date(lastOk).toISOString())}.` : "Cannot reach the dashboard. Retrying.";
+}
+
+async function refresh() {
+  try {
+    data = await get("/api/needs");
+    lastOk = Date.now();
+    offline(false);
+    render();
+  } catch (error) {
+    offline(true);
+    if (!data) {
+      byId("count").textContent = "";
+      byId("status").replaceChildren(banner("Could not load the list.", "offline", "alert", button("Retry", "", () => refresh())));
+    }
   }
 }
 
-refresh(true);
+setInterval(() => { tick(); if (lastOk) byId("stamp").textContent = `Updated ${ago(new Date(lastOk).toISOString())}`; }, 30000);
+refresh();
+setInterval(refresh, REFRESH_MS);

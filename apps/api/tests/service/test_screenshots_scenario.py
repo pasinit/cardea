@@ -446,24 +446,29 @@ def test_an_unchanged_dashboard_is_still_rendered_when_nothing_else_is_asked(
 
 @pytest.mark.loopback
 def test_the_fixtures_show_a_paused_a_running_and_a_stalled_team() -> None:
-    # The paused fixture draws the paused banner and the stalled one the stall marker: the
-    # state each tab shows comes from the same overview the screenshots render.
+    # The paused fixture draws the paused state, the stalled one the stall marker and the
+    # blocked one its repeated failure: the health each card shows comes from the same
+    # overview the screenshots render.
     module = runner()
     started = module.start_dashboard(ROOT)
     assert started is not None
     process, url = started
     try:
         with urllib.request.urlopen(url + "/api/status", timeout=5) as response:
-            teams = {t["name"]: t["state"] for t in json.loads(response.read())["teams"]}
+            found = json.loads(response.read())["teams"]
+        teams = {t["name"]: t["state"] for t in found}
+        health = {t["name"]: t["health"]["level"] for t in found}
         with urllib.request.urlopen(url + "/dashboard_teams.js", timeout=5) as response:
             script = response.read().decode()
     finally:
         process.kill()
     assert teams["paused"] == "paused" and teams["stalled"] == "stalled"
     assert teams["running"] == "running"
-    assert "banner banner-paused" in script and "state state-${team.state" in script
+    assert health["paused"] == "paused" and health["blocked"] == "blocked"
+    assert health["stalled"] == "stalled" and health["running"] == "running"
+    assert "Resume team" in script and "pill(levelOf(team)" in script
     routes = module.dashboard_routes(ROOT)
-    assert {f"/?team={name}" for name in ("paused", "running", "stalled")} <= set(routes)
+    assert {f"/?team={name}" for name in ("paused", "running", "stalled", "blocked")} <= set(routes)
 
 
 def page_png(width: int, height: int) -> bytes:

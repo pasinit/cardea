@@ -4,6 +4,7 @@ addresses and record ids. All of it is computed by the server, from the overview
 
 import importlib.util
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from types import ModuleType
 from typing import Any, cast
@@ -219,7 +220,7 @@ def test_what_waits_on_the_owner_is_counted_by_kind() -> None:
         "items": 1,
         "dead_mail": 3,
         "approvals": 1,
-        "total": 7,
+        "total": 6,  # approvals are shown with the team, not counted on the owner's list
     }
     # Without the owner's list, the overview's own counts stand in.
     view["supervisor_mail"] = {"unanswered": 5, "items": []}
@@ -447,3 +448,54 @@ def test_a_paused_team_is_not_blocked_on_the_needs_route() -> None:
     status, body = call(backend, "GET", "/api/needs")
     assert status == 200 and body["blocked"] == [] and body["teams"][0]["blockers"] == []
     assert call(backend, "GET", "/api/status")[1]["teams"][0]["health"]["level"] == "paused"
+
+
+def readable(found: Any) -> str:
+    """What a reader could see in a derived view: it without the ids kept for the buttons."""
+    if isinstance(found, dict):
+        shown = {k: readable(v) for k, v in found.items() if k not in ("record_id", "id", "raw")}
+        return " ".join(shown.values())
+    if isinstance(found, list):
+        return " ".join(readable(v) for v in found)
+    return str(found)
+
+
+@pytest.mark.parametrize("name", ["", "stalled", "aerarium", "gen-busy", "gen-desk", "gen-blocked"])
+def test_nothing_a_reader_sees_is_a_record_id_a_null_state_or_a_raw_event(name: str) -> None:
+    document = load(name)
+    extras = document.pop("fixture", {})
+    needs = {**extras.get("needs_mail", {}), "items": extras.get("needs", [])}
+    shown = readable(D.report(document, "running", needs, None))
+    shown += readable(D.needs_view(document, needs))
+    assert not re.search(r"rec-[0-9a-f]{12,}", shown), name
+    assert "Null" not in shown and "null" not in shown.lower().split()
+    assert "cardea." not in shown and not re.search(r"\.\d{6}\+00:00", shown)
+
+
+@pytest.mark.loopback
+def test_both_pages_load_the_shared_script_and_it_is_served() -> None:
+    for page, own in (
+        ("dashboard_teams.html", "dashboard_teams.js"),
+        ("dashboard_needs.html", "dashboard_needs.js"),
+    ):
+        html = (KIT / page).read_text()
+        assert html.index('src="/dashboard_common.js"') < html.index(f'src="/{own}"')
+    status, script = call(teams().TeamsBackend({}), "GET", "/dashboard_common.js")
+    assert status == 200 and "function ago" in str(script)
+
+
+def test_the_needs_page_acts_inline_and_folds_updates() -> None:
+    script = (KIT / "dashboard_needs.js").read_text()
+    for text in (
+        "/api/decide",
+        "/api/team-message",
+        "/api/dead-mail",
+        "Request changes",
+        "Retry",
+        "Discard",
+        "first sent",
+        "Show ${hidden.length} more",
+        "data.blocked",
+    ):
+        assert text in script
+    assert "innerHTML" not in script and "item.kind" not in script

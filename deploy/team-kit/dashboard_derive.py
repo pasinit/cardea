@@ -530,7 +530,7 @@ def counts(view: Json, needs: Json | None) -> Json:
             0,
             sum(a.get("dead", 0) for a in (view.get("mailbox") or {}).get("addresses", [])),
         )
-    total = questions + items + dead + len(approvals)
+    total = questions + items + dead  # approvals are shown with the team, not on the owner's list
     return {
         "questions": questions,
         "items": items,
