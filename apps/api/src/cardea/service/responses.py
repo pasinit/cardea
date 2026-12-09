@@ -268,9 +268,12 @@ class OverviewClaim(Record):
     updated_at: str | None = Field(
         default=None, description="When the record last changed: its last progress (UTC)."
     )
-    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+    waiting_on: str | None = Field(
         default=None,
-        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+        description=(
+            "Whose turn it is: a value of the collection's `turn.values`, for items in its "
+            "`turn.board_states`; null when not recorded."
+        ),
     )
     waiting_since: str | None = Field(
         default=None, description="When the turn last changed (UTC); null when not recorded."
@@ -407,9 +410,12 @@ class StatusWorkItem(Record):
     claim_epoch: int
     lease_expires_at: str | None
     updated_at: str
-    waiting_on: Literal["dev", "ux", "pe", "tl", "owner", "merger"] | None = Field(
+    waiting_on: str | None = Field(
         default=None,
-        description="Whose turn it is, for items in_progress or in_review; null when not recorded.",
+        description=(
+            "Whose turn it is: a value of the collection's `turn.values`, for items in its "
+            "`turn.board_states`; null when not recorded."
+        ),
     )
     waiting_since: str | None = Field(
         default=None, description="When the turn last changed (UTC); null when not recorded."
@@ -1288,11 +1294,18 @@ class MailboxMessage(Wire):
 
 class NeedsOwnerItem(Record):
     record_id: str
-    kind: Literal["mock", "question"]
+    kind: str = Field(
+        description="`question`, or the label of the approval the item asks for (`mock` in the "
+        "team kit): the collection's `turn.owner.approval.label`."
+    )
     needed: str = Field(description="What is needed, e.g. `Approve mock v1: <title>`.")
     title: str
-    mock_version: int | None
-    mock_url: str | None = Field(description="Where the item says its mock can be opened.")
+    mock_version: int | None = Field(
+        description="The version to approve, whatever the approval's label; null for a question."
+    )
+    mock_url: str | None = Field(
+        description="Where the item says the approval's artifact can be opened."
+    )
     waiting_since: str | None
     state: str | None
 

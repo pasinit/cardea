@@ -665,6 +665,8 @@ def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> Non
     assert call(b, "GET", "/needs")[0] == 200
     page = (KIT / "dashboard_needs.js").read_text()
     assert "innerHTML" not in page
+    # An approval is an item with a version, whatever the team's label for it.
+    assert "item.kind" not in page and "item.mock_version !== null" in page
 
 
 @pytest.mark.loopback

@@ -20,6 +20,7 @@ from cardea.service import team_status
 from cardea.service.app import create_app
 from cardea.service.kernel import Kernel
 from cardea.service.models import AgentGroup, AgentRunRequest, Signal
+from cardea.service.records import CollectionDocument, apply_collection
 
 __all__ = ["setup"]
 
@@ -272,6 +273,22 @@ def test_work_and_overview_show_the_turn_of_items_being_worked(
             "'$.waiting_since','2026-11-22T08:00:00+00:00') WHERE record_id IN (?,?)",
             (item, other),
         )
+    # A collection without a turn block shows no turn, whatever its data holds.
+    plain = {i["record_id"]: i for i in status(kernel, "work").json()["items"]}
+    assert plain[item]["waiting_on"] is None and plain[item]["waiting_since"] is None
+    turn = {
+        "values": ["dev", "ux"],
+        "live_states": ["in_progress", "in_review"],
+        "board_states": ["in_progress", "in_review"],
+    }
+    document = CollectionDocument.model_validate(
+        {
+            "metadata": {"name": "work", "namespace": "eng"},
+            "spec": {**example_collections("software-team")["work"], "turn": turn},
+        }
+    )
+    with kernel.database.engine.begin() as conn:
+        apply_collection(conn, "sup-eng", document, dry_run=False)
     view = status(kernel, "work").json()
     assert view["now"]
     by_id = {i["record_id"]: i for i in view["items"]}

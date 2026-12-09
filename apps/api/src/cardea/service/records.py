@@ -17,6 +17,7 @@ already exist (migration ``m10_records``).
 """
 
 import json
+import logging
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
@@ -74,7 +75,9 @@ from cardea.service.record_states import (
     check_table,
     claiming_grants,
 )
+from cardea.service.turn_spec import TurnSpec
 
+log = logging.getLogger(__name__)
 API_VERSION = "cardea/v1alpha1"
 MAX_LABELS = 16
 MAX_LINKS = 32
@@ -210,6 +213,8 @@ class CollectionSpec(Record):
     transitions: Annotated[tuple[Transition, ...], Field(max_length=MAX_TRANSITIONS)] = ()
     # Where records in states this generation removes go (decision 3.3).
     migrate: Annotated[tuple[StateMigration, ...], Field(max_length=MAX_STATES)] = ()
+    # Whose turn it is on a record, and what moves it (ADR-046); absent means no turn.
+    turn: TurnSpec | None = None
 
     def transition(self, name: str) -> Transition | None:
         return next((t for t in self.transitions if t.name == name), None)
@@ -228,6 +233,8 @@ class CollectionSpec(Record):
         unknown = sorted(set(limited or ()) - set(self.states or ()))
         if unknown:
             raise ValueError(f"claims.limit_states names unknown states: {', '.join(unknown)}")
+        if self.turn is not None:
+            self.turn.check(self.states, self.terminal, self.json_schema)
         properties = self.json_schema.get("properties")
         for transition in self.transitions:
             # Compiles the gate's rule now, so its CEL limits are checked at apply.
@@ -282,7 +289,7 @@ class CollectionDocument(Record):
         for action in ("claim", "release"):
             if guards.get(action) is None:
                 guards.pop(action, None)
-        for key in ("states", "initial", "terminal", "transitions", "migrate"):
+        for key in ("states", "initial", "terminal", "transitions", "migrate", "turn"):
             if spec.get(key) in (None, []):
                 spec.pop(key, None)
         for transition in spec.get("transitions") or ():
@@ -324,6 +331,90 @@ def _row(conn: sa.Connection, namespace: str, name: str) -> sa.RowMapping | None
         .mappings()
         .first()
     )
+
+
+# Stored specs whose turn block was ignored (by digest of the text), so each warns once.
+_IGNORED: set[str] = set()
+
+
+def load_spec(text: str) -> CollectionSpec:
+    """A stored collection spec. A stored `turn` block that does not fit its collection (a
+    state it names is gone, a closed schema lacks a field) is ignored, with one warning per
+    process: such a block is refused when applied, and one that slipped into the store must not
+    make the collection, and every sweep over all collections, unloadable."""
+    try:
+        return CollectionSpec.model_validate_json(text)
+    except ValidationError as refused:
+        found = json.loads(text)
+        if not isinstance(found, dict) or found.get("turn") is None:
+            raise
+        try:
+            spec = CollectionSpec.model_validate({k: v for k, v in found.items() if k != "turn"})
+        except ValidationError:
+            raise refused from None
+        reason = "; ".join(str(e["msg"]) for e in refused.errors())[:200]
+    key = sha256(text.encode()).hexdigest()
+    if key not in _IGNORED:
+        _IGNORED.add(key)
+        log.warning("stored turn block ignored", extra={"code": "turn_invalid", "reason": reason})
+    return spec
+
+
+def turns_of(conn: sa.Connection, namespace: str) -> dict[str, TurnSpec]:
+    """The turn block (ADR-046) of every live collection of the namespace that has a valid
+    one, by name."""
+    found: dict[str, TurnSpec] = {}
+    for name, text in conn.exec_driver_sql(
+        "SELECT name,spec_json FROM collections WHERE namespace=? AND deleted_at IS NULL "
+        "AND json_extract(spec_json,'$.turn') IS NOT NULL ORDER BY name",
+        (namespace,),
+    ):
+        turn = load_spec(text).turn
+        if turn is not None:
+            found[str(name)] = turn
+    return found
+
+
+def turn_of(conn: sa.Connection, namespace: str, collection: str) -> TurnSpec | None:
+    """The collection's turn block, or None when it has none or does not exist (live)."""
+    return turns_of(conn, namespace).get(collection)
+
+
+def turns_moved_by(conn: sa.Connection, namespace: str, operation: str) -> dict[str, TurnSpec]:
+    """The turn blocks of the namespace whose chain lists `operation`, by collection name. The
+    stored specs are filtered in SQL first, so a settlement parses only those that matter."""
+    found: dict[str, TurnSpec] = {}
+    for name, text in conn.exec_driver_sql(
+        "SELECT name,spec_json FROM collections WHERE namespace=? AND deleted_at IS NULL AND ("
+        "EXISTS (SELECT 1 FROM json_each(spec_json,'$.turn.chain.start') WHERE value=?) "
+        "OR json_extract(spec_json,'$.turn.chain.approve.operation')=? "
+        "OR json_extract(spec_json,'$.turn.chain.request_changes.operation')=?) ORDER BY name",
+        (namespace, operation, operation, operation),
+    ):
+        turn = load_spec(text).turn
+        if turn is not None and turn.moved_by(operation):
+            found[str(name)] = turn
+    return found
+
+
+def move_turn(
+    conn: sa.Connection,
+    namespace: str,
+    operation: str,
+    arguments: Mapping[str, Any],
+    agent_id: str,
+    at: datetime,
+) -> None:
+    """A settled `operation` that names a `record_id` moves that record's turn, when its
+    collection's `turn.chain` lists the operation (ADR-046). `agent_id` is the caller; its
+    pool names the approver. Runs in the transaction that settles the operation."""
+    if not isinstance(arguments.get("record_id"), str):
+        return
+    turns = turns_moved_by(conn, namespace, operation)
+    if turns:
+        pool = caller_of(conn, agent_id)["pool"]
+        approver_pool = pool if isinstance(pool, str) else None
+        waiting.record_event(conn, namespace, turns, operation, arguments, approver_pool, at)
 
 
 def _document_view(row: sa.RowMapping, records: int) -> dict[str, Any]:
@@ -602,7 +693,7 @@ def delete_collection(
             409,
         )
     at = now()
-    spec = CollectionSpec.model_validate_json(row["spec_json"])
+    spec = load_spec(row["spec_json"])
     held = (
         conn.exec_driver_sql(
             "SELECT * FROM records WHERE namespace=? AND collection=? AND holder IS NOT NULL",
@@ -1289,7 +1380,7 @@ class Records:
         row = _row(conn, context.namespace, collection)
         if row is None:
             raise OperationRejected("No such collection in this namespace", "collection_not_found")
-        spec = CollectionSpec.model_validate_json(row["spec_json"])
+        spec = load_spec(row["spec_json"])
         return spec, caller_of(conn, str(binding["agent_id"]))
 
     def _authorize_transition(
@@ -1313,7 +1404,7 @@ class Records:
         except Fault as denied:
             row = _row(conn, context.namespace, collection)
             if row is not None and _holds_collection_grant(policy, context.task_id, collection):
-                spec = CollectionSpec.model_validate_json(row["spec_json"])
+                spec = load_spec(row["spec_json"])
                 if spec.transition(name) is None:
                     raise unknown_transition(
                         conn, context.namespace, spec, collection, record_id, name
@@ -1325,7 +1416,7 @@ class Records:
         row = _row(conn, context.namespace, collection)
         if row is None:
             raise OperationRejected("No such collection in this namespace", "collection_not_found")
-        spec = CollectionSpec.model_validate_json(row["spec_json"])
+        spec = load_spec(row["spec_json"])
         return spec, caller_of(conn, str(binding["agent_id"]))
 
     @staticmethod
@@ -1855,18 +1946,23 @@ class Records:
                     new["data"] = _data(spec, {**data, **values})
                 data = new["data"]
                 assert isinstance(data, dict)
-                new["data"] = waiting.repointed(
-                    data, transition.requires_receipt.operation, transition.to, at
-                )
-            if "waiting_on" in targs or transition.to in spec.terminal:
+                if spec.turn is not None:
+                    new["data"] = waiting.repointed(
+                        spec.turn, data, transition.requires_receipt.operation, transition.to, at
+                    )
+            if spec.turn is not None:
                 # A hold or a question moves the turn; a finished item waits on no one.
                 data = new["data"]
                 assert isinstance(data, dict)
-                new["data"] = (
-                    waiting.apply(data, None, at)
-                    if transition.to in spec.terminal
-                    else waiting.hold(data, arguments, at)
-                )
+                try:
+                    new["data"] = (
+                        waiting.apply(spec.turn, data, None, at)
+                        if transition.to in spec.terminal
+                        else waiting.hold(spec.turn, data, arguments, at)
+                    )
+                except Fault as refused:
+                    # A hold names a value the block does not have: refused, nothing written.
+                    raise OperationRejected(refused.message, refused.code) from None
             write_claim(
                 conn, row, new, acquired, holder_event=actor in (row["holder"], new["holder"])
             )

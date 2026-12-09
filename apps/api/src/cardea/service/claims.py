@@ -44,8 +44,8 @@ from cardea.service.database import Fault, borrow
 from cardea.service.models import DISABLED_REQUEST_PREFIX, TriggerSpec, now
 from cardea.service.records import (
     ATTEMPT_RENEWAL_MARGIN_SECONDS,
-    CollectionSpec,
     expire,
+    load_spec,
     stamp,
 )
 
@@ -145,7 +145,7 @@ def renew_for_success(
     done = list(calls)
     renewed = 0
     for row in rows:
-        claims = CollectionSpec.model_validate_json(row["spec_json"]).claims
+        claims = load_spec(row["spec_json"]).claims
         if claims is None or not progressed(done, str(row["collection"]), str(row["record_id"])):
             continue
         _extend(conn, row, at + timedelta(seconds=claims.lease_seconds))
@@ -177,7 +177,7 @@ def sweep(kernel: "Kernel", at: datetime) -> int:
             .all()
         )
         for row in rows:
-            spec = CollectionSpec.model_validate_json(row["spec_json"])
+            spec = load_spec(row["spec_json"])
             claims = spec.claims
             exhausted = claims is not None and int(row["followups"]) >= claims.max_followups
             expire(
@@ -260,7 +260,7 @@ def followups(kernel: "Kernel", at: datetime) -> list[str]:
     woken: set[str] = set()
     for row in rows:
         holder = str(row["holder"])
-        claims = CollectionSpec.model_validate_json(row["spec_json"]).claims
+        claims = load_spec(row["spec_json"]).claims
         sent = int(row["followups"])
         if claims is None or holder in woken or sent >= claims.max_followups:
             continue

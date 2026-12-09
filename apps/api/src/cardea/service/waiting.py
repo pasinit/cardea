@@ -1,19 +1,22 @@
-"""Whose turn it is on a work item, and since when (`waiting_on`, `waiting_since`).
+"""Whose turn it is on a record, and since when (`waiting_on`, `waiting_since`), ADR-046.
 
 Two fields in the record's data, written by the kernel in the transaction of the event that
-moves the turn, so they cannot drift from it:
+moves the turn, so they cannot drift from it. Every name comes from the collection's
+`TurnSpec`; this module holds no role, collection or operation of its own:
 
-* `vcs.open_change` / `vcs.push_branch` naming the record: the reviewers still required;
-* `vcs.review` REQUEST_CHANGES: the developer; APPROVE: the next required reviewer who has
-  not approved, or the merger once all have;
-* a `records.transition` carrying `args.waiting_on`: a hold (whoever set it) or a question
-  to the owner;
-* a transition into review citing `vcs.hand_over` (a repoint): the first required reviewer;
-* a terminal state clears both.
+* an operation in `chain.start` naming the record: the approvers still required;
+* the `chain.request_changes` event: `chain.on_changes`, and the requester's approval goes;
+* the `chain.approve` event: the next required approver who has not approved, or
+  `chain.on_complete` once all have;
+* a `records.transition` carrying the `hold_argument`: a hold (whoever set it) or a question;
+* a transition into `chain.restart.to` citing one of `chain.restart.cites` (a repoint): the
+  first required approver, with the approvals cleared;
+* a terminal state clears both fields and the approvals.
 
-The required reviewers are the item's `required_reviewers` (a list of `ux`, `pe`, `tl`);
-without it the team lead is the reviewer. `waiting_since` changes only when `waiting_on`
-does. Items without the fields are "not recorded".
+The required approvers are the item's `chain.required_field` list, kept in the order of
+`turn.values` (the configuration decides who is asked first, the item only who is needed);
+without it, `chain.default_required`. `waiting_since` changes only when `waiting_on` does.
+Items without the fields are "not recorded".
 """
 
 import json
@@ -24,94 +27,123 @@ from typing import Any
 import sqlalchemy as sa
 
 from cardea.service.database import Fault
+from cardea.service.models import matches
+from cardea.service.turn_spec import EventMatch, TurnSpec
 
-WAITING_ON = ("dev", "ux", "pe", "tl", "owner", "merger")
-REVIEWERS = ("ux", "pe", "tl")
 FIELDS = ("waiting_on", "waiting_since")
-PASSED = "reviewed_by"
 
 
-def validate(value: object) -> str:
-    """The enum value, or a refusal naming the allowed ones."""
-    if not isinstance(value, str) or value not in WAITING_ON:
-        raise Fault("waiting_on_invalid", f"waiting_on must be one of {', '.join(WAITING_ON)}", 400)
+def validate(spec: TurnSpec, value: object) -> str:
+    """The turn value, or a refusal naming the allowed ones."""
+    if not isinstance(value, str) or value not in spec.values:
+        raise Fault(
+            "waiting_on_invalid", f"waiting_on must be one of {', '.join(spec.values)}", 400
+        )
     return value
 
 
-def required(data: Mapping[str, Any]) -> list[str]:
-    found = data.get("required_reviewers")
-    chosen = [r for r in REVIEWERS if isinstance(found, list) and r in found]
-    return chosen or ["tl"]
+def required(spec: TurnSpec, data: Mapping[str, Any]) -> list[str]:
+    """The approvers the item needs, in the order of `turn.values` (only values that may
+    approve); the chain's default without a list, or with one that names none."""
+    chain = spec.chain
+    if chain is None:
+        return []
+    found = data.get(chain.required_field)
+    chosen = [v for v in spec.approver_values() if isinstance(found, list) and v in found]
+    return chosen or list(chain.default_required)
 
 
-def role_of(pool: str | None) -> str | None:
-    """`dev-team.ux` -> `ux`: the role a reviewing member holds."""
-    role = pool.rsplit(".", 1)[-1] if pool else None
-    return role if role in REVIEWERS else None
+def approver_of(spec: TurnSpec, pool: str | None) -> str | None:
+    """`dev-team.ux` -> `ux`: the approver a member holds, when that value may approve."""
+    value = pool.rsplit(".", 1)[-1] if pool else None
+    return value if value in spec.approver_values() else None
+
+
+def _event(event: EventMatch, operation: str, arguments: Mapping[str, Any]) -> bool:
+    return operation == event.operation and matches(event.match, dict(arguments))
 
 
 def turn(
-    data: Mapping[str, Any], operation: str, arguments: Mapping[str, Any], role: str | None
+    spec: TurnSpec,
+    data: Mapping[str, Any],
+    operation: str,
+    arguments: Mapping[str, Any],
+    approver: str | None,
 ) -> tuple[str, list[str]] | None:
-    """The new (`waiting_on`, `reviewed_by`) after an event, or None when it moves nothing."""
-    reviewed = [r for r in data.get(PASSED, []) if r in REVIEWERS]
-    need = required(data)
-    if operation in ("vcs.open_change", "vcs.push_branch"):
-        return need[0], []
-    if operation != "vcs.review":
+    """The new (`waiting_on`, approvals) after an event, or None when it moves nothing."""
+    chain = spec.chain
+    if chain is None:
         return None
-    event = arguments.get("event")
-    if event == "REQUEST_CHANGES":
-        return "dev", [r for r in reviewed if r != role]
-    if event == "APPROVE":
-        if role in need and role not in reviewed:
-            reviewed = [*reviewed, role]
-        left = [r for r in need if r not in reviewed]
-        return (left[0] if left else "merger"), reviewed
+    found = data.get(chain.approved_field)
+    allowed = spec.approver_values()
+    approved = [v for v in found if v in allowed] if isinstance(found, list) else []
+    need = required(spec, data)
+    if operation in chain.start:
+        return need[0], []
+    if _event(chain.request_changes, operation, arguments):
+        return chain.on_changes, [v for v in approved if v != approver]
+    if _event(chain.approve, operation, arguments):
+        if approver in need and approver not in approved:
+            approved = [*approved, approver]
+        left = [v for v in need if v not in approved]
+        return (left[0] if left else chain.on_complete), approved
     return None
 
 
 def apply(
-    data: Mapping[str, Any], waiting_on: str | None, at: datetime, reviewed: list[str] | None = None
+    spec: TurnSpec,
+    data: Mapping[str, Any],
+    waiting_on: str | None,
+    at: datetime,
+    approved: list[str] | None = None,
 ) -> dict[str, Any]:
     """`data` with the new turn; `waiting_since` resets only when `waiting_on` changes.
-    `waiting_on` None clears both fields."""
+    `waiting_on` None clears both fields and the approvals."""
     new = {k: v for k, v in data.items() if k not in FIELDS}
+    chain = spec.chain
     if waiting_on is None:
-        new.pop(PASSED, None)
+        if chain is not None:
+            new.pop(chain.approved_field, None)
         return new
-    new["waiting_on"] = validate(waiting_on)
+    new["waiting_on"] = validate(spec, waiting_on)
     same = data.get("waiting_on") == waiting_on and isinstance(data.get("waiting_since"), str)
     new["waiting_since"] = data["waiting_since"] if same else at.isoformat()
-    if reviewed is not None:
-        new[PASSED] = reviewed
+    if approved is not None and chain is not None:
+        new[chain.approved_field] = approved
     return new
 
 
 def record_event(
     conn: sa.Connection,
     namespace: str,
+    turns: Mapping[str, TurnSpec],
     operation: str,
     arguments: Mapping[str, Any],
-    role: str | None,
+    pool: str | None,
     at: datetime,
 ) -> None:
-    """Move the turn of the open item an operation names by `record_id`, if any."""
+    """Move the turn of the live record an operation names by `record_id`, if its collection
+    is one of `turns` (collection name -> turn block) and its chain lists the operation.
+    `pool` is the caller's pool (`<group>.<pool>`), which names the approver."""
     record_id = arguments.get("record_id")
-    if not isinstance(record_id, str):
+    moving = {name: spec for name, spec in turns.items() if spec.moved_by(operation)}
+    if not isinstance(record_id, str) or not moving:
         return
     row = conn.exec_driver_sql(
-        "SELECT seq,state,data_json FROM records WHERE namespace=? AND record_id=? "
-        "AND collection='work'",
-        (namespace, record_id),
+        "SELECT seq,collection,state,data_json FROM records WHERE namespace=? AND record_id=? "
+        f"AND collection IN ({','.join('?' * len(moving))})",
+        (namespace, record_id, *moving),
     ).first()
-    if row is None or row[1] not in ("in_progress", "in_review", "approved"):
+    if row is None:
         return
-    data = json.loads(row[2])
-    moved = turn(data, operation, arguments, role)
+    spec = moving[row[1]]
+    if row[2] not in spec.live_states:
+        return
+    data = json.loads(row[3])
+    moved = turn(spec, data, operation, arguments, approver_of(spec, pool))
     if moved is None:
         return
-    new = apply(data, moved[0], at, moved[1])
+    new = apply(spec, data, moved[0], at, moved[1])
     if new != data:
         conn.exec_driver_sql(
             "UPDATE records SET data_json=? WHERE seq=?", (json.dumps(new), row[0])
@@ -119,31 +151,36 @@ def record_event(
 
 
 def repointed(
-    data: Mapping[str, Any], operation: str | None, to: str, at: datetime
+    spec: TurnSpec, data: Mapping[str, Any], operation: str | None, to: str, at: datetime
 ) -> dict[str, Any]:
-    """`data` after a transition into review that cites `vcs.hand_over` (a repoint): another
-    pull request is the change now, so its review starts over with the first reviewer."""
-    if operation != "vcs.hand_over" or to != "in_review":
+    """`data` after a transition into `chain.restart.to` that cites one of its operations (a
+    repoint): another change is the subject now, so its review starts over with the first
+    required approver."""
+    chain = spec.chain
+    restart = chain.restart if chain is not None else None
+    if restart is None or operation not in restart.cites or to != restart.to:
         return dict(data)
-    return apply(data, required(data)[0], at, [])
+    return apply(spec, data, required(spec, data)[0], at, [])
 
 
-def hold(data: Mapping[str, Any], arguments: Mapping[str, Any], at: datetime) -> dict[str, Any]:
-    """`data` after a transition naming `args.waiting_on` (validated); unchanged without it."""
+def hold(
+    spec: TurnSpec, data: Mapping[str, Any], arguments: Mapping[str, Any], at: datetime
+) -> dict[str, Any]:
+    """`data` after a transition naming `args.<hold_argument>` (validated); unchanged without
+    it, or when the block has no hold argument."""
     args = arguments.get("args")
-    if not isinstance(args, dict) or "waiting_on" not in args:
+    key = spec.hold_argument
+    if key is None or not isinstance(args, dict) or key not in args:
         return dict(data)
-    return apply(data, validate(args["waiting_on"]), at)
+    return apply(spec, data, validate(spec, args[key]), at)
 
 
-BOARD_STATES = ("in_progress", "in_review")
-
-
-def shown(state: object, on: object, since: object) -> dict[str, Any]:
-    """The turn as the work board shows it: only for items being worked, bad values as None."""
-    if state not in BOARD_STATES:
+def shown(spec: TurnSpec | None, state: object, on: object, since: object) -> dict[str, Any]:
+    """The turn as a board shows it: only for records in `board_states` of a collection with a
+    turn block, bad values as None."""
+    if spec is None or state not in spec.board_states:
         return {}
     return {
-        "waiting_on": on if on in WAITING_ON else None,
+        "waiting_on": on if on in spec.values else None,
         "waiting_since": since if isinstance(since, str) else None,
     }

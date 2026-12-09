@@ -52,7 +52,7 @@ from cardea.service.models import (
     now,
 )
 from cardea.service.policy import Policy
-from cardea.service.records import CollectionSpec, check_lease, expire
+from cardea.service.records import check_lease, expire, load_spec
 from cardea.service.schedule import slot_key
 from cardea.service.triggers import MemberBusy, remove, upsert
 
@@ -308,7 +308,7 @@ def _apply(
                 f"Collection {collection} does not exist in this namespace under this supervisor",
                 422,
             )
-        check_lease(collection, CollectionSpec.model_validate_json(row[1]), spec.pools)
+        check_lease(collection, load_spec(row[1]), spec.pools)
     at = now()
     old = (
         conn.exec_driver_sql(
@@ -697,7 +697,7 @@ def _finish(
         .mappings()
         .all()
     ):
-        spec = CollectionSpec.model_validate_json(row["spec_json"])
+        spec = load_spec(row["spec_json"])
         expire(conn, row, at, actor=runtime, reason="member_removed", spec=spec)
     artifact_claims.release_for_member(conn, principal, at, runtime)
     mailbox.sweep(conn, tx, runtime, at)

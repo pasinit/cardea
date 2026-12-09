@@ -1113,6 +1113,55 @@ def call(transition: str) -> str:
     return f'records.transition with collection "work" and transition "{transition}"'
 
 
+def work_turn() -> dict[str, Any]:
+    """The `work` collection's turn block (ADR-046): this team's process as data.
+
+    The kernel holds none of it. Items wait on a developer, a reviewer, the owner or the
+    merger; a push or a review moves the turn along the required reviewers (the item's
+    `required_reviewers`, else the team lead; only the UX designer, the principal engineer
+    and the team lead can be one); a team lead, a principal engineer or a UX designer left
+    waiting is reminded hourly; the owner approves mocks.
+    """
+    return {
+        "values": ["dev", "ux", "pe", "tl", "owner", "merger"],
+        "live_states": ["in_progress", "in_review", "approved"],
+        "board_states": ["in_progress", "in_review"],
+        "hold_argument": "waiting_on",
+        "chain": {
+            "required_field": "required_reviewers",
+            "default_required": ["tl"],
+            "approvers": ["ux", "pe", "tl"],
+            "approved_field": "reviewed_by",
+            "approver": "pool_suffix",
+            "start": ["vcs.open_change", "vcs.push_branch"],
+            "approve": {"operation": "vcs.review", "match": {"/event": "APPROVE"}},
+            "request_changes": {
+                "operation": "vcs.review",
+                "match": {"/event": "REQUEST_CHANGES"},
+            },
+            "on_changes": "dev",
+            "on_complete": "merger",
+            "restart": {"to": "in_review", "cites": ["vcs.hand_over"]},
+        },
+        "reminders": {
+            "pools": {"tl": "tl", "pe": "pe", "ux": "ux"},
+            "every_seconds": 3600,
+            "max": 6,
+        },
+        "owner": {
+            "value": "owner",
+            "hand_to": "tl",
+            "decisions_collection": "decisions",
+            "approval": {
+                "label": "mock",
+                "version_field": "mock_version",
+                "url_field": "mock_url",
+                "title_pattern": "\\bmock v(\\d+)\\b",
+            },
+        },
+    }
+
+
 def work_collection(host: dict[str, Any]) -> dict[str, Any]:
     namespace, group, supervisor, _ = _names(host)
     return {
@@ -1153,6 +1202,7 @@ def work_collection(host: dict[str, Any]) -> dict[str, Any]:
             "initial": "open",
             "terminal": ["done", "cancelled"],
             "transitions": work_transitions(group),
+            "turn": work_turn(),
         },
     }
 
