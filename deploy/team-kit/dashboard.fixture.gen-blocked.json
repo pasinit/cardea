@@ -1,0 +1,4578 @@
+{
+  "schema_version": "0.2",
+  "group": "billing-team",
+  "namespace": "billing",
+  "state": "active",
+  "generation": 3,
+  "observed_generation": 3,
+  "as_of": "2026-12-01T14:30:00+00:00",
+  "cursor": 7410,
+  "pools": [
+    {
+      "name": "pm",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "billing-team.pm.0",
+          "pool": "pm",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T11:30:00+00:00"
+          },
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "tl",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "billing-team.tl.0",
+          "pool": "tl",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "99e0e3fe-72f6-4db8-98ed-7d5a5611ceb4",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T13:55:00+00:00"
+          },
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "dev",
+      "replicas": 2,
+      "members": [
+        {
+          "principal_id": "billing-team.dev.0",
+          "pool": "dev",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+          "last_run": {
+            "task_id": "b438ae14-eb64-4e7f-815f-249364e9a58e",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T14:17:00+00:00"
+          },
+          "claims": [
+            "work/rec-a412dcfa0a08fb37a753db71785592c7",
+            "work/rec-882b1b57bcb55f5917319fddd7185c4b"
+          ],
+          "claims_truncated": 0
+        },
+        {
+          "principal_id": "billing-team.dev.1",
+          "pool": "dev",
+          "ordinal": 1,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "75012033-c19b-4f4d-919f-ae67c0b21b04",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T13:48:00+00:00"
+          },
+          "claims": [
+            "work/rec-47470d48ea24501f153b0b5ae0f28758",
+            "work/rec-cfa43813b3a7330bd4d1dae17dab60e2"
+          ],
+          "claims_truncated": 0
+        }
+      ]
+    },
+    {
+      "name": "pe",
+      "replicas": 1,
+      "members": [
+        {
+          "principal_id": "billing-team.pe.0",
+          "pool": "pe",
+          "ordinal": 0,
+          "state": "active",
+          "disabled": false,
+          "active_task_id": null,
+          "last_run": {
+            "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "finished_at": "2026-12-01T14:10:00+00:00"
+          },
+          "claims": [],
+          "claims_truncated": 0
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "name": "work",
+      "status": "ok",
+      "by_state": {
+        "in_review": 3,
+        "in_progress": 1,
+        "open": 4,
+        "done": 9
+      },
+      "total": 17,
+      "claimed": [
+        {
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7",
+          "title": "Reconcile partial refunds in the ledger export",
+          "state": "in_review",
+          "holder": "billing-team.dev.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-29T14:30:00+00:00",
+          "age_seconds": 172800,
+          "lease_expires_at": "2026-12-01T16:22:00+00:00",
+          "updated_at": "2026-11-30T20:30:00+00:00",
+          "waiting_on": "pe",
+          "waiting_since": "2026-11-30T20:30:00+00:00"
+        },
+        {
+          "record_id": "rec-47470d48ea24501f153b0b5ae0f28758",
+          "title": "Invoice PDF: the tax line wraps on A4",
+          "state": "in_review",
+          "holder": "billing-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-30T18:30:00+00:00",
+          "age_seconds": 72000,
+          "lease_expires_at": "2026-12-01T14:51:00+00:00",
+          "updated_at": "2026-11-30T21:30:00+00:00",
+          "waiting_on": "tl",
+          "waiting_since": "2026-11-30T21:30:00+00:00"
+        },
+        {
+          "record_id": "rec-882b1b57bcb55f5917319fddd7185c4b",
+          "title": "Webhook retries for failed payouts",
+          "state": "in_progress",
+          "holder": "billing-team.dev.0",
+          "claim_epoch": 1,
+          "claimed_at": "2026-12-01T11:30:00+00:00",
+          "age_seconds": 10800,
+          "lease_expires_at": "2026-12-01T15:13:00+00:00",
+          "updated_at": "2026-12-01T14:21:00+00:00",
+          "waiting_on": "dev",
+          "waiting_since": "2026-12-01T14:05:00+00:00"
+        },
+        {
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2",
+          "title": "Statement email: localise the footer",
+          "state": "in_review",
+          "holder": "billing-team.dev.1",
+          "claim_epoch": 1,
+          "claimed_at": "2026-11-30T12:30:00+00:00",
+          "age_seconds": 93600,
+          "lease_expires_at": "2026-12-01T15:05:00+00:00",
+          "updated_at": "2026-11-30T18:30:00+00:00",
+          "waiting_on": "pe",
+          "waiting_since": "2026-11-30T18:30:00+00:00"
+        }
+      ],
+      "truncated": 0
+    },
+    {
+      "name": "decisions",
+      "status": "ok",
+      "by_state": {
+        "null": 12
+      },
+      "total": 12,
+      "claimed": [],
+      "truncated": 0
+    }
+  ],
+  "mailbox": {
+    "addresses": [
+      {
+        "address": "billing-team.dev",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 120
+      },
+      {
+        "address": "billing-team.pe",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 64
+      },
+      {
+        "address": "billing-team.tl",
+        "pending": 0,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 212
+      }
+    ],
+    "truncated": 0
+  },
+  "supervisor_mail": {
+    "unanswered": 17,
+    "oldest_at": "2026-11-30T21:20:00+00:00",
+    "items": [
+      {
+        "message_id": "75c64958-52a5-4526-b61f-be0f26801e31",
+        "from": "billing-team.dev.1",
+        "sent_at": "2026-11-30T21:20:00+00:00",
+        "preview": "Invoice PDF is ready for review; the A4 tax line now fits on two lines."
+      },
+      {
+        "message_id": "fffa8084-0e81-4e6e-b77f-8444c05076ed",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-11-30T21:55:00+00:00",
+        "preview": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "7fe21fed-a37e-4a76-b566-8dbba2646915",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-11-30T23:55:00+00:00",
+        "preview": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "de425a48-1ffc-4f7d-b4b9-4ebd43889ecf",
+        "from": "billing-team.pe.0",
+        "sent_at": "2026-12-01T01:50:00+00:00",
+        "preview": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+      },
+      {
+        "message_id": "732eead5-78c9-4bf9-876a-c3d4248d63dd",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-12-01T01:55:00+00:00",
+        "preview": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "47904d31-93ea-4190-b9e3-5f54dae4ccdb",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-12-01T03:55:00+00:00",
+        "preview": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "5a94bbce-5f65-48fc-8236-0894de9c9fb8",
+        "from": "billing-team.pe.0",
+        "sent_at": "2026-12-01T04:55:00+00:00",
+        "preview": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+      },
+      {
+        "message_id": "e846b22a-4a45-4245-9141-40a189c43e3a",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-12-01T05:55:00+00:00",
+        "preview": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "dc26e55a-7f2b-4229-921d-d91366bb21a8",
+        "from": "billing-team.tl.0",
+        "sent_at": "2026-12-01T07:55:00+00:00",
+        "preview": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+      },
+      {
+        "message_id": "e2b7e5ee-4558-4466-9ac0-31484e25e456",
+        "from": "billing-team.pe.0",
+        "sent_at": "2026-12-01T08:00:00+00:00",
+        "preview": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+      }
+    ]
+  },
+  "approvals": {
+    "items": [],
+    "truncated": 0
+  },
+  "spend": {
+    "accounts": [
+      {
+        "account": "group",
+        "usd": 30.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 12.4,
+        "runs": 100,
+        "used_runs": 41
+      },
+      {
+        "account": "pool:pe",
+        "usd": 10.0,
+        "window": "day",
+        "window_ends_at": "2026-12-02T00:00:00+00:00",
+        "used_usd": 6.1,
+        "runs": null,
+        "used_runs": null
+      }
+    ],
+    "expectations": [
+      {
+        "pool": "pe",
+        "window_key": "2026-11-30",
+        "outcome": "missed",
+        "observed": 0,
+        "reported_at": "2026-12-01T00:00:00+00:00"
+      }
+    ],
+    "expectations_truncated": 0
+  },
+  "journal": {
+    "events": [
+      {
+        "cursor": 7410,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "work/rec-47470d48ea24501f153b0b5ae0f28758",
+        "at": "2026-12-01T14:29:36+00:00"
+      },
+      {
+        "cursor": 7409,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.tl.0",
+        "task_id": "99e0e3fe-72f6-4db8-98ed-7d5a5611ceb4",
+        "subject": "billing-team.dev",
+        "at": "2026-12-01T14:27:07+00:00"
+      },
+      {
+        "cursor": 7408,
+        "type": "cardea.mailbox.delivered",
+        "producer_id": "billing-team.dev.0",
+        "task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+        "subject": "billing-team.pm",
+        "at": "2026-12-01T14:26:34+00:00"
+      },
+      {
+        "cursor": 7407,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "billing-team.dev",
+        "at": "2026-12-01T14:25:24+00:00"
+      },
+      {
+        "cursor": 7406,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "work/rec-a412dcfa0a08fb37a753db71785592c7",
+        "at": "2026-12-01T14:23:43+00:00"
+      },
+      {
+        "cursor": 7405,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pe.0",
+        "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+        "subject": "work/rec-47470d48ea24501f153b0b5ae0f28758",
+        "at": "2026-12-01T14:21:55+00:00"
+      },
+      {
+        "cursor": 7404,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "billing-team.pm",
+        "at": "2026-12-01T14:20:21+00:00"
+      },
+      {
+        "cursor": 7403,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.dev.0",
+        "task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+        "subject": "work/rec-882b1b57bcb55f5917319fddd7185c4b",
+        "at": "2026-12-01T14:19:04+00:00"
+      },
+      {
+        "cursor": 7402,
+        "type": "cardea.mailbox.delivered",
+        "producer_id": "billing-team.dev.0",
+        "task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+        "subject": "billing-team.pe",
+        "at": "2026-12-01T14:16:30+00:00"
+      },
+      {
+        "cursor": 7401,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "work/rec-882b1b57bcb55f5917319fddd7185c4b",
+        "at": "2026-12-01T14:16:03+00:00"
+      },
+      {
+        "cursor": 7400,
+        "type": "cardea.mailbox.delivered",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "billing-team.pm",
+        "at": "2026-12-01T14:14:34+00:00"
+      },
+      {
+        "cursor": 7399,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "billing-team.dev",
+        "at": "2026-12-01T14:11:46+00:00"
+      },
+      {
+        "cursor": 7398,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.dev.0",
+        "task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+        "subject": "billing-team.pe",
+        "at": "2026-12-01T14:10:06+00:00"
+      },
+      {
+        "cursor": 7397,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.pe.0",
+        "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+        "subject": "billing-team.dev",
+        "at": "2026-12-01T14:08:33+00:00"
+      },
+      {
+        "cursor": 7396,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.dev.1",
+        "task_id": "75012033-c19b-4f4d-919f-ae67c0b21b04",
+        "subject": "billing-team.tl",
+        "at": "2026-12-01T14:06:09+00:00"
+      },
+      {
+        "cursor": 7395,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "work/rec-cfa43813b3a7330bd4d1dae17dab60e2",
+        "at": "2026-12-01T14:03:12+00:00"
+      },
+      {
+        "cursor": 7394,
+        "type": "cardea.mailbox.delivered",
+        "producer_id": "billing-team.pe.0",
+        "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+        "subject": "billing-team.tl",
+        "at": "2026-12-01T14:01:37+00:00"
+      },
+      {
+        "cursor": 7393,
+        "type": "cardea.mailbox.sent",
+        "producer_id": "billing-team.pe.0",
+        "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+        "subject": "billing-team.pe",
+        "at": "2026-12-01T14:00:19+00:00"
+      },
+      {
+        "cursor": 7392,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.dev.1",
+        "task_id": "75012033-c19b-4f4d-919f-ae67c0b21b04",
+        "subject": "work/rec-a412dcfa0a08fb37a753db71785592c7",
+        "at": "2026-12-01T13:57:31+00:00"
+      },
+      {
+        "cursor": 7391,
+        "type": "cardea.record.transitioned",
+        "producer_id": "billing-team.pm.0",
+        "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+        "subject": "work/rec-cfa43813b3a7330bd4d1dae17dab60e2",
+        "at": "2026-12-01T13:55:14+00:00"
+      }
+    ],
+    "truncated": 7190
+  },
+  "fixture": {
+    "mail": [
+      {
+        "message_id": "9a14a1a2-2b72-462b-b5ff-93adc2892134",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T14:10:00+00:00",
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "2330767f-0686-42e4-8ba3-d603b8544473",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T13:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "bff6be81-1fc1-4b76-9839-013e3b7fb532",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "e76eba11-06ad-4489-8a4c-695d21b13880",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pm.0",
+          "role": "pm"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": null,
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:25:00+00:00",
+        "parts": [
+          {
+            "text": "PM status: both open reviews wait on the principal engineer; nothing new filed, the queue is healthy."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "5724085f-1906-43c8-87c1-8df6cf2896b4",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T11:05:00+00:00",
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "cf318b65-977f-49fb-9e0f-04fa4593ab1e",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T09:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "ce817fc3-c04a-4c31-b1be-cbc348bfd701",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": null,
+        "about_message_id": null,
+        "sent_at": "2026-12-01T08:30:00+00:00",
+        "parts": [
+          {
+            "text": "Can you check the repository token's permissions for this team? Approvals and reads of pull requests are refused on this host, and every review waits on it."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "e2b7e5ee-4558-4466-9ac0-31484e25e456",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T08:00:00+00:00",
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "dc26e55a-7f2b-4229-921d-d91366bb21a8",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T07:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "e846b22a-4a45-4245-9141-40a189c43e3a",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T05:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "5a94bbce-5f65-48fc-8236-0894de9c9fb8",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T04:55:00+00:00",
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "47904d31-93ea-4190-b9e3-5f54dae4ccdb",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T03:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "732eead5-78c9-4bf9-876a-c3d4248d63dd",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T01:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "de425a48-1ffc-4f7d-b4b9-4ebd43889ecf",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.pe.0",
+          "role": "pe"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-12-01T01:50:00+00:00",
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "7fe21fed-a37e-4a76-b566-8dbba2646915",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-30T23:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "fffa8084-0e81-4e6e-b77f-8444c05076ed",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.tl.0",
+          "role": "tl"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-30T21:55:00+00:00",
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      },
+      {
+        "message_id": "75c64958-52a5-4526-b61f-be0f26801e31",
+        "kind": "message",
+        "from": {
+          "address": "billing-team.dev.1",
+          "role": "dev"
+        },
+        "to": {
+          "address": "owner",
+          "role": "supervisor",
+          "kind": "instance"
+        },
+        "item": {
+          "collection": "work",
+          "record_id": "rec-47470d48ea24501f153b0b5ae0f28758"
+        },
+        "about_message_id": null,
+        "sent_at": "2026-11-30T21:20:00+00:00",
+        "parts": [
+          {
+            "text": "Invoice PDF is ready for review; the A4 tax line now fits on two lines."
+          }
+        ],
+        "deliveries": {
+          "consumed": 1
+        }
+      }
+    ],
+    "members": {
+      "billing-team.pm.0": {
+        "permissions": [
+          {
+            "operation": "records:work",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.tl",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "web.fetch",
+            "allowed": true,
+            "reason": null
+          }
+        ],
+        "permissions_truncated": 0,
+        "memory": {
+          "version": 7,
+          "archive_bytes": 62075,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "roadmap.md",
+              "bytes": 150,
+              "changed_at": "2026-12-01T02:19:00+00:00",
+              "text": "# This cycle\n1. Checkout reliability (webhook retries, idempotency keys)\n2. Localisation: ja-JP, ar, de-DE\n3. Accessibility pass on the order summary\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "d8bc5639-4ffe-494a-8b33-420e7b9186d1",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:22:00+00:00",
+            "updated_at": "2026-12-01T11:30:00+00:00",
+            "cost_usd": 2.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9796744a-5636-4c52-aaae-b4bd2dcc246a",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:09:00+00:00",
+            "updated_at": "2026-12-01T10:39:00+00:00",
+            "cost_usd": 2.18,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "3c1b176d-e0b2-46cf-8a09-69034ddd21c9",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:38:00+00:00",
+            "updated_at": "2026-12-01T08:56:00+00:00",
+            "cost_usd": 0.44,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "1a3dee55-44ed-4dca-b141-3c90d333fccd",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:50:00+00:00",
+            "updated_at": "2026-12-01T07:15:00+00:00",
+            "cost_usd": 0.92,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "162a0475-4276-42f4-b7a0-3e95a93a8862",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:12:00+00:00",
+            "updated_at": "2026-12-01T05:30:00+00:00",
+            "cost_usd": 2.8,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "862d50af-a180-45f3-9dea-94e66a8ca493",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:08:00+00:00",
+            "updated_at": "2026-12-01T03:37:00+00:00",
+            "cost_usd": 0.63,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6c43f280-280c-46a8-9530-908ce806facb",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:08:00+00:00",
+            "updated_at": "2026-12-01T02:40:00+00:00",
+            "cost_usd": 0.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "555a3a2d-1151-4f72-86de-aca19fec99d1",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:31:00+00:00",
+            "updated_at": "2026-12-01T01:44:00+00:00",
+            "cost_usd": 1.96,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "e5f674f7-7f85-4f2d-89df-e31d83ed23ba",
+            "member": "billing-team.pm.0",
+            "pool": "pm",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T00:21:00+00:00",
+            "updated_at": "2026-12-01T00:43:00+00:00",
+            "cost_usd": 2.76,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "billing-team.tl.0": {
+        "permissions": [
+          {
+            "operation": "repo:app",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "records:work",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "env.try",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.tl",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.pe",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.ux",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "vcs.merge",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "groups.manage",
+            "allowed": false,
+            "reason": "not_granted"
+          },
+          {
+            "operation": "mail:billing-team.dev",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.pm",
+            "allowed": true,
+            "reason": null
+          }
+        ],
+        "permissions_truncated": 0,
+        "memory": {
+          "version": 50,
+          "archive_bytes": 132380,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "triage.md",
+              "bytes": 135,
+              "changed_at": "2026-12-01T01:48:00+00:00",
+              "text": "Triage rules: bugs with customer impact first; split anything over a day of work; never assign two devs to the same file in one cycle.\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "99e0e3fe-72f6-4db8-98ed-7d5a5611ceb4",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:52:00+00:00",
+            "updated_at": "2026-12-01T13:55:00+00:00",
+            "cost_usd": 0.5,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "45378c0b-ec67-4239-9acc-733d1406e462",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:40:00+00:00",
+            "updated_at": "2026-12-01T13:05:00+00:00",
+            "cost_usd": 2.63,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "db48e891-e3ea-4f08-8800-eaffba46be0e",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:32:00+00:00",
+            "updated_at": "2026-12-01T11:38:00+00:00",
+            "cost_usd": 1.05,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "98eac43e-b2d4-44af-9f6c-ac5b1495c08c",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:25:00+00:00",
+            "updated_at": "2026-12-01T11:01:00+00:00",
+            "cost_usd": 2.79,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7a789b5c-4a95-46e1-b361-395a062ea717",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "cancelled",
+            "outcome": "cancelled",
+            "failure_code": null,
+            "created_at": "2026-12-01T09:01:00+00:00",
+            "updated_at": "2026-12-01T09:43:00+00:00",
+            "cost_usd": 1.14,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7c363ce0-edb0-4f0e-853d-b08e40cbd4c4",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:45:00+00:00",
+            "updated_at": "2026-12-01T08:07:00+00:00",
+            "cost_usd": 1.73,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "70036711-38f4-4dcb-abf4-717bedf4e3eb",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:56:00+00:00",
+            "updated_at": "2026-12-01T06:12:00+00:00",
+            "cost_usd": 0.38,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "17468b01-8600-4f7a-a179-aa53dd28a52c",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:29:00+00:00",
+            "updated_at": "2026-12-01T04:48:00+00:00",
+            "cost_usd": 0.59,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "a1685182-63cd-44ea-89de-9c7c4ccdfabb",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:35:00+00:00",
+            "updated_at": "2026-12-01T03:08:00+00:00",
+            "cost_usd": 2.37,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "73135f2a-ff07-4b0b-81ef-b2bb8729d3a8",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:30:00+00:00",
+            "updated_at": "2026-12-01T02:03:00+00:00",
+            "cost_usd": 0.45,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "7ac88f07-8713-43af-9f2a-2d24bd5913c5",
+            "member": "billing-team.tl.0",
+            "pool": "tl",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:58:00+00:00",
+            "updated_at": "2026-12-01T00:13:00+00:00",
+            "cost_usd": 0.94,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "billing-team.dev.0": {
+        "permissions": [
+          {
+            "operation": "repo:app",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "records:work",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "env.try",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.tl",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.pe",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.ux",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "vcs.merge",
+            "allowed": false,
+            "reason": "not_granted"
+          },
+          {
+            "operation": "groups.manage",
+            "allowed": false,
+            "reason": "not_granted"
+          }
+        ],
+        "permissions_truncated": 0,
+        "memory": {
+          "version": 52,
+          "archive_bytes": 167299,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "notes.md",
+              "bytes": 200,
+              "changed_at": "2026-11-30T04:02:00+00:00",
+              "text": "# Lessons\n- Run `make check` before pushing; the PE rejects red changes.\n- The payments tests need the sandbox clock; use the fixture, not sleep().\n- Ask the UX pool before changing any visible copy.\n",
+              "truncated": false
+            },
+            {
+              "name": "open-questions.md",
+              "bytes": 49,
+              "changed_at": "2026-11-29T21:40:00+00:00",
+              "text": "- Is the refunds API v2 already live in staging?\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "c5ba4c44-69af-4b98-9653-d6c20012e9f2",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "running",
+            "outcome": null,
+            "failure_code": null,
+            "created_at": "2026-12-01T14:21:00+00:00",
+            "updated_at": "2026-12-01T14:30:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 1.59,
+            "reservation": "reserved"
+          },
+          {
+            "task_id": "b438ae14-eb64-4e7f-815f-249364e9a58e",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T14:02:00+00:00",
+            "updated_at": "2026-12-01T14:17:00+00:00",
+            "cost_usd": 0.86,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "da21ab85-0ae5-43e7-9459-692837e85372",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:16:00+00:00",
+            "updated_at": "2026-12-01T12:27:00+00:00",
+            "cost_usd": 0.1,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6c02c164-27e8-40d2-805f-625cc9368643",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:59:00+00:00",
+            "updated_at": "2026-12-01T11:25:00+00:00",
+            "cost_usd": 0.75,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "22bcb454-f229-454b-8654-99e30bbbf419",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:51:00+00:00",
+            "updated_at": "2026-12-01T09:30:00+00:00",
+            "cost_usd": 0.35,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "f6d83807-5da8-46d0-9946-2f8072f2cf41",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:05:00+00:00",
+            "updated_at": "2026-12-01T08:21:00+00:00",
+            "cost_usd": 2.88,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "f23d868e-9a4b-40b5-bc7e-c4b5d330b057",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:37:00+00:00",
+            "updated_at": "2026-12-01T07:17:00+00:00",
+            "cost_usd": 1.21,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "c53e2d57-badc-4f31-922d-82f8f6058cdb",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:35:00+00:00",
+            "updated_at": "2026-12-01T05:53:00+00:00",
+            "cost_usd": 0.17,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "a7173fd2-2e5d-4ef5-8c73-f5f541ac0df7",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:51:00+00:00",
+            "updated_at": "2026-12-01T04:07:00+00:00",
+            "cost_usd": 1.28,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "a9352caa-9f97-48f8-bf53-50dc519bc31a",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:52:00+00:00",
+            "updated_at": "2026-12-01T03:22:00+00:00",
+            "cost_usd": 2.87,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0b3bbdd7-46fd-4d58-9758-34a54e9eefb6",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:22:00+00:00",
+            "updated_at": "2026-12-01T01:49:00+00:00",
+            "cost_usd": 2.82,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "73f00481-0682-4ed7-baf0-cc4252c479e4",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T23:40:00+00:00",
+            "updated_at": "2026-12-01T00:11:00+00:00",
+            "cost_usd": 1.47,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "61150a97-e230-40e4-bc1f-c4248451d747",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T22:35:00+00:00",
+            "updated_at": "2026-11-30T22:44:00+00:00",
+            "cost_usd": 1.47,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "773ffb2e-edee-44f5-b43b-d2fbdcf8d9ee",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T21:36:00+00:00",
+            "updated_at": "2026-11-30T22:15:00+00:00",
+            "cost_usd": 0.49,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "84db7048-c32b-422d-85a1-b57704867025",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T19:51:00+00:00",
+            "updated_at": "2026-11-30T20:01:00+00:00",
+            "cost_usd": 2.84,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b4e76e44-f9b9-481d-8258-59ad5725d872",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-11-30T18:03:00+00:00",
+            "updated_at": "2026-11-30T18:24:00+00:00",
+            "cost_usd": null,
+            "reserved_usd": 0.52,
+            "reservation": "unknown"
+          },
+          {
+            "task_id": "77fc1c02-aa6c-464f-938b-6a9dae781697",
+            "member": "billing-team.dev.0",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-11-30T16:23:00+00:00",
+            "updated_at": "2026-11-30T16:43:00+00:00",
+            "cost_usd": 1.92,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "billing-team.dev.1": {
+        "permissions": [
+          {
+            "operation": "repo:app",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "records:work",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "env.try",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.tl",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.pe",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.ux",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "vcs.merge",
+            "allowed": false,
+            "reason": "not_granted"
+          },
+          {
+            "operation": "groups.manage",
+            "allowed": false,
+            "reason": "not_granted"
+          }
+        ],
+        "permissions_truncated": 0,
+        "memory": {
+          "version": 18,
+          "archive_bytes": 76354,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "notes.md",
+              "bytes": 200,
+              "changed_at": "2026-11-30T06:34:00+00:00",
+              "text": "# Lessons\n- Run `make check` before pushing; the PE rejects red changes.\n- The payments tests need the sandbox clock; use the fixture, not sleep().\n- Ask the UX pool before changing any visible copy.\n",
+              "truncated": false
+            },
+            {
+              "name": "open-questions.md",
+              "bytes": 49,
+              "changed_at": "2026-11-29T10:54:00+00:00",
+              "text": "- Is the refunds API v2 already live in staging?\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "75012033-c19b-4f4d-919f-ae67c0b21b04",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:22:00+00:00",
+            "updated_at": "2026-12-01T13:48:00+00:00",
+            "cost_usd": 0.94,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "f8f45ba2-70c7-4117-bb65-c8392120f981",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:15:00+00:00",
+            "updated_at": "2026-12-01T12:19:00+00:00",
+            "cost_usd": 2.56,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "5f5f586c-ff0b-4560-a176-6052c637d5dd",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:04:00+00:00",
+            "updated_at": "2026-12-01T11:10:00+00:00",
+            "cost_usd": 2.37,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "47233eac-0cb4-432e-ad5f-bac76ddc4e0b",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T09:18:00+00:00",
+            "updated_at": "2026-12-01T09:42:00+00:00",
+            "cost_usd": 1.32,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "8c85868a-87ff-4fbf-b453-fda2f479e113",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:44:00+00:00",
+            "updated_at": "2026-12-01T09:02:00+00:00",
+            "cost_usd": 2.48,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9254493b-ad44-44ff-8650-a7f86ebd7648",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:36:00+00:00",
+            "updated_at": "2026-12-01T07:14:00+00:00",
+            "cost_usd": 0.89,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "6e228290-e3e1-47fb-9113-e8a0d9ee1964",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:49:00+00:00",
+            "updated_at": "2026-12-01T06:08:00+00:00",
+            "cost_usd": 0.08,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "80584081-b953-439a-95bc-5500fc1bd269",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T04:51:00+00:00",
+            "updated_at": "2026-12-01T05:08:00+00:00",
+            "cost_usd": 0.34,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "842bf54f-eb69-46c9-ba21-b3e4d12699a6",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "failed",
+            "outcome": "failed",
+            "failure_code": "check_failed",
+            "created_at": "2026-12-01T02:47:00+00:00",
+            "updated_at": "2026-12-01T03:20:00+00:00",
+            "cost_usd": 0.34,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "1bb99ba1-4ff5-4e82-89dc-c66021e29b34",
+            "member": "billing-team.dev.1",
+            "pool": "dev",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T01:21:00+00:00",
+            "updated_at": "2026-12-01T01:54:00+00:00",
+            "cost_usd": 0.61,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      },
+      "billing-team.pe.0": {
+        "permissions": [
+          {
+            "operation": "repo:app",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "records:work",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "env.try",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.tl",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.pe",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "mail:billing-team.ux",
+            "allowed": true,
+            "reason": null
+          },
+          {
+            "operation": "vcs.merge",
+            "allowed": false,
+            "reason": "not_granted"
+          },
+          {
+            "operation": "groups.manage",
+            "allowed": false,
+            "reason": "not_granted"
+          }
+        ],
+        "permissions_truncated": 0,
+        "memory": {
+          "version": 19,
+          "archive_bytes": 205756,
+          "limit_bytes": 1048576,
+          "files": [
+            {
+              "name": "review-checklist.md",
+              "bytes": 51,
+              "changed_at": "2026-11-30T05:22:00+00:00",
+              "text": "- Tests for every new branch\n- No new global state\n",
+              "truncated": false
+            }
+          ]
+        },
+        "runs": [
+          {
+            "task_id": "df16af69-0c35-4b32-b8d2-7d77e55d79c6",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T13:30:00+00:00",
+            "updated_at": "2026-12-01T14:10:00+00:00",
+            "cost_usd": 1.43,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "4e10d31d-afa6-41eb-85c4-808aad5a42ed",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T12:26:00+00:00",
+            "updated_at": "2026-12-01T12:32:00+00:00",
+            "cost_usd": 0.77,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b6e28d06-ca0a-4395-8f68-e6372d039e23",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T11:13:00+00:00",
+            "updated_at": "2026-12-01T11:55:00+00:00",
+            "cost_usd": 1.34,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "cc063fac-eefb-4373-9ee0-8a601d216101",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T10:21:00+00:00",
+            "updated_at": "2026-12-01T10:38:00+00:00",
+            "cost_usd": 1.42,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b25597b6-8be5-4506-8eb0-0c172abf69b7",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:55:00+00:00",
+            "updated_at": "2026-12-01T09:13:00+00:00",
+            "cost_usd": 1.67,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "b6122eae-25a6-4f14-b8db-9079e1201685",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:35:00+00:00",
+            "updated_at": "2026-12-01T08:44:00+00:00",
+            "cost_usd": 2.59,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ced11bc3-f8a6-4d6a-bbaf-f37f9ba749ec",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T08:15:00+00:00",
+            "updated_at": "2026-12-01T08:20:00+00:00",
+            "cost_usd": 2.38,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "19c975e5-7bed-4847-8657-1c6b57788a45",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T07:17:00+00:00",
+            "updated_at": "2026-12-01T07:37:00+00:00",
+            "cost_usd": 2.21,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "ff991864-52ba-4058-953a-755c57562b14",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T06:45:00+00:00",
+            "updated_at": "2026-12-01T07:04:00+00:00",
+            "cost_usd": 2.29,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "704d2305-a77a-4058-ae45-ee74ceea70f6",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T05:08:00+00:00",
+            "updated_at": "2026-12-01T05:44:00+00:00",
+            "cost_usd": 0.86,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "0752bc53-181e-435b-9bca-4bea3f01d6b7",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T03:56:00+00:00",
+            "updated_at": "2026-12-01T04:25:00+00:00",
+            "cost_usd": 2.09,
+            "reserved_usd": null,
+            "reservation": "settled"
+          },
+          {
+            "task_id": "9649215c-f952-48a5-b206-08484f8c0be5",
+            "member": "billing-team.pe.0",
+            "pool": "pe",
+            "state": "succeeded",
+            "outcome": "succeeded",
+            "failure_code": null,
+            "created_at": "2026-12-01T02:27:00+00:00",
+            "updated_at": "2026-12-01T02:53:00+00:00",
+            "cost_usd": 1.16,
+            "reserved_usd": null,
+            "reservation": "settled"
+          }
+        ]
+      }
+    },
+    "calls": {
+      "d8bc5639-4ffe-494a-8b33-420e7b9186d1": [
+        {
+          "operation_id": "5bf778e8-6c18-4a09-9269-de3d6563b342",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:28:00+00:00",
+          "updated_at": "2026-12-01T11:28:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8b76b74e-64e7-4c67-a194-5b17bac24ccf",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:26:00+00:00",
+          "updated_at": "2026-12-01T11:26:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a2b22a0f-4da5-40be-8724-194890656204",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:24:00+00:00",
+          "updated_at": "2026-12-01T11:24:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "9796744a-5636-4c52-aaae-b4bd2dcc246a": [
+        {
+          "operation_id": "581c926c-353d-47af-b647-d18044041cc7",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T10:34:00+00:00",
+          "updated_at": "2026-12-01T10:34:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2ab7bfc6-8f20-4a84-b602-c9e054e478aa",
+          "tool": "vcs.review",
+          "state": "failed",
+          "created_at": "2026-12-01T10:29:00+00:00",
+          "updated_at": "2026-12-01T10:29:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "196daa53-c511-41c8-8ec7-ef7a71a73ec7",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T10:24:00+00:00",
+          "updated_at": "2026-12-01T10:24:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4a134927-a947-4b30-b083-5ae3572d3134",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T10:19:00+00:00",
+          "updated_at": "2026-12-01T10:19:01+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "83335b84-4f50-41b2-8572-3003d522fda1",
+          "tool": "records.claim",
+          "state": "succeeded",
+          "created_at": "2026-12-01T10:14:00+00:00",
+          "updated_at": "2026-12-01T10:14:01+00:00",
+          "arguments": "{\"collection\": \"work\", \"record_id\": \"rec-…\"}",
+          "result": "claimed, epoch 2",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "3c1b176d-e0b2-46cf-8a09-69034ddd21c9": [
+        {
+          "operation_id": "02ed32d7-80e7-42d2-be40-1677e25d0b20",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:54:12+00:00",
+          "updated_at": "2026-12-01T08:54:13+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a8032f12-5542-46c9-868f-9d21b30a6e9b",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T08:52:24+00:00",
+          "updated_at": "2026-12-01T08:52:25+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "5a7cc06e-f6d4-4922-a06f-ceb189fb6e7f",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:50:36+00:00",
+          "updated_at": "2026-12-01T08:50:37+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0aa236a0-7c23-45bd-8d4a-feb95ab4afdd",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:48:48+00:00",
+          "updated_at": "2026-12-01T08:48:49+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "be3f3dd8-ec97-41fe-a16b-4c6e896a13bc",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T08:47:00+00:00",
+          "updated_at": "2026-12-01T08:47:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "9914017f-bbf9-4936-b35f-e01053faaa55",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:45:12+00:00",
+          "updated_at": "2026-12-01T08:45:13+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cbeaf8ad-d6ff-40bc-a083-6e3c3f1b3a06",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:43:24+00:00",
+          "updated_at": "2026-12-01T08:43:25+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2ec9baca-b0a6-472c-b459-5773c8c23511",
+          "tool": "records.claim",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:41:36+00:00",
+          "updated_at": "2026-12-01T08:41:37+00:00",
+          "arguments": "{\"collection\": \"work\", \"record_id\": \"rec-…\"}",
+          "result": "claimed, epoch 2",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3c56b89b-b8ab-4925-b103-7bdebd6f1fda",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T08:39:48+00:00",
+          "updated_at": "2026-12-01T08:39:49+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "99e0e3fe-72f6-4db8-98ed-7d5a5611ceb4": [
+        {
+          "operation_id": "61cd420a-9a84-41bc-909b-02d28d5b28dd",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:54:37+00:00",
+          "updated_at": "2026-12-01T13:54:39+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8940f136-38d3-4952-b5f2-b5e999e26741",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:54:15+00:00",
+          "updated_at": "2026-12-01T13:54:16+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f29192a2-a967-4f56-9a33-1859faf03e95",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:53:52+00:00",
+          "updated_at": "2026-12-01T13:53:54+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6553b8c9-55f8-4c76-940f-dfe9bba48dd9",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:53:30+00:00",
+          "updated_at": "2026-12-01T13:53:31+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "327cb175-87f8-4c2c-9112-a9e6a7296cf4",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:53:07+00:00",
+          "updated_at": "2026-12-01T13:53:09+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "377590f5-697b-4f97-8fe0-5339c9627db7",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:52:45+00:00",
+          "updated_at": "2026-12-01T13:52:46+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "afdc7944-50e6-47e6-83f7-824c0616fedd",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:52:22+00:00",
+          "updated_at": "2026-12-01T13:52:24+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "45378c0b-ec67-4239-9acc-733d1406e462": [
+        {
+          "operation_id": "60c2e376-1cb4-4c48-bb26-e548ebdc913f",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:03:04+00:00",
+          "updated_at": "2026-12-01T13:03:06+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5249019f-2e47-401b-9dd3-dd8424ca7d78",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:01:09+00:00",
+          "updated_at": "2026-12-01T13:01:11+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cffd950e-40e0-4757-bca1-94b77a881d41",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:59:13+00:00",
+          "updated_at": "2026-12-01T12:59:15+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e30a97cf-c362-496c-a891-ebc0fdaf2be6",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:57:18+00:00",
+          "updated_at": "2026-12-01T12:57:20+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4db21372-5a42-42bf-a844-4da5e30c0582",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:55:23+00:00",
+          "updated_at": "2026-12-01T12:55:24+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "86d84341-9533-42c9-9864-65f25ebf5875",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:53:27+00:00",
+          "updated_at": "2026-12-01T12:53:29+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e95886d3-78dd-4692-b0a8-5e6087c3ba3a",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:51:32+00:00",
+          "updated_at": "2026-12-01T12:51:34+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "78534d4b-f5e5-482a-a084-2a1776a2798d",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:49:36+00:00",
+          "updated_at": "2026-12-01T12:49:38+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ad6f841a-68bb-4336-ab42-ee6f952bca91",
+          "tool": "records.claim",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:47:41+00:00",
+          "updated_at": "2026-12-01T12:47:43+00:00",
+          "arguments": "{\"collection\": \"work\", \"record_id\": \"rec-…\"}",
+          "result": "claimed, epoch 2",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "796f4e77-a089-4386-9de1-17837ebead88",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:45:46+00:00",
+          "updated_at": "2026-12-01T12:45:47+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4d86b481-5fbd-4a0d-a6e2-95133405440a",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:43:50+00:00",
+          "updated_at": "2026-12-01T12:43:52+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1957abc4-0344-48f2-8a68-9a2a8ebfb452",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:41:55+00:00",
+          "updated_at": "2026-12-01T12:41:57+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "db48e891-e3ea-4f08-8800-eaffba46be0e": [
+        {
+          "operation_id": "7d640a1f-a5ac-4a01-ba28-e0664cc4775e",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:37:37+00:00",
+          "updated_at": "2026-12-01T11:37:39+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b155a579-f51a-4deb-bbb8-3ba1bc653a04",
+          "tool": "vcs.merge",
+          "state": "failed",
+          "created_at": "2026-12-01T11:37:15+00:00",
+          "updated_at": "2026-12-01T11:37:16+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": null,
+          "failure_code": "merge_behind_base",
+          "failure_message": "the head is behind main by 4 commits"
+        },
+        {
+          "operation_id": "ffdba7e2-35d7-4603-9402-9f41de9e5665",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:36:52+00:00",
+          "updated_at": "2026-12-01T11:36:54+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7c5595bb-e38b-48a9-8e2a-14ebd8593583",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:36:30+00:00",
+          "updated_at": "2026-12-01T11:36:31+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "78a4d482-f62c-4356-82d9-f7911d52ee67",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:36:07+00:00",
+          "updated_at": "2026-12-01T11:36:09+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0f6192d4-3718-4073-bb25-ca844df86a4f",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:35:45+00:00",
+          "updated_at": "2026-12-01T11:35:46+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cad5a393-8275-4bb2-911d-c3a390260361",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:35:22+00:00",
+          "updated_at": "2026-12-01T11:35:24+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "88eae22d-3c3c-4b04-9da3-2c4a82d639d6",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:35:00+00:00",
+          "updated_at": "2026-12-01T11:35:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "75dd1a2e-1282-410b-9347-93ab9215b26d",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:34:37+00:00",
+          "updated_at": "2026-12-01T11:34:39+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4c9c99f6-311d-4fe6-b06b-3c219a9b8449",
+          "tool": "vcs.merge",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:34:15+00:00",
+          "updated_at": "2026-12-01T11:34:16+00:00",
+          "arguments": "{\"change\": 409}",
+          "result": "merged as 3f9c2e1",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b3032b94-fd77-4b04-afaa-2456e522b656",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:33:52+00:00",
+          "updated_at": "2026-12-01T11:33:54+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e8acd21f-0778-444e-83fb-a1d5199597fc",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:33:30+00:00",
+          "updated_at": "2026-12-01T11:33:31+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b7b8ac78-f4f0-45da-b425-d65d2c236cb0",
+          "tool": "records.claim",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:33:07+00:00",
+          "updated_at": "2026-12-01T11:33:09+00:00",
+          "arguments": "{\"collection\": \"work\", \"record_id\": \"rec-…\"}",
+          "result": "claimed, epoch 2",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "55d21648-45ce-4c76-9075-60629a72b181",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:32:45+00:00",
+          "updated_at": "2026-12-01T11:32:46+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7a75ced8-860d-4945-88c9-d165e403b8ac",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:32:22+00:00",
+          "updated_at": "2026-12-01T11:32:24+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "c5ba4c44-69af-4b98-9653-d6c20012e9f2": [
+        {
+          "operation_id": "fb4361fc-0a71-4ae2-af68-df22b0893d40",
+          "tool": "vcs.push_branch",
+          "state": "running",
+          "created_at": "2026-12-01T14:29:42+00:00",
+          "updated_at": null,
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": null,
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "23ad1a1c-b9ee-4349-aea4-d0165854c2c1",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:25+00:00",
+          "updated_at": "2026-12-01T14:29:26+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d570600c-07e0-4edc-be5a-edf767cf67bc",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:29:07+00:00",
+          "updated_at": "2026-12-01T14:29:09+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "eeafd535-2bf1-44f7-950c-3073ac65ab63",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:50+00:00",
+          "updated_at": "2026-12-01T14:28:52+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ccb38c9e-ec89-44aa-86ef-b89939875140",
+          "tool": "vcs.write_file",
+          "state": "failed",
+          "created_at": "2026-12-01T14:28:32+00:00",
+          "updated_at": "2026-12-01T14:28:34+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "f0115b8e-7915-4a2d-802f-e4fd5daf771e",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:28:15+00:00",
+          "updated_at": "2026-12-01T14:28:17+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "251f85c7-7feb-42c0-8e13-ce9221ea31b8",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:58+00:00",
+          "updated_at": "2026-12-01T14:27:59+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fa43b817-76e9-4197-ae08-e099b62362c2",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:40+00:00",
+          "updated_at": "2026-12-01T14:27:42+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1aebdd4e-bad1-4ec9-ba34-13a6235c2b6b",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:23+00:00",
+          "updated_at": "2026-12-01T14:27:25+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a472430a-5eb0-4eb3-9017-bd258a8b6f59",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:27:05+00:00",
+          "updated_at": "2026-12-01T14:27:07+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "78ffda24-6cc2-4f40-a87a-9b9c3e1ab99e",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:26:48+00:00",
+          "updated_at": "2026-12-01T14:26:50+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8eedbc7e-9898-40ef-85a1-89625b9431a1",
+          "tool": "vcs.read_file",
+          "state": "failed",
+          "created_at": "2026-12-01T14:26:30+00:00",
+          "updated_at": "2026-12-01T14:26:32+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "6f342910-15d2-43ac-aa69-2da3528414be",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:26:13+00:00",
+          "updated_at": "2026-12-01T14:26:15+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "68389be1-96b7-4f12-9d09-9d2fe062314b",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:56+00:00",
+          "updated_at": "2026-12-01T14:25:57+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "32e0b2db-f44a-42ba-a2b3-cbeeafa7efc8",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:38+00:00",
+          "updated_at": "2026-12-01T14:25:40+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "52e4719e-a7b4-4628-a0bc-cfc71ed6d661",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:21+00:00",
+          "updated_at": "2026-12-01T14:25:23+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "504009bc-aea3-4e88-bfc3-63a16ac92fee",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:25:03+00:00",
+          "updated_at": "2026-12-01T14:25:05+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "fd214798-c5b5-40bb-9546-99810f5ccc00",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:46+00:00",
+          "updated_at": "2026-12-01T14:24:48+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f3b1be73-f453-48eb-88ba-187f41470517",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:29+00:00",
+          "updated_at": "2026-12-01T14:24:30+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5c14fcef-a3db-430d-8054-60959127b41e",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:24:11+00:00",
+          "updated_at": "2026-12-01T14:24:13+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2df53a6b-7cca-41a0-8499-80c812024b54",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:54+00:00",
+          "updated_at": "2026-12-01T14:23:55+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2a2dc28e-2d69-431c-a7e9-018dccbb8e5e",
+          "tool": "memory.save",
+          "state": "failed",
+          "created_at": "2026-12-01T14:23:36+00:00",
+          "updated_at": "2026-12-01T14:23:38+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "ade86eb8-93e9-4fbb-a598-d420124ae849",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:19+00:00",
+          "updated_at": "2026-12-01T14:23:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "00b93e74-f6d1-4f3a-8dd4-3dc5c214a62b",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:23:01+00:00",
+          "updated_at": "2026-12-01T14:23:03+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0c8126d8-3258-470f-abbc-46b7aa0bdc72",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:44+00:00",
+          "updated_at": "2026-12-01T14:22:46+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bd9c60e9-36d1-47af-a0d1-c79d8d2537b3",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:27+00:00",
+          "updated_at": "2026-12-01T14:22:28+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "309d70ba-087c-4cb2-8b16-cc828a7fff45",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:22:09+00:00",
+          "updated_at": "2026-12-01T14:22:11+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3b849dc9-722b-4974-a9c7-110b8d8ee38f",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:52+00:00",
+          "updated_at": "2026-12-01T14:21:54+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "dd97ce02-c6cf-49b7-9d18-f46d3dd0b541",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:34+00:00",
+          "updated_at": "2026-12-01T14:21:36+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6c5fbf62-1185-46a2-8a30-4ac93d2bc2e7",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:21:17+00:00",
+          "updated_at": "2026-12-01T14:21:19+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "b438ae14-eb64-4e7f-815f-249364e9a58e": [
+        {
+          "operation_id": "cfc01226-12b6-4d7f-a2c0-2ec2417dfab1",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:16:00+00:00",
+          "updated_at": "2026-12-01T14:16:01+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bf0ddc3f-6bae-476e-b01f-35bab156db7a",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:15:00+00:00",
+          "updated_at": "2026-12-01T14:15:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "dc22d228-8441-4939-a5ab-95def8d42149",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:14:00+00:00",
+          "updated_at": "2026-12-01T14:14:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5b452058-ab7f-4941-add2-7d41baaf8ef2",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:13:00+00:00",
+          "updated_at": "2026-12-01T14:13:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "93618365-30d7-4bf0-a0f7-ad6992cfad51",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:12:00+00:00",
+          "updated_at": "2026-12-01T14:12:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b0787c07-d5d1-4073-b30c-5ef4fac874b2",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:11:00+00:00",
+          "updated_at": "2026-12-01T14:11:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "9221816e-7902-4cd5-b2de-5fb3eb58a504",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:10:00+00:00",
+          "updated_at": "2026-12-01T14:10:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "98ac2bb0-ee4c-4ec3-97c5-22f035045026",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:09:00+00:00",
+          "updated_at": "2026-12-01T14:09:01+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3509b439-ddd6-451e-879c-873d2ed64139",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:08:00+00:00",
+          "updated_at": "2026-12-01T14:08:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0f7e16c6-0084-429a-a221-0dd78964e7ea",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:07:00+00:00",
+          "updated_at": "2026-12-01T14:07:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "199824a4-08b0-4202-9b70-d79df633aa7b",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:06:00+00:00",
+          "updated_at": "2026-12-01T14:06:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ecb95c79-59b3-40d3-9565-7763c04549a3",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:05:00+00:00",
+          "updated_at": "2026-12-01T14:05:01+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6a2e0152-4480-4dbb-a2d8-65031fc4e601",
+          "tool": "records.transition",
+          "state": "failed",
+          "created_at": "2026-12-01T14:04:00+00:00",
+          "updated_at": "2026-12-01T14:04:01+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": null,
+          "failure_code": "transition_refused",
+          "failure_message": "in_review needs an open change"
+        },
+        {
+          "operation_id": "7ecdf935-6953-4002-a4e5-211bb0752afa",
+          "tool": "vcs.read_file",
+          "state": "failed",
+          "created_at": "2026-12-01T14:03:00+00:00",
+          "updated_at": "2026-12-01T14:03:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "da21ab85-0ae5-43e7-9459-692837e85372": [
+        {
+          "operation_id": "a1132b17-7ef4-4c01-ab92-479563ca7380",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:26:16+00:00",
+          "updated_at": "2026-12-01T12:26:17+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "722c7b30-1b03-4f84-8d6a-c8f9e08657d8",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:25:32+00:00",
+          "updated_at": "2026-12-01T12:25:33+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cdbaf2f0-7267-4472-aae8-f3256e083395",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:24:48+00:00",
+          "updated_at": "2026-12-01T12:24:49+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e8a933b6-c2ae-40ed-9d1f-28f1fd0e82e9",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:24:04+00:00",
+          "updated_at": "2026-12-01T12:24:05+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "93bf47ee-d55f-4835-ba13-1249dc1c2a12",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:23:20+00:00",
+          "updated_at": "2026-12-01T12:23:21+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "03f7e682-8d9e-4a0a-9dab-fb8c220c08df",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:22:36+00:00",
+          "updated_at": "2026-12-01T12:22:37+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "655347d1-4cf0-4562-b1ca-fa73a878584f",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:21:52+00:00",
+          "updated_at": "2026-12-01T12:21:53+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f5b9bc13-b14a-42b2-95e2-3b5a484b702c",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:21:08+00:00",
+          "updated_at": "2026-12-01T12:21:09+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d8c819ef-9db2-4b4c-98c6-8a349239a111",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:20:24+00:00",
+          "updated_at": "2026-12-01T12:20:25+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d27bdfc9-6085-4693-9fc3-f2ff7ea65b2c",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:19:40+00:00",
+          "updated_at": "2026-12-01T12:19:41+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "da76a56d-81a7-4c1b-99d4-942b80075302",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:18:56+00:00",
+          "updated_at": "2026-12-01T12:18:57+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "15da3676-4d35-4f58-93d0-b42a5a6ac60d",
+          "tool": "memory.save",
+          "state": "failed",
+          "created_at": "2026-12-01T12:18:12+00:00",
+          "updated_at": "2026-12-01T12:18:13+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "f75b79da-8325-4e38-8eff-2ef0534409f4",
+          "tool": "vcs.open_change",
+          "state": "failed",
+          "created_at": "2026-12-01T12:17:28+00:00",
+          "updated_at": "2026-12-01T12:17:29+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "2f1a1286-bf51-47a6-9c53-d9fe64cf6e8a",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:16:44+00:00",
+          "updated_at": "2026-12-01T12:16:45+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "75012033-c19b-4f4d-919f-ae67c0b21b04": [
+        {
+          "operation_id": "40844f61-583a-4bd8-a0d3-e459708b6daa",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:46:22+00:00",
+          "updated_at": "2026-12-01T13:46:24+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6b1bb2d1-05ad-4d9d-8eae-03119bde48bd",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:44:45+00:00",
+          "updated_at": "2026-12-01T13:44:46+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "76012a4f-7de2-4658-be01-bfc296bda57c",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:43:07+00:00",
+          "updated_at": "2026-12-01T13:43:09+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "727770e4-0a28-4f57-b2aa-869c0280c077",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:41:30+00:00",
+          "updated_at": "2026-12-01T13:41:31+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8b77eacc-87d7-483a-b967-df50851c891f",
+          "tool": "env.try",
+          "state": "failed",
+          "created_at": "2026-12-01T13:39:52+00:00",
+          "updated_at": "2026-12-01T13:39:54+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": null,
+          "failure_code": "check_failed",
+          "failure_message": "make check: 3 failed, 1,281 passed (test_refunds.py)"
+        },
+        {
+          "operation_id": "3ba68f14-db9a-4b24-8033-ec4eedb2a843",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:38:15+00:00",
+          "updated_at": "2026-12-01T13:38:16+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "744bdcfe-f694-4131-92bb-04ea81e217bf",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:36:37+00:00",
+          "updated_at": "2026-12-01T13:36:39+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cac44a72-24e8-45e7-9df2-eecfd7ad39fc",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:35:00+00:00",
+          "updated_at": "2026-12-01T13:35:01+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "33aa8615-c965-4221-8371-0f08a0265b64",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:33:22+00:00",
+          "updated_at": "2026-12-01T13:33:24+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "65025bb3-127b-46d2-85e4-e6c6295bcbc7",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:31:45+00:00",
+          "updated_at": "2026-12-01T13:31:46+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "98526fb5-eb6c-4518-9936-e8b85a251d33",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:30:07+00:00",
+          "updated_at": "2026-12-01T13:30:09+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8ac23469-895c-4654-a582-6bd1460b06c9",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:28:30+00:00",
+          "updated_at": "2026-12-01T13:28:31+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "413f303d-9ae0-49ba-8a38-5b8c4b12b9aa",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:26:52+00:00",
+          "updated_at": "2026-12-01T13:26:54+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6ecae10e-8a71-4edd-8b3a-8484234abe16",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:25:15+00:00",
+          "updated_at": "2026-12-01T13:25:16+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "44da279e-1e6b-4305-b04c-6038b4060d0d",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:23:37+00:00",
+          "updated_at": "2026-12-01T13:23:39+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "f8f45ba2-70c7-4117-bb65-c8392120f981": [
+        {
+          "operation_id": "150147ba-959b-4e7f-9c32-13cc046c13c9",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:18:42+00:00",
+          "updated_at": "2026-12-01T12:18:44+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a089ae67-c83f-45bf-993d-11b4b973d44e",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:18:25+00:00",
+          "updated_at": "2026-12-01T12:18:27+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "933a20d6-67c7-46f7-bfc8-99b4485c5be2",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:18:08+00:00",
+          "updated_at": "2026-12-01T12:18:10+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8243d2bf-ab41-40f3-8f60-f7948be14952",
+          "tool": "memory.save",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:17:51+00:00",
+          "updated_at": "2026-12-01T12:17:53+00:00",
+          "arguments": "{\"files\": [\"notes.md\"]}",
+          "result": "version 14",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "73202480-b60d-479b-ba95-85b61baac4ae",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:17:34+00:00",
+          "updated_at": "2026-12-01T12:17:36+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3d4d3694-db32-4166-8084-2ef5339fc979",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:17:17+00:00",
+          "updated_at": "2026-12-01T12:17:18+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "8f71aff3-7c2b-4a38-a1ab-fee937867f10",
+          "tool": "vcs.open_change",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:17:00+00:00",
+          "updated_at": "2026-12-01T12:17:01+00:00",
+          "arguments": "{\"title\": \"Retry the payment webhook\", \"base\": \"main\"}",
+          "result": "change #418",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "91eaa836-6369-4a91-a6de-28b9daaf8011",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:16:42+00:00",
+          "updated_at": "2026-12-01T12:16:44+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4706d41e-26a9-4aa0-94d2-1f5a85be15f8",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:16:25+00:00",
+          "updated_at": "2026-12-01T12:16:27+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "24177d27-e4f4-4d0c-a099-8e9c623b5c2a",
+          "tool": "vcs.write_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:16:08+00:00",
+          "updated_at": "2026-12-01T12:16:10+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\", \"bytes\": 8123}",
+          "result": "written",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0590330a-d335-4b07-9a45-c28b81444f99",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:15:51+00:00",
+          "updated_at": "2026-12-01T12:15:53+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0be6aec8-a286-42f0-b75a-b9867347dad5",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:15:34+00:00",
+          "updated_at": "2026-12-01T12:15:36+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b34c8c64-1f1f-4de0-8efb-19a4b7aa3caf",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:15:17+00:00",
+          "updated_at": "2026-12-01T12:15:18+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "5f5f586c-ff0b-4560-a176-6052c637d5dd": [
+        {
+          "operation_id": "29c72709-44cd-42ba-adb1-223105347bd3",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:09:24+00:00",
+          "updated_at": "2026-12-01T11:09:25+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "98018e33-04cf-4c82-a94c-65cd7e83b271",
+          "tool": "vcs.push_branch",
+          "state": "failed",
+          "created_at": "2026-12-01T11:08:48+00:00",
+          "updated_at": "2026-12-01T11:08:49+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": null,
+          "failure_code": "push_rejected",
+          "failure_message": "the remote refused a non-fast-forward push"
+        },
+        {
+          "operation_id": "8335a7e2-eab3-4609-829e-f6e5637aa158",
+          "tool": "env.try",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:08:12+00:00",
+          "updated_at": "2026-12-01T11:08:13+00:00",
+          "arguments": "{\"scenario\": \"check\"}",
+          "result": "make check: 1,284 passed in 6 min 12 s",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ec9dc2d2-697e-47e9-ac8d-a08087378119",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:07:36+00:00",
+          "updated_at": "2026-12-01T11:07:37+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b282d67d-a3a0-463d-bd7a-d91aaef6ede1",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:07:00+00:00",
+          "updated_at": "2026-12-01T11:07:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e54274c1-a435-4803-89c1-9daddbb799c6",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:06:24+00:00",
+          "updated_at": "2026-12-01T11:06:25+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "5406242d-6e21-42dd-8846-744884695857",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:05:48+00:00",
+          "updated_at": "2026-12-01T11:05:49+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "bd514fb5-4657-4c51-92ea-388a9be28336",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:05:12+00:00",
+          "updated_at": "2026-12-01T11:05:13+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "c9aa1992-8cc8-4532-956f-fb1ef0407026",
+          "tool": "vcs.push_branch",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:04:36+00:00",
+          "updated_at": "2026-12-01T11:04:37+00:00",
+          "arguments": "{\"branch\": \"fix/webhook-retry\"}",
+          "result": "pushed 3 commits",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "df16af69-0c35-4b32-b8d2-7d77e55d79c6": [
+        {
+          "operation_id": "b58cf33a-b56d-4e57-baa5-5ccc00681b78",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:06:40+00:00",
+          "updated_at": "2026-12-01T14:06:41+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a203cca9-fd40-42e7-818d-cb4811a890b4",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:03:20+00:00",
+          "updated_at": "2026-12-01T14:03:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d36fb323-6ed0-46df-b030-abedf10a779f",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T14:00:00+00:00",
+          "updated_at": "2026-12-01T14:00:01+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ae23d09c-e1b6-4152-aef8-5e2c3a02e43b",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:56:40+00:00",
+          "updated_at": "2026-12-01T13:56:41+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "0e3e983d-23e0-4957-86b7-283d0320a5a2",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:53:20+00:00",
+          "updated_at": "2026-12-01T13:53:21+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "02433cab-e1f2-4417-9e47-419e9642ea71",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:50:00+00:00",
+          "updated_at": "2026-12-01T13:50:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "e3381620-23c9-4b86-afd0-3752370c1c87",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:46:40+00:00",
+          "updated_at": "2026-12-01T13:46:41+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "659056c0-d7a9-428a-830a-57a3daeab67d",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:43:20+00:00",
+          "updated_at": "2026-12-01T13:43:21+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "1515fa0c-5d47-4878-acb6-e35955d4e1d4",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:40:00+00:00",
+          "updated_at": "2026-12-01T13:40:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3dd3554c-3aea-4783-9c6d-0270c4cdaa4a",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:36:40+00:00",
+          "updated_at": "2026-12-01T13:36:41+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "4eb0e334-4fbc-4438-9dba-2800bd6bcf53",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T13:33:20+00:00",
+          "updated_at": "2026-12-01T13:33:21+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ],
+      "4e10d31d-afa6-41eb-85c4-808aad5a42ed": [
+        {
+          "operation_id": "6721a3a7-3d56-41c4-a436-4ef1decc247e",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:31:15+00:00",
+          "updated_at": "2026-12-01T12:31:16+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "2e15996d-f916-4b89-8c60-80a32f1c3f13",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:30:30+00:00",
+          "updated_at": "2026-12-01T12:30:31+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f4bd4cad-5b91-4dfe-8d77-a892f71dd400",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:29:45+00:00",
+          "updated_at": "2026-12-01T12:29:46+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "231dad0b-ec98-4938-bc53-db4fe6bee652",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:29:00+00:00",
+          "updated_at": "2026-12-01T12:29:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "913bbc00-d164-4994-a22b-fdc7774fabdf",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:28:15+00:00",
+          "updated_at": "2026-12-01T12:28:16+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d8366305-5f12-4cda-9c12-4486ef6df535",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T12:27:30+00:00",
+          "updated_at": "2026-12-01T12:27:31+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "b690f90c-d960-45c2-b7c6-44c5b8105d67",
+          "tool": "mailbox.send",
+          "state": "failed",
+          "created_at": "2026-12-01T12:26:45+00:00",
+          "updated_at": "2026-12-01T12:26:46+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        }
+      ],
+      "b6e28d06-ca0a-4395-8f68-e6372d039e23": [
+        {
+          "operation_id": "78703ab1-caa5-4f56-bdf8-b3300bb38c64",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:52:12+00:00",
+          "updated_at": "2026-12-01T11:52:13+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "3a7e24e7-ec44-4bd7-b92d-129fa26593fa",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:49:24+00:00",
+          "updated_at": "2026-12-01T11:49:25+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "a3c0daca-e6a1-475b-879c-6c7f1e9d7d4d",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:46:36+00:00",
+          "updated_at": "2026-12-01T11:46:37+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "cf79ccd6-ebae-4c27-9eaa-fbe1b69c20a6",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:43:48+00:00",
+          "updated_at": "2026-12-01T11:43:49+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "da85ce13-b38a-4cd8-be3c-50e4e86e6688",
+          "tool": "vcs.review",
+          "state": "failed",
+          "created_at": "2026-12-01T11:41:00+00:00",
+          "updated_at": "2026-12-01T11:41:01+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": null,
+          "failure_code": "operation_failed",
+          "failure_message": "the operation failed"
+        },
+        {
+          "operation_id": "ed22d572-fe2f-4fa0-b10d-c9a6194b6b42",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:38:12+00:00",
+          "updated_at": "2026-12-01T11:38:13+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "f5396e08-9453-4afe-8ee3-071ac18d5cdc",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:35:24+00:00",
+          "updated_at": "2026-12-01T11:35:25+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "42fa48e2-be47-45ca-a3ce-d87f426762e4",
+          "tool": "mailbox.send",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:32:36+00:00",
+          "updated_at": "2026-12-01T11:32:37+00:00",
+          "arguments": "{\"to\": {\"pool\": \"web-team.pe\"}, \"parts\": 1}",
+          "result": "sent",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "6c56205e-f0e7-4f95-8e51-3c8462b0a119",
+          "tool": "vcs.review",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:29:48+00:00",
+          "updated_at": "2026-12-01T11:29:49+00:00",
+          "arguments": "{\"change\": 412, \"verdict\": \"REQUEST_CHANGES\"}",
+          "result": "review posted",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "7f41d90f-6b7d-4321-b326-23ac72e54a37",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:27:00+00:00",
+          "updated_at": "2026-12-01T11:27:01+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "62f3bf46-76c9-482a-9f33-b43dedcba8e7",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:24:12+00:00",
+          "updated_at": "2026-12-01T11:24:13+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "ba506cca-6c9f-40dd-86e8-5d212873bd90",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:21:24+00:00",
+          "updated_at": "2026-12-01T11:21:25+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "d1cd3a3c-7978-4b7c-83a5-8443264c16e4",
+          "tool": "records.transition",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:18:36+00:00",
+          "updated_at": "2026-12-01T11:18:37+00:00",
+          "arguments": "{\"transition\": \"submit\", \"waiting_on\": \"pe\"}",
+          "result": "in_review",
+          "failure_code": null,
+          "failure_message": null
+        },
+        {
+          "operation_id": "9ac4f742-8383-4145-a01b-89c87d567a38",
+          "tool": "vcs.read_file",
+          "state": "succeeded",
+          "created_at": "2026-12-01T11:15:48+00:00",
+          "updated_at": "2026-12-01T11:15:49+00:00",
+          "arguments": "{\"path\": \"src/checkout/payment.py\"}",
+          "result": "212 lines",
+          "failure_code": null,
+          "failure_message": null
+        }
+      ]
+    },
+    "replies": [
+      {
+        "message_id": "9a14a1a2-2b72-462b-b5ff-93adc2892134",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "body_bytes": 219,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T14:10:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "2330767f-0686-42e4-8ba3-d603b8544473",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T13:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "bff6be81-1fc1-4b76-9839-013e3b7fb532",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T11:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "e76eba11-06ad-4489-8a4c-695d21b13880",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pm.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": null,
+        "parts": [
+          {
+            "text": "PM status: both open reviews wait on the principal engineer; nothing new filed, the queue is healthy."
+          }
+        ],
+        "body_bytes": 115,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T11:25:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "5724085f-1906-43c8-87c1-8df6cf2896b4",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "body_bytes": 219,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T11:05:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "cf318b65-977f-49fb-9e0f-04fa4593ab1e",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T09:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "ce817fc3-c04a-4c31-b1be-cbc348bfd701",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": null,
+        "parts": [
+          {
+            "text": "Can you check the repository token's permissions for this team? Approvals and reads of pull requests are refused on this host, and every review waits on it."
+          }
+        ],
+        "body_bytes": 170,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T08:30:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "e2b7e5ee-4558-4466-9ac0-31484e25e456",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "body_bytes": 219,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T08:00:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "dc26e55a-7f2b-4229-921d-d91366bb21a8",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T07:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "e846b22a-4a45-4245-9141-40a189c43e3a",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T05:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "5a94bbce-5f65-48fc-8236-0894de9c9fb8",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "body_bytes": 219,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T04:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "47904d31-93ea-4190-b9e3-5f54dae4ccdb",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T03:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "732eead5-78c9-4bf9-876a-c3d4248d63dd",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T01:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "de425a48-1ffc-4f7d-b4b9-4ebd43889ecf",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.pe.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-cfa43813b3a7330bd4d1dae17dab60e2"
+        },
+        "parts": [
+          {
+            "text": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions made."
+          }
+        ],
+        "body_bytes": 219,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-12-01T01:50:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "7fe21fed-a37e-4a76-b566-8dbba2646915",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-30T23:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "fffa8084-0e81-4e6e-b77f-8444c05076ed",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.tl.0",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-a412dcfa0a08fb37a753db71785592c7"
+        },
+        "parts": [
+          {
+            "text": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on my next run."
+          }
+        ],
+        "body_bytes": 226,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-30T21:55:00+00:00",
+        "deliveries": []
+      },
+      {
+        "message_id": "75c64958-52a5-4526-b61f-be0f26801e31",
+        "namespace": "billing",
+        "kind": "message",
+        "sender_id": "billing-team.dev.1",
+        "sender_task_id": null,
+        "sender_receipt_id": null,
+        "supervisor_id": "owner",
+        "client_key": null,
+        "to": {
+          "instance": "owner"
+        },
+        "record": {
+          "collection": "work",
+          "record_id": "rec-47470d48ea24501f153b0b5ae0f28758"
+        },
+        "parts": [
+          {
+            "text": "Invoice PDF is ready for review; the A4 tax line now fits on two lines."
+          }
+        ],
+        "body_bytes": 85,
+        "max_deliveries": 5,
+        "about_message_id": null,
+        "created_at": "2026-11-30T21:20:00+00:00",
+        "deliveries": []
+      }
+    ],
+    "needs": [],
+    "needs_mail": {
+      "questions": [
+        {
+          "message_id": "ce817fc3-c04a-4c31-b1be-cbc348bfd701",
+          "sender": "billing-team.tl.0",
+          "title": "Can you check the repository token's permissions for this team? Approvals and reads of pull requests are refused on this host, and every review waits on it.",
+          "created_at": "2026-12-01T08:30:00+00:00"
+        }
+      ],
+      "updates": [
+        {
+          "message_id": "9a14a1a2-2b72-462b-b5ff-93adc2892134",
+          "sender": "billing-team.pe.0",
+          "title": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions ",
+          "created_at": "2026-12-01T14:10:00+00:00"
+        },
+        {
+          "message_id": "2330767f-0686-42e4-8ba3-d603b8544473",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T13:55:00+00:00"
+        },
+        {
+          "message_id": "bff6be81-1fc1-4b76-9839-013e3b7fb532",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T11:55:00+00:00"
+        },
+        {
+          "message_id": "e76eba11-06ad-4489-8a4c-695d21b13880",
+          "sender": "billing-team.pm.0",
+          "title": "PM status: both open reviews wait on the principal engineer; nothing new filed, the queue is healthy.",
+          "created_at": "2026-12-01T11:25:00+00:00"
+        },
+        {
+          "message_id": "5724085f-1906-43c8-87c1-8df6cf2896b4",
+          "sender": "billing-team.pe.0",
+          "title": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions ",
+          "created_at": "2026-12-01T11:05:00+00:00"
+        },
+        {
+          "message_id": "cf318b65-977f-49fb-9e0f-04fa4593ab1e",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T09:55:00+00:00"
+        },
+        {
+          "message_id": "e2b7e5ee-4558-4466-9ac0-31484e25e456",
+          "sender": "billing-team.pe.0",
+          "title": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions ",
+          "created_at": "2026-12-01T08:00:00+00:00"
+        },
+        {
+          "message_id": "dc26e55a-7f2b-4229-921d-d91366bb21a8",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T07:55:00+00:00"
+        },
+        {
+          "message_id": "e846b22a-4a45-4245-9141-40a189c43e3a",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #212 and PR #214 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T05:55:00+00:00"
+        },
+        {
+          "message_id": "5a94bbce-5f65-48fc-8236-0894de9c9fb8",
+          "sender": "billing-team.pe.0",
+          "title": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions ",
+          "created_at": "2026-12-01T04:55:00+00:00"
+        },
+        {
+          "message_id": "47904d31-93ea-4190-b9e3-5f54dae4ccdb",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T03:55:00+00:00"
+        },
+        {
+          "message_id": "732eead5-78c9-4bf9-876a-c3d4248d63dd",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-12-01T01:55:00+00:00"
+        },
+        {
+          "message_id": "de425a48-1ffc-4f7d-b4b9-4ebd43889ecf",
+          "sender": "billing-team.pe.0",
+          "title": "Principal engineer: could not review any item this run. vcs.read_change on PR #212 and PR #214 returned 403 (host_refused: the repository token cannot read this repository). No reviews or transitions ",
+          "created_at": "2026-12-01T01:50:00+00:00"
+        },
+        {
+          "message_id": "7fe21fed-a37e-4a76-b566-8dbba2646915",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-11-30T23:55:00+00:00"
+        },
+        {
+          "message_id": "fffa8084-0e81-4e6e-b77f-8444c05076ed",
+          "sender": "billing-team.tl.0",
+          "title": "TL status: PR #213 and PR #215 are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host (approve_refused), so I cannot move them to approved. I will retry on ",
+          "created_at": "2026-11-30T21:55:00+00:00"
+        },
+        {
+          "message_id": "75c64958-52a5-4526-b61f-be0f26801e31",
+          "sender": "billing-team.dev.1",
+          "title": "Invoice PDF is ready for review; the A4 tax line now fits on two lines.",
+          "created_at": "2026-11-30T21:20:00+00:00"
+        }
+      ],
+      "dead_mail": []
+    }
+  }
+}

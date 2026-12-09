@@ -35,6 +35,7 @@ unreachable shows an error in its column; the others still render.
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import re
@@ -64,6 +65,7 @@ STATIC = {
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
     "/dashboard_settings.js": ("dashboard_settings.js", "text/javascript; charset=utf-8"),
     "/dashboard_teams.js": ("dashboard_teams.js", "text/javascript; charset=utf-8"),
+    "/dashboard_common.js": ("dashboard_common.js", "text/javascript; charset=utf-8"),
     # One stylesheet for every page (site redesign): tokens, navigation and components.
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
 }
@@ -80,6 +82,7 @@ def load(name: str) -> ModuleType:
 
 base = load("dashboard")
 boardlib = load("dashboard_board")
+derive = load("dashboard_derive")
 DashboardError = base.DashboardError
 
 
@@ -144,6 +147,14 @@ class TeamsBackend:
         reason = plain_reason(record.get("reason")) or plain_reason(code)
         return {"since": since if isinstance(since, str) else None, "reason": reason}
 
+    def owner_needs(self, name: str) -> dict[str, Any] | None:
+        """What waits on the owner, or None when the kernel will not say (a paused team's
+        supervisor is disabled): the derived views then use the overview alone."""
+        try:
+            return self.needers[name]() if name in self.needers else None
+        except Exception:
+            return None
+
     def one(self, name: str) -> dict[str, Any]:
         try:
             view = self.sources[name]()
@@ -151,10 +162,15 @@ class TeamsBackend:
             found: dict[str, Any] = {"name": name, "state": state, "view": view}
             if state == "paused":
                 found["pause"] = self.pause(name)
+            # Derived views are additive: a shape they cannot read never hides the team.
+            with contextlib.suppress(KeyError, TypeError, ValueError):
+                found |= derive.report(view, state, self.owner_needs(name), found.get("pause"))
         except Exception as error:  # an unreachable team must not hide the others
             code = error_code(error)
             if code == "principal_disabled":  # a kernel that still refuses a paused team
-                found = {"name": name, "state": "paused", "pause": self.pause(name, code)}
+                paused = self.pause(name, code)
+                found = {"name": name, "state": "paused", "pause": paused}
+                found["health"] = derive.health({}, "paused", None, paused)
             else:
                 found = {"name": name, "error": code}
         found["controls"] = name in self.hosts or self.preview_controls
@@ -239,7 +255,7 @@ class TeamsBackend:
     def _needs_of(self, name: str) -> dict[str, Any]:
         try:
             found = self.needers[name]()
-            return {
+            entry = {
                 "team": name,
                 "items": found["items"],
                 "questions": found.get("questions", []),
@@ -248,14 +264,36 @@ class TeamsBackend:
             }
         except Exception as error:  # one unreachable team must not hide the others
             return {"team": name, "error": error_code(error)}
+        try:  # additive: names for addresses, titles for ids, the updates folded, failures
+            view = self.sources[name]()
+        except Exception:
+            view = {}
+        try:
+            derived: dict[str, Any] = derive.needs_view(view, entry)
+        except (KeyError, TypeError, ValueError):
+            return entry
+        if view and base.team_state(view) == "paused":
+            derived["blockers"] = []  # a team the owner paused is not blocked
+        return entry | derived
 
     def needs(self) -> dict[str, Any]:
         """Every team's work items waiting on the owner, as the kernel's view of each says:
-        `{teams: [{team, items | error}], count}`, nothing derived here."""
+        `{teams: [{team, items | error}], count}`. Added to each team: `questions`, `dead_mail`
+        and `updates` with names and clean text, `digest` (the updates, repeats folded) and
+        `blockers` (repeated failures); and `blocked`, the teams with a blocker."""
         with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
             teams = list(pool.map(self._needs_of, self.sources))
         waiting = sum(len(t.get("items", [])) + len(t.get("questions", [])) for t in teams)
-        return {"teams": teams, "count": waiting}
+        blocked = [
+            {
+                "team": t["team"],
+                "blockers": t["blockers"],
+                "headline": derive.blocked_headline(t["blockers"]),
+            }
+            for t in teams
+            if t.get("blockers")
+        ]
+        return {"teams": teams, "count": waiting, "blocked": blocked}
 
     def dead_mail(self, body: object) -> dict[str, Any]:
         """The owner's retry or discard of one undeliverable message, `{team, delivery_id,
