@@ -209,6 +209,7 @@
     ],
     "truncated": 0
   },
+  "stall_cause": null,
   "supervisor_mail": {
     "unanswered": 1,
     "oldest_at": "2026-11-29T14:30:00+00:00",
