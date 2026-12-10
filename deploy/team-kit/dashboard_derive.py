@@ -153,6 +153,13 @@ class Roster:
             return {"id": text, "name": role_label(pool), "role": pool}
         if text in ("runtime", "cardea", "system", "kernel"):
             return {"id": text, "name": "System", "role": None}
+        parts = text.rsplit(".", 2)
+        if len(parts) == 3 and parts[1] in ROLE_WORDS and parts[2].isdigit():
+            return {
+                "id": text,
+                "name": f"{role_label(parts[1])} {int(parts[2]) + 1}",
+                "role": parts[1],
+            }
         return {"id": text, "name": text.rsplit(".", 1)[-1] or "Unknown", "role": None}
 
 
