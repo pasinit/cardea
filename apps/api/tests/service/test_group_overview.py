@@ -346,3 +346,12 @@ def test_stall_cause_each_cause_and_unknown() -> None:
     assert _stall(dead=1)["cause"] == "message_undeliverable"
     assert _stall() == {"cause": "waiting_trigger", "detail": {"pools": ["dev"]}}
     assert _stall(triggers=False) == {"cause": "unknown", "detail": {}}
+
+
+def test_limit_reached_ignores_unset_limits() -> None:
+    from cardea.service.group_overview import _limit_reached
+
+    assert _limit_reached(3.0, None) is False
+    assert _limit_reached(None, 5) is False
+    assert _limit_reached(5, 5) is True
+    assert _limit_reached(1, 5) is False

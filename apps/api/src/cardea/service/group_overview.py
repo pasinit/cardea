@@ -400,6 +400,13 @@ def _journal(
     return {"events": events, "truncated": total - len(events)}
 
 
+def _limit_reached(used: object, limit: object) -> bool:
+    """True when a limit is set and used has reached it; None means no limit."""
+    if limit is None or used is None:
+        return False
+    return bool(used >= limit)  # type: ignore[operator]
+
+
 def stall_cause(
     state: str,
     spec: GroupSpec,
@@ -435,7 +442,8 @@ def stall_cause(
     spent = [
         a["account"]
         for a in spend_view["accounts"]
-        if a["used_usd"] >= a["usd"] or ("runs" in a and a["used_runs"] >= a["runs"])
+        if _limit_reached(a.get("used_usd"), a.get("usd"))
+        or _limit_reached(a.get("used_runs"), a.get("runs"))
     ]
     if spent:
         return {"cause": "budget_exhausted", "detail": {"accounts": spent[:10]}}
