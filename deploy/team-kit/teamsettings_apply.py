@@ -163,10 +163,41 @@ def _write_host(path: Path, document: dict[str, Any]) -> None:
     _replace(path, (json.dumps(document, indent=2) + "\n").encode(), path.stat().st_mode & 0o777)
 
 
+SNAPSHOT_KEYS = (
+    "run_limits",
+    "spend_limits",
+    "paused",
+    "schedules",
+    "email_rate_limit",
+    "developers",
+    "model",
+    "product_goals",
+)
+
+
+def snapshot_of(settings: dict[str, Any]) -> dict[str, Any]:
+    """Only the whitelisted settings fields: never a credential, secret or token."""
+    return {k: settings[k] for k in SNAPSHOT_KEYS if k in settings}
+
+
+def write_snapshot(kit: ModuleType, model: ModuleType, host_path: Path, snapshot: Path) -> None:
+    """The last applied settings, sanitized, for the dashboard to show while the team is
+    paused. Atomic; best effort: a snapshot that cannot be written never fails an apply."""
+    try:
+        host = kit.load_host(host_path)
+        shown = snapshot_of(model.current(host, kit, paused=bool(kit.read_pause_record(host))))
+        staged = snapshot.with_name(f".{snapshot.name}.{os.getpid()}")
+        staged.write_text(json.dumps(shown, indent=2) + "\n")
+        os.replace(staged, snapshot)
+    except Exception:  # noqa: BLE001
+        return
+
+
 def apply_settings(
     host_path: Path,
     settings: object,
     *,
+    snapshot: Path | None = None,
     confirm: str | None = None,
     by: str | None = None,
     connect: Callable[[dict[str, Any]], Any] | None = None,
@@ -233,6 +264,8 @@ def apply_settings(
                 )
             ) from None
         _record(audit, {**entry, "at": now().isoformat(timespec="seconds"), "outcome": outcome})
+        if snapshot is not None:
+            write_snapshot(kit, model, host_path, snapshot)
         return {**out, "status": "applied"}
 
 
