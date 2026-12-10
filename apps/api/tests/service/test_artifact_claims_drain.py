@@ -8,6 +8,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from mcp.client.session import ClientSession
 from test_agent_runs import FakeSession, call
 from test_group_drain import members
