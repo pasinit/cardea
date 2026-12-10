@@ -123,7 +123,7 @@ class TeamsBackend:
         messengers: dict[str, Any] | None = None,
         needs: dict[str, Callable[[], dict[str, Any]]] | None = None,
         deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
-        dead_mailers: dict[str, Callable[[str, str], dict[str, Any]]] | None = None,
+        dead_mailers: dict[str, Callable[[int, str], dict[str, Any]]] | None = None,
         boards: dict[str, tuple[Any, Any]] | None = None,
     ) -> None:
         self.boards = boards or {}
@@ -378,15 +378,16 @@ class TeamsBackend:
 
     def dead_mail(self, body: object) -> dict[str, Any]:
         """The owner's retry or discard of one undeliverable message, `{team, delivery_id,
-        action}`; the kernel records it once and refuses anyone but the team's supervisor."""
+        action}`; the kernel records it once and refuses anyone but the team's supervisor.
+        `delivery_id` is the kernel's integer id, as `needs-owner` lists it."""
         if not isinstance(body, dict) or set(body) != {"team", "delivery_id", "action"}:
             raise DashboardError("invalid_dead_mail")
         team, delivery, action = body["team"], body["delivery_id"], body["action"]
         if not isinstance(team, str) or team not in self.sources:
             raise DashboardError("unknown_team", 404)
         if not (
-            isinstance(delivery, str)
-            and base.IDENTIFIER.match(delivery)
+            type(delivery) is int  # not bool, not a string: the kernel's id, unchanged
+            and 0 < delivery < 2**63
             and action in ("retry", "discard")
         ):
             raise DashboardError("invalid_dead_mail")
@@ -795,7 +796,7 @@ def kernel_needs(
 ) -> tuple[
     Callable[[], dict[str, Any]],
     Callable[[str, str, str], dict[str, Any]],
-    Callable[[str, str], dict[str, Any]],
+    Callable[[int, str], dict[str, Any]],
 ]:
     """One team's waiting-on-owner view, and the owner's decision, as its supervisor."""
     kit = load("teamkit")

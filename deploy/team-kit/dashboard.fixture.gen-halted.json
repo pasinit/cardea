@@ -3994,7 +3994,7 @@
       ],
       "dead_mail": [
         {
-          "delivery_id": "dlv-dead2",
+          "delivery_id": 7102,
           "message_id": "msg-d2",
           "recipient": "ledger-team.dev.1",
           "attempts": 3,

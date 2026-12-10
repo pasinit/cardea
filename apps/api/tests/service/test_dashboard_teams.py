@@ -746,6 +746,10 @@ def test_needs_you_lists_what_waits_on_the_owner_and_records_a_decision() -> Non
     team = found["teams"][0]
     assert len(team["questions"]) == 1 and len(team["updates"]) == 2
     dead = {"team": "dev", "delivery_id": team["dead_mail"][0]["delivery_id"], "action": "retry"}
+    # The kernel's integer id goes back as listed; a string or a bool is not an id.
+    assert type(dead["delivery_id"]) is int
+    for wrong in (str(dead["delivery_id"]), True, 0, -1):
+        assert call(b, "POST", "/api/dead-mail", {**dead, "delivery_id": wrong})[0] == 400
     assert call(b, "POST", "/api/dead-mail", dead)[0] == 200
     assert call(b, "POST", "/api/dead-mail", dead)[0] == 409
     assert call(b, "POST", "/api/dead-mail", {**dead, "action": "x"})[0] == 400

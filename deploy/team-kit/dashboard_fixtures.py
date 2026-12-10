@@ -982,7 +982,7 @@ def busy(seed: int) -> Json:
         ],
         "dead_mail": [
             {
-                "delivery_id": "dlv-dead1",
+                "delivery_id": 7101,
                 "message_id": "msg-d1",
                 "recipient": "web-team.dev.1",
                 "attempts": 3,
@@ -1143,7 +1143,7 @@ def blocked_team(scenario: str, seed: int, group: str, namespace: str, halted: b
         "updates": sorted(updates, key=lambda u: u["created_at"], reverse=True),
         "dead_mail": [
             {
-                "delivery_id": "dlv-dead2",
+                "delivery_id": 7102,
                 "message_id": "msg-d2",
                 "recipient": f"{group}.dev.1",
                 "attempts": 3,

@@ -16,6 +16,9 @@ from test_dashboard_teams import call, teams
 from cardea.service.responses import (
     GroupOverview,
     MailMessage,
+    NeedsOwnerDeadMail,
+    NeedsOwnerItem,
+    NeedsOwnerMail,
     StatusCall,
     StatusMailText,
     StatusMemory,
@@ -90,6 +93,15 @@ def test_every_fixture_has_the_api_response_shapes(scenario: str) -> None:
         for one in calls:
             StatusCall.model_validate(one)
     assert set(extras["members"]) == {m["principal_id"] for m in members(document)}
+    # The owner list in the kernel's own shapes (`GET .../needs-owner`): the dashboard sends
+    # these ids back unchanged, so a fixture that drifts from them hides a refused action.
+    for item in extras.get("needs", []):
+        NeedsOwnerItem.model_validate(item, strict=True)
+    mail = extras.get("needs_mail", {})
+    for message in [*mail.get("questions", []), *mail.get("updates", [])]:
+        NeedsOwnerMail.model_validate(message, strict=True)
+    for dead in mail.get("dead_mail", []):
+        NeedsOwnerDeadMail.model_validate(dead, strict=True)
     known = {"pause", "mail", "members", "calls", "replies", "needs", "needs_mail", "board"}
     assert set(extras) <= known
     if "board" in extras:
