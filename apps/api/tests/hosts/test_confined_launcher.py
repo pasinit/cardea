@@ -1723,6 +1723,7 @@ def test_a_bridge_that_does_not_start_stops_the_unit_before_the_worker_runs(
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/net/tcp")
+@pytest.mark.loopback
 def test_the_bridge_script_starts_its_bridges_and_runs_the_worker(tmp_path: Path) -> None:
     """On Linux, with socat: the script puts both Unix sockets on loopback listeners, waits
     for them, and execs the worker, which can connect to both."""
