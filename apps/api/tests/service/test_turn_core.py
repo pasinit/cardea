@@ -751,7 +751,7 @@ OPEN_THREE = [*OPEN_TWO, "approved"]
     ],
 )
 def test_the_migration_fits_the_block_to_the_collection_or_leaves_it(
-    kernel: Kernel, caplog: pytest.LogCaptureFixture, spec: dict[str, Any], live: list[str] | None
+    kernel: Kernel, logs: pytest.LogCaptureFixture, spec: dict[str, Any], live: list[str] | None
 ) -> None:
     """Every spec the migration writes still loads, with the behaviour the old code had in the
     states the collection has, and the sweeps over all collections keep running."""
@@ -770,9 +770,8 @@ def test_the_migration_fits_the_block_to_the_collection_or_leaves_it(
         assert CollectionSpec.model_validate_json(json.dumps(text)).turn is not None
         with kernel.database.read() as conn:
             assert list(records.turns_of(conn, "n")) == ["work"]
-    caplog.set_level("WARNING")
     claims.upkeep(kernel, T0 + timedelta(days=400))
-    assert [r for r in caplog.records if "upkeep failed" in r.getMessage()] == []
+    assert [r for r in logs.records if "upkeep failed" in r.getMessage()] == []
     assert claim_holder(kernel, "n") is None
 
 
@@ -785,9 +784,13 @@ def test_the_migration_leaves_a_deleted_collection_alone(kernel: Kernel) -> None
 
 
 def test_a_stored_block_that_does_not_fit_is_ignored_with_one_warning(
-    kernel: Kernel, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    kernel: Kernel, logs: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """It must not make the collection, or every sweep over all collections, unloadable."""
+    """It must not make the collection, or every sweep over all collections, unloadable.
+
+    The warning is once per process, so the set of what was reported starts empty here; and the
+    records come through `logs`, which survives an earlier test in the worker having replaced
+    the `cardea` logger's handler (`session_worker.quiet_logging`, `configure_logging`)."""
     monkeypatch.setattr(records, "_IGNORED", set())
     collections(kernel, ticket=ticket_spec())
     broken = earlier(SOFTWARE)
@@ -796,13 +799,12 @@ def test_a_stored_block_that_does_not_fit_is_ignored_with_one_warning(
     with kernel.database.engine.begin() as conn:
         plant_collection(conn, "test", broken)
         plant_lapsed_claim(conn, "test")
-    caplog.set_level("WARNING")
     text = json.dumps(broken)
     with pytest.raises(ValidationError):
         CollectionSpec.model_validate_json(text)
     assert records.load_spec(text).turn is None
     assert records.load_spec(text).states == tuple(SOFTWARE["states"])
-    assert len([r for r in caplog.records if "turn block ignored" in r.getMessage()]) == 1
+    assert len([r for r in logs.records if "turn block ignored" in r.getMessage()]) == 1
     with kernel.database.read() as conn:
         assert list(records.turns_of(conn, "test")) == ["ticket"]
         assert list(records.turns_moved_by(conn, "test", "ci.report")) == ["ticket"]
@@ -811,7 +813,7 @@ def test_a_stored_block_that_does_not_fit_is_ignored_with_one_warning(
     settle(kernel, "ci.report", record_id=rid)
     assert turn_of(kernel, rid)["waiting_on"] == "boss"
     claims.upkeep(kernel, T0 + timedelta(days=400))
-    assert [r for r in caplog.records if "upkeep failed" in r.getMessage()] == []
+    assert [r for r in logs.records if "upkeep failed" in r.getMessage()] == []
     assert claim_holder(kernel, "test") is None
     # A spec that is bad for another reason is still refused.
     worse = {**broken, "initial": "missing"}

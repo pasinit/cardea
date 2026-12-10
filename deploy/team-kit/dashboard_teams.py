@@ -3,14 +3,15 @@
     python3 -I deploy/team-kit/dashboard_teams.py --teams TEAMS.json [--port 8766]
     python3 -I deploy/team-kit/dashboard_teams.py --fixtures dev=A.json aerarium=B.json
 
-One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's group overview side by
-side. Each team is read through its own host file, the one `teamkit.py` uses: that file names the
-kernel socket and the supervisor's credential source, so the credential is read by this process
-and never reaches the page. The page and its API carry the overviews and, for a team that cannot
-be read, a short error code. The message box (`POST /api/team-message`) and the controls are
-the only write routes.
+One page (`dashboard_teams.html`, `dashboard_teams.js`) shows each team's health and the selected
+team's group overview; `dashboard_derive.py` computes what it shows (health, repeated failures,
+the roster and work in plain words) and the page only draws it. Each team is read through its own
+host file, the one `teamkit.py` uses: that file names the kernel socket and the supervisor's
+credential source, so the credential is read by this process and never reaches the page. The
+page and its API carry the overviews and, for a team that cannot be read, a short error code.
+The message box (`POST /api/team-message`) and the controls are the only write routes.
 
-Each team has a tab showing its state (running, stalled, paused or idle) and a mail view:
+Each team has a card showing its health (running, idle, stalled, blocked or paused) and a mail view:
 `GET /api/mail?team=NAME[&member=ID][&item=COLLECTION/RECORD][&after=CURSOR][&limit=N]` returns
 one page of the team's messages with their full text, newest first. The kernel serves it to the
 team's supervisor only (`GET /v0.2/groups/{name}/status/mail/text`), checking that authority live
@@ -35,6 +36,7 @@ unreachable shows an error in its column; the others still render.
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import re
@@ -64,6 +66,7 @@ STATIC = {
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
     "/dashboard_settings.js": ("dashboard_settings.js", "text/javascript; charset=utf-8"),
     "/dashboard_teams.js": ("dashboard_teams.js", "text/javascript; charset=utf-8"),
+    "/dashboard_common.js": ("dashboard_common.js", "text/javascript; charset=utf-8"),
     # One stylesheet for every page (site redesign): tokens, navigation and components.
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
 }
@@ -80,6 +83,7 @@ def load(name: str) -> ModuleType:
 
 base = load("dashboard")
 boardlib = load("dashboard_board")
+derive = load("dashboard_derive")
 DashboardError = base.DashboardError
 
 
@@ -95,6 +99,7 @@ def error_code(error: Exception) -> str:
 
 
 DECISIONS = ("approve", "request_changes", "answer")
+OWNER_MAIL_PAGES = 3  # pages of the newest mail read to find what a paused team told its owner
 MAX_COMMENT = 4000
 
 
@@ -132,6 +137,7 @@ class TeamsBackend:
         self.preview_controls = preview_controls
         self.details = details or {}
         self.hosts, self.connect = hosts or {}, connect
+        self.owner_mail: dict[str, tuple[Any, list[dict[str, Any]]]] = {}
 
     def pause(self, name: str, code: str | None = None) -> dict[str, Any]:
         """Since when and why a team is paused, as text: the host's pause record, best effort.
@@ -144,17 +150,81 @@ class TeamsBackend:
         reason = plain_reason(record.get("reason")) or plain_reason(code)
         return {"since": since if isinstance(since, str) else None, "reason": reason}
 
+    def supervisor_disabled(self, name: str) -> bool:
+        """Whether the team's supervisor is disabled, which is what a paused team is.
+
+        The kernel serves the overview to a disabled supervisor (so the owner can see what a
+        pause left behind) and says nothing in it about the pause: members stay enabled and the
+        group stays active. Only a read that needs an enabled supervisor tells, the group
+        itself (`guards`), which the kernel refuses with `principal_disabled`."""
+        guard = self.guards.get(name)
+        if guard is None:
+            return False
+        try:
+            guard()
+        except Exception as error:
+            return error_code(error) == "principal_disabled"
+        return False
+
+    def owner_updates(self, name: str, view: dict[str, Any]) -> list[dict[str, Any]]:
+        """What the members told the owner, for a team whose owner list cannot be read (a kernel
+        that refuses it to a paused team): the newest mail to the owner from the mail view, else
+        the overview's unanswered mail. Kept while the journal has not moved."""
+        key = view.get("cursor") if view.get("cursor") is not None else view.get("as_of")
+        cached = self.owner_mail.get(name)
+        if cached and cached[0] == key:
+            return cached[1]
+        read = self.mails.get(name)
+        found: list[dict[str, Any]] = []
+        try:
+            if read is None:
+                raise LookupError(name)
+            after = ""
+            for _ in range(OWNER_MAIL_PAGES):
+                query = {"team": name, "limit": base.MAIL_PAGE} | (
+                    {"after": after} if after else {}
+                )
+                page = read(query)
+                found += derive.mail_updates(page["items"])
+                after = page.get("next") or ""
+                if not after:
+                    break
+        except Exception:
+            found = derive.supervisor_updates(view)
+        self.owner_mail[name] = (key, found)
+        return found
+
+    def owner_needs(self, name: str) -> dict[str, Any] | None:
+        """What waits on the owner, or None when the kernel will not say. The kernel serves a
+        paused team's owner list (a read); only the owner's actions on it are refused."""
+        try:
+            return self.needers[name]() if name in self.needers else None
+        except Exception:
+            return None
+
     def one(self, name: str) -> dict[str, Any]:
         try:
             view = self.sources[name]()
             state = base.team_state(view)
+            if state != "paused" and self.supervisor_disabled(name):
+                state = "paused"
             found: dict[str, Any] = {"name": name, "state": state, "view": view}
+            found["paused"] = state == "paused"
             if state == "paused":
                 found["pause"] = self.pause(name)
+            needs = self.owner_needs(name)
+            if needs is None and state == "paused":  # a kernel that refuses a paused owner list
+                updates = self.owner_updates(name, view)
+                needs = {"updates": updates, "questions": [], "items": [], "dead_mail": []}
+            # Derived views are additive: a shape they cannot read never hides the team.
+            with contextlib.suppress(KeyError, TypeError, ValueError):
+                found |= derive.report(view, state, needs, found.get("pause"))
         except Exception as error:  # an unreachable team must not hide the others
             code = error_code(error)
             if code == "principal_disabled":  # a kernel that still refuses a paused team
-                found = {"name": name, "state": "paused", "pause": self.pause(name, code)}
+                paused = self.pause(name, code)
+                found = {"name": name, "state": "paused", "paused": True, "pause": paused}
+                found["health"] = derive.health({}, "paused", None, paused)
             else:
                 found = {"name": name, "error": code}
         found["controls"] = name in self.hosts or self.preview_controls
@@ -219,7 +289,7 @@ class TeamsBackend:
             if error_code(error) == "principal_disabled":
                 raise DashboardError("team_paused", 409) from None
             raise
-        if base.team_state(view) == "paused":
+        if base.team_state(view) == "paused" or self.supervisor_disabled(name):
             raise DashboardError("team_paused", 409)
         if kind == "pool" and target not in base.roles(view):
             raise DashboardError("unknown_role", 404)
@@ -237,9 +307,10 @@ class TeamsBackend:
         return read(query) if read else {"total": 0, "items": [], "next": None}
 
     def _needs_of(self, name: str) -> dict[str, Any]:
+        refused = False  # a kernel that refuses a paused team its owner list
         try:
             found = self.needers[name]()
-            return {
+            entry = {
                 "team": name,
                 "items": found["items"],
                 "questions": found.get("questions", []),
@@ -247,15 +318,63 @@ class TeamsBackend:
                 "dead_mail": found.get("dead_mail", []),
             }
         except Exception as error:  # one unreachable team must not hide the others
-            return {"team": name, "error": error_code(error)}
+            code = error_code(error)
+            if code != "principal_disabled":
+                return {"team": name, "error": code}
+            refused = True
+            entry = {"team": name, "items": [], "questions": [], "updates": [], "dead_mail": []}
+        try:  # additive: names for addresses, titles for ids, the updates folded, failures
+            view = self.sources[name]()
+        except Exception:
+            view = {}
+        paused = (
+            refused
+            or (bool(view) and base.team_state(view) == "paused")
+            or self.supervisor_disabled(name)
+        )
+        if refused:
+            entry["updates"] = self.owner_updates(name, view)  # what a paused team still serves
+        try:
+            derived: dict[str, Any] = derive.needs_view(view, entry)
+        except (KeyError, TypeError, ValueError):
+            return entry
+        if paused:  # a team the owner paused is not blocked; what blocked it is kept apart
+            derived |= {"paused": True, "pause": self.pause(name, "principal_disabled")}
+            derived |= {"was_blocked": derived["blockers"], "blockers": []}
+        return entry | derived
 
     def needs(self) -> dict[str, Any]:
         """Every team's work items waiting on the owner, as the kernel's view of each says:
-        `{teams: [{team, items | error}], count}`, nothing derived here."""
+        `{teams: [{team, items | error}], count}`; a paused team's are listed too (`paused`,
+        its actions refused by the kernel until it resumes). Added to each team: `questions`,
+        `dead_mail` and `updates` with names and clean text, `digest` (the updates, repeats
+        folded) and `blockers` (repeated failures); `blocked`, the teams with a blocker; and
+        `paused`, the teams whose supervisor is disabled, with what blocked them."""
         with ThreadPoolExecutor(max_workers=max(1, len(self.sources))) as pool:
             teams = list(pool.map(self._needs_of, self.sources))
         waiting = sum(len(t.get("items", [])) + len(t.get("questions", [])) for t in teams)
-        return {"teams": teams, "count": waiting}
+        blocked = [
+            {
+                "team": t["team"],
+                "blockers": t["blockers"],
+                "headline": derive.blocked_headline(t["blockers"]),
+            }
+            for t in teams
+            if t.get("blockers")
+        ]
+        paused = [
+            {
+                "team": t["team"],
+                "since": t["pause"]["since"],
+                "reason": t["pause"]["reason"],
+                "was_blocked": derive.blocked_headline(t["was_blocked"])
+                if t["was_blocked"]
+                else None,
+            }
+            for t in teams
+            if t.get("paused")
+        ]
+        return {"teams": teams, "count": waiting, "blocked": blocked, "paused": paused}
 
     def dead_mail(self, body: object) -> dict[str, Any]:
         """The owner's retry or discard of one undeliverable message, `{team, delivery_id,
@@ -393,8 +512,9 @@ class TeamsBackend:
 
         Nothing happens without `confirm: true` (the page asks first). Pausing needs the
         kernel to accept the supervisor's live read of the team. A paused team's supervisor is
-        disabled, so for a resume the kernel's `principal_disabled` refusal is the expected
-        answer; any other refusal stops it. The kit's own `pause` and `resume` do the work and
+        disabled: the kernel serves it the overview all the same, but refuses the group itself
+        with `principal_disabled`, which is how a pause is told from a running team; any other
+        refusal stops the action. The kit's own `pause` and `resume` do the work and
         every attempt is appended to the settings audit file.
         """
         if not isinstance(body, dict) or not {"team", "action", "confirm"} <= set(body):
@@ -417,6 +537,8 @@ class TeamsBackend:
             if error_code(error) != "principal_disabled":
                 raise
             readable = False
+        if readable and self.supervisor_disabled(name):
+            readable = False  # the overview is served to a disabled supervisor: the group is not
         if action == "pause" and not readable:
             raise DashboardError("already_paused", 409)
         if action == "resume" and readable:
@@ -717,6 +839,7 @@ def fixture_backend(
         {n: f.overview for n, f in fixtures.items()},
         mails={n: f.mail for n, f in fixtures.items()},
         pauses={n: f.pause_record for n, f in fixtures.items()},
+        guards={n: f.guard for n, f in fixtures.items()},
         details={n: f.detail for n, f in fixtures.items()},
         preview_controls=preview_controls,
         messengers={n: FixtureMessenger(f.recorded) for n, f in fixtures.items()},

@@ -3,6 +3,8 @@
 import asyncio
 import io
 import json
+import logging
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,18 @@ from cardea.hosts import session_worker
 from cardea.runtime.agent_session import ClaudeAgentSession, SessionResult
 from cardea.runtime.harness import HarnessRequest, HarnessResult
 from cardea.service.confined import ConfinedAgentSession, Workers
+
+
+@pytest.fixture(autouse=True)
+def restore_the_cardea_logger() -> Iterator[None]:
+    """`session_worker.main()` runs in this process and replaces the `cardea` logger's handler
+    and stops it propagating; left so, a later test in the worker cannot capture its records."""
+    root = logging.getLogger("cardea")
+    handlers, level, propagate = root.handlers[:], root.level, root.propagate
+    try:
+        yield
+    finally:
+        root.handlers[:], root.level, root.propagate = handlers, level, propagate
 
 
 def request(**changes: object) -> HarnessRequest:

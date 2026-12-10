@@ -17,7 +17,7 @@
         "/?team=running",
         "/?team=stalled",
         "/?team=aerarium",
-        "/?view=paused&wait=states",
+        "/?view=paused",
         "/needs",
         "/board?team=gen-busy&channel=general&post=4",
         "/board?team=gen-quiet&channel=ideas",
@@ -28,6 +28,8 @@
         "/?team=gen-quiet",
         "/?team=gen-paused",
         "/?team=gen-desk",
+        "/?team=gen-blocked",
+        "/?team=gen-halted",
         "/member?team=gen-busy&member=web-team.dev.0"
       ]
     }

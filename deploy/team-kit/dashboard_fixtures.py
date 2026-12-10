@@ -24,6 +24,13 @@ Scenarios:
 * `stalled`: nothing runs, claims held for days, questions to the owner waiting, mail pending.
 * `quiet`: a team created minutes ago: no run yet, two open items, nothing waiting.
 * `paused`: the owner paused the team; members disabled, runs cancelled, claims still held.
+* `blocked`: the team lead and the principal engineer repeat the same refused-approval and
+  refused-read failure every couple of hours for most of a day; two items wait on them, a
+  collection without states, one question to the owner.
+* `halted`: the `blocked` team after the owner paused it with `teamkit pause`: the supervisor is
+  disabled (a pause record), runs cancelled, yet members are enabled and the group is active, so
+  nothing in the overview says paused. The kernel still serves its owner list (a question, an
+  approval and undeliverable mail wait on the owner) and refuses the owner's actions on it.
 * `desk`: a trading desk (research, trader, risk, ops pools) for the multi-team tabs.
 """
 
@@ -1050,6 +1057,104 @@ def quiet(seed: int) -> Json:
     return {**view, "fixture": extras}
 
 
+def blocked(seed: int) -> Json:
+    return blocked_team("blocked", seed, "billing-team", "billing", halted=False)
+
+
+def halted(seed: int) -> Json:
+    """The `blocked` team after `teamkit pause`: the supervisor disabled, its runs cancelled,
+    its members still enabled and the group still active, so the overview does not say paused."""
+    return blocked_team("halted", seed, "ledger-team", "ledger", halted=True)
+
+
+def blocked_team(scenario: str, seed: int, group: str, namespace: str, halted: bool) -> Json:
+    team = Team(scenario, seed, group, namespace)
+    team.call_runs = 3
+    team.add_pool("pm", [{"last": ("succeeded", None), "idle_minutes": 3 * H}])
+    team.add_pool("tl", [{"last": ("succeeded", None), "idle_minutes": 35}])
+    working = {"last": ("cancelled", "cancelled"), "idle_minutes": 9} if halted else {"running": True, "running_minutes": 9}
+    team.add_pool("dev", [working, {"last": ("succeeded", None), "idle_minutes": 42}])
+    team.add_pool("pe", [{"last": ("succeeded", None), "idle_minutes": 20}])
+    for spec in team.members:
+        tools = {"dev": DEV_TOOLS, "pe": REVIEW_TOOLS}.get(spec["pool"], LEAD_TOOLS)
+        team.make_runs(spec, team.rng.randint(8, 16), tools)
+    add = team.add_item
+    add("Reconcile partial refunds in the ledger export", "in_review", "dev.0", "pe", 18 * H, 18 * H, 2 * D)
+    add("Invoice PDF: the tax line wraps on A4", "in_review", "dev.1", "tl", 17 * H, 17 * H, 20 * H)
+    add("Webhook retries for failed payouts", "in_progress", "dev.0", "dev", 25, 9, 3 * H)
+    add("Statement email: localise the footer", "in_review", "dev.1", "pe", 20 * H, 20 * H, 26 * H)
+    for title in ("Export statements as CSV", "Late-payment reminder wording", "Currency rounding on bundles", "Payout calendar for holidays"):
+        add(title, "open")
+    for title in (
+        "Invoice numbering per tax year", "Refund reasons in the dashboard", "Payout failure emails", "Ledger snapshot job",
+        "Tax ID validation for the EU", "Dunning schedule v2", "Statement PDF fonts", "Customer credit notes", "Proration on plan changes",
+    ):
+        add(title, "done")
+    for index in range(12):
+        add(f"Decision {index + 1}: {('ledger granularity', 'rounding mode', 'retention period', 'invoice locale')[index % 4]}", "null", collection="decisions")
+    item = {i["title"]: i for i in team.items}
+    approve = (
+        "TL status: PR #{a} and PR #{b} are green and reviewed LGTM at their current heads, but vcs.review APPROVE is refused on this host "
+        "(approve_refused), so I cannot move them to approved. I will retry on my next run."
+    )
+    review = (
+        "Principal engineer: could not review any item this run. vcs.read_change on PR #{a} and PR #{b} returned 403 "
+        "(host_refused: the repository token cannot read this repository). No reviews or transitions made."
+    )
+    updates = []
+
+    def report(sender: str, text: str, minutes: float, about: Json | None = None) -> None:
+        message = team.send(sender, SUPERVISOR, text, minutes, about)
+        updates.append({"message_id": message["message_id"], "sender": message["from"]["address"], "title": text[:200], "created_at": message["sent_at"]})
+
+    for index in range(9):
+        report("tl.0", approve.format(a=212 + index // 5, b=214 + index // 5), 35 + index * 120, item["Reconcile partial refunds in the ledger export"])
+    for index in range(5):
+        report("pe.0", review.format(a=212, b=214), 20 + index * 185, item["Statement email: localise the footer"])
+    report("pm.0", "PM status: both open reviews wait on the principal engineer; nothing new filed, the queue is healthy.", 3 * H + 5)
+    report("dev.1", "Invoice PDF is ready for review; the A4 tax line now fits on two lines.", 17 * H + 10, item["Invoice PDF: the tax line wraps on A4"])
+    question = team.send("tl.0", SUPERVISOR, "Can you check the repository token's permissions for this team? Approvals and reads of pull requests are refused on this host, and every review waits on it.", 6 * H)
+    kinds = [("cardea.record.transitioned", "record"), ("cardea.mailbox.sent", "address"), ("cardea.mailbox.delivered", "address")]
+    view = team.overview(
+        state="active", generation=3, cursor=7410,
+        collections=[team.collection("work"), team.collection("decisions")],
+        addresses=[address(group, "dev", 0, 0, 0, 120), address(group, "pe", 0, 0, 0, 64), address(group, "tl", 0, 0, 0, 212)],
+        approvals=[],
+        accounts=[account("group", 30.0, 12.4, 100, 41), account("pool:pe", 10.0, 6.1, None, None)],
+        expectations=[expectation("pe", 1, "missed", 0)],
+        events=team.events(7410, kinds, 60), events_total=7410 - 200,
+    )
+    pause = {"paused_at": stamp(10), "reason": "Reviews cannot proceed until the repository token is fixed."} if halted else None
+    extras = team.extras(grants_for(group, ["pm", "tl", "dev", "pe"]), pause)
+    extras["needs"] = [
+        {
+            "record_id": "rec-4d1e0000000000000000000000000003",
+            "kind": "mock",
+            "needed": "Approve mock v1: statement email redesign",
+            "title": "statement email redesign",
+            "mock_version": 1,
+            "mock_url": "https://example.com/mocks/statement-email-v1.html",
+            "waiting_since": stamp(30 * H),
+            "state": "open",
+        }
+    ] if halted else []
+    extras["needs_mail"] = {
+        "questions": [{"message_id": question["message_id"], "sender": question["from"]["address"], "title": question["parts"][0]["text"][:200], "created_at": question["sent_at"]}],
+        "updates": sorted(updates, key=lambda u: u["created_at"], reverse=True),
+        "dead_mail": [
+            {
+                "delivery_id": "dlv-dead2",
+                "message_id": "msg-d2",
+                "recipient": f"{group}.dev.1",
+                "attempts": 3,
+                "title": "Please re-run the statement export once the repository token is fixed.",
+                "failed_at": stamp(5 * H),
+            }
+        ] if halted else [],
+    }
+    return {**view, "fixture": extras}
+
+
 def paused(seed: int) -> Json:
     team = Team("paused", seed, "mobile-team", "mobile")
     stopped = {"disabled": True, "last": ("cancelled", "cancelled"), "idle_minutes": 95}
@@ -1133,6 +1238,8 @@ SCENARIOS: dict[str, Callable[[int], Json]] = {
     "stalled": stalled,
     "quiet": quiet,
     "paused": paused,
+    "blocked": blocked,
+    "halted": halted,
     "desk": desk,
 }
 

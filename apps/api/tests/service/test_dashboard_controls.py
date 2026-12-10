@@ -40,6 +40,16 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, disabled: bool = False
     return backend
 
 
+def supervisor_disabled(backend: Any) -> Any:
+    """The backend as the kernel serves a paused team: the overview reads, the group does not."""
+
+    def group() -> None:
+        raise Refused("principal_disabled")
+
+    backend.guards["dev"] = group
+    return backend
+
+
 def control(backend: Any, **body: Any) -> tuple[int, Any]:
     return call(backend, "POST", "/api/control", {"team": "dev", "confirm": True, **body})
 
@@ -71,6 +81,19 @@ def test_a_paused_team_can_be_resumed_and_a_running_one_cannot(
     running = make(tmp_path, monkeypatch)
     status, body = control(running, action="resume")
     assert (status, body["code"]) == (409, "not_paused")
+
+
+@pytest.mark.loopback
+def test_a_team_whose_supervisor_is_disabled_can_be_resumed_though_its_overview_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paused = supervisor_disabled(make(tmp_path, monkeypatch))  # the overview is served
+    status, body = control(paused, action="pause")
+    assert (status, body["code"]) == (409, "already_paused") and paused.log == []
+    assert control(paused, action="resume") == (200, {"status": "resumed"})
+    assert paused.log == [("resume",)]
+    state = call(paused, "GET", "/api/status")[1]["teams"][0]
+    assert state["state"] == "paused" and state["controls"] is True
 
 
 @pytest.mark.loopback

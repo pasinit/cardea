@@ -108,10 +108,13 @@ def test_no_token_appears_in_any_output() -> None:
     outputs = [call(down, "GET", path)[1] for path in ("/", "/dashboard_teams.js", "/api/status")]
     assert all(TOKEN not in json.dumps(o) for o in outputs)
     assert call(down, "GET", "/api/status")[1]["teams"][1]["error"] == "unreachable"
-    # The page code has no path for a credential: it reads only /api/status.
+    # The page code has no path for a credential: one request helper, one place that fetches.
     script = (KIT / "dashboard_teams.js").read_text()
-    assert script.count("fetch(") == 2 and "token" not in script.lower()
-    assert "authorization" not in script.lower() and "bearer" not in script.lower()
+    common = (KIT / "dashboard_common.js").read_text()
+    assert common.count("fetch(") == 1 and "fetch(" not in script
+    for code in (script, common):
+        assert "token" not in code.lower()
+        assert "authorization" not in code.lower() and "bearer" not in code.lower()
 
 
 @pytest.mark.loopback
@@ -120,11 +123,12 @@ def test_the_page_is_read_only() -> None:
     for method in ("POST", "PUT", "DELETE"):
         assert call(b, method, "/api/message", {"role": "dev"})[0] in (404, 501)
     page = (KIT / "dashboard_teams.html").read_text()
-    body = page.split("</nav>", 1)[1]  # only the shared nav has links
-    assert "<form" not in page and "<button" not in page and "<a " not in body
-    assert page.count("<a ") == 3  # Teams, Needs you and Settings
-    script = (KIT / "dashboard_teams.js").read_text()
-    assert script.count("method:") == 1 and 'method: "POST"' in script  # one POST helper
+    body = page.split("</nav>", 1)[1]  # past the shared nav, the one link is the Needs-you tile
+    assert "<form" not in page and body.count("<a ") == 1 and 'href="/needs"' in body
+    assert page.count("<a ") == 4  # Teams, Needs you and Settings in the nav, and that tile
+    common = (KIT / "dashboard_common.js").read_text()
+    assert common.count("fetch(") == 1 and 'request("POST"' in common  # one request helper
+    assert "method:" not in (KIT / "dashboard_teams.js").read_text()
     valid = {"team": "dev", "to": {"pool": "dev"}, "text": "hi", "client_key": "k1"}
     assert call(b, "POST", "/api/team-message", valid)[0] == 404  # no messenger set up
     assert call(b, "GET", "/api/status", headers={"Host": "evil.example"})[0] == 403
@@ -171,6 +175,75 @@ def test_the_message_box_sends_to_a_pool_or_member_and_refuses_while_paused() ->
     count = len(mess.sent)
     assert call(p, "POST", "/api/team-message", body) == (409, {"code": "team_paused"})
     assert len(mess.sent) == count
+
+
+@pytest.mark.loopback
+def test_a_disabled_supervisor_is_a_paused_team_though_the_overview_is_served(
+    team: tuple[Kernel, str, str],
+) -> None:
+    # `teamkit pause` disables only the supervisor. The kernel still serves it the overview, in
+    # which members are enabled and the group is active, so only the group read tells.
+    kernel, _, _ = team
+    module = teams()
+    sup = Supervisor(kernel, "sup-eng")
+    read = module.base.KernelBackend(sup.request, "eng", "eng-team")
+
+    def group() -> Any:
+        return sup.request("GET", "/groups/eng-team", params={"namespace": "eng"})
+
+    backend = module.TeamsBackend({"eng": read.overview}, guards={"eng": group})
+    running = call(backend, "GET", "/api/status")[1]["teams"][0]
+    assert running["state"] != "paused" and running["paused"] is False
+    assert running["health"]["level"] != "paused"
+    with kernel.database.engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE principals SET disabled=1 WHERE principal_id='sup-eng'")
+    assert read.overview()["group"] == "eng-team"  # still served to a disabled supervisor
+    assert module.base.team_state(read.overview()) != "paused"  # ... and says nothing of it
+    found = call(backend, "GET", "/api/status")[1]["teams"][0]
+    assert found["state"] == "paused" and found["paused"] is True and "error" not in found
+    assert found["health"]["level"] == "paused"
+    assert found["view"]["group"] == "eng-team" and "pause" in found
+    # The owner's list is a read the kernel still serves a disabled supervisor; its actions it
+    # refuses. So a paused team's questions are listed, and answering them waits for the resume.
+    path = "/groups/eng-team/needs-owner"
+    assert sup.request("GET", path, params={"namespace": "eng"})["items"] == []
+    with pytest.raises(ClientError) as refused:
+        sup.request(
+            "POST", f"{path}/dead-mail/1", params={"namespace": "eng"}, json={"action": "retry"}
+        )
+    assert refused.value.code == "principal_disabled"
+    listed = module.TeamsBackend(
+        {"eng": read.overview}, needs={"eng": read.needs}, guards={"eng": group}
+    )
+    owner = call(listed, "GET", "/api/needs")[1]["teams"][0]
+    assert owner["paused"] is True and "error" not in owner and owner["blockers"] == []
+    # Another principal, refused for another reason, is not read as paused.
+    other = module.TeamsBackend(
+        {"eng": read.overview},
+        guards={
+            "eng": lambda: Supervisor(kernel, "sup-desk").request(
+                "GET", "/groups/eng-team", params={"namespace": "eng"}
+            )
+        },
+    )
+    assert call(other, "GET", "/api/status")[1]["teams"][0]["state"] != "paused"
+
+
+@pytest.mark.loopback
+def test_the_message_box_is_refused_for_a_disabled_supervisor_though_the_overview_reads() -> None:
+    module = teams()
+    mess = Messenger()
+    refused = type("Refused", (Exception,), {"code": "principal_disabled"})()
+
+    def guard() -> None:
+        raise refused
+
+    b = module.TeamsBackend(
+        {"dev": lambda: fixture()}, messengers={"dev": mess}, guards={"dev": guard}
+    )
+    body = {"team": "dev", "to": {"pool": "dev"}, "text": "hello", "client_key": "dash-1"}
+    assert call(b, "POST", "/api/team-message", body) == (409, {"code": "team_paused"})
+    assert mess.sent == []
 
 
 def test_a_non_loopback_bind_is_refused() -> None:
@@ -303,31 +376,37 @@ def test_a_kernel_that_refuses_a_paused_team_still_shows_it_paused() -> None:
     refused = type("Refused", (Exception,), {"code": "principal_disabled"})()
     backend = teams().TeamsBackend({"dev": raising(refused)})
     _, body = call(backend, "GET", "/api/status")
-    assert body["teams"][0] == {
+    found = body["teams"][0]
+    assert found.pop("health")["level"] == "paused"  # additive: the rest is as it was
+    assert found == {
         "name": "dev",
         "state": "paused",
+        "paused": True,
         "controls": False,
         "pause": {"since": None, "reason": "The team has been paused by the owner."},
     }
 
 
-def test_the_page_has_the_paused_banner_states_and_phone_layout() -> None:
+def test_the_page_has_the_paused_states_and_phone_layout() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
     page = (KIT / "dashboard_teams.html").read_text()
     for text in (
-        "Team paused",
-        "Read-only while paused",
+        "Paused",
+        "Resume team",
+        "Nothing is being processed; what you see is the last known state.",
         "Paused. Claims can't be released until the team resumes.",
-        "Work and mail below are the last known state. Nothing is being processed.",
-        "not given",
-        "We could not load the team status. Try again in a moment.",
+        "Team paused. Messages cannot be sent until the team is resumed.",
+        "We could not load this team. Try again in a moment.",
         "Try again",
-        "No work items.",
         "No messages.",
+        "Cannot reach the dashboard.",
     ):
         assert text in script
     assert "Checking team status…" in page and 'role="status"' in page
-    assert 'setAttribute("role", "status")' in script and 'el("time"' in script
+    assert (
+        'setAttribute("role", "status")' in script
+        and 'el("time"' in (KIT / "dashboard_common.js").read_text()
+    )
     assert "innerHTML" not in script and "Cannot read this team's" not in script
     both = page + CSS
     assert "min-height: 44px" in both and ":focus-visible" in both and "padding: 16px" in both
@@ -415,11 +494,10 @@ def test_each_team_reports_its_state() -> None:
 
 def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
+    common = (KIT / "dashboard_common.js").read_text()
     page = (KIT / "dashboard_teams.html").read_text()
     body = page.replace("<style>", "", 1).split("</style>")[1]
-    # The one fixed header holds the two static page links; nothing else may link.
-    header, _, rest = body.partition("</header>")
-    assert header.count("href") == 3
+    # Nothing from the API can become markup or a link: no `href` anywhere in the scripts.
     for unsafe in (
         "innerHTML",
         "outerHTML",
@@ -428,37 +506,39 @@ def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
         "eval(",
         "href",
     ):
-        assert unsafe not in script and unsafe not in rest
-    assert "createElement" in script and "textContent" in script
+        assert (
+            unsafe not in script
+            and unsafe not in common
+            and unsafe not in body.split("</nav>")[1].replace('href="/needs"', "")
+        )
+    assert "createElement" in common and "textContent" in common
     assert 'name="viewport" content="width=device-width, initial-scale=1"' in page
     assert "@media (max-width: 600px)" in page and "overflow-x: auto" in page
     assert "pre-wrap" in (page + CSS) and "overflow-wrap: anywhere" in (page + CSS)
-    # Tabs show the team state, and the server sends the policy that forbids inline script.
-    assert 'role", "tab"' in script and "team.state" in script
+    # The teams are cards that show their health; the server sends the policy against inline script.
+    assert "aria-current" in script and "levelOf(team)" in script and "team.health" in script
 
 
-def test_the_page_has_the_waiting_on_board_with_its_states() -> None:
+def test_the_page_shows_work_as_counts_and_what_is_in_flight() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
-    page = (KIT / "dashboard_teams.html").read_text()
     for text in (
-        "Waiting on",
-        "No items are waiting on ${waitFilter}.",
-        "Could not load the work board. Reload to try again.",
-        "nobody (working)",
-        "more done",
-        "(stale)",
+        "Waiting on ${item.waiting_name}",
+        "no change for",
+        "In flight",
+        "without states",
+        "Show ",
     ):
         assert text in script
-    assert "Loading work board…" in page
-    for who in ("dev", "ux", "pe", "tl", "owner", "merger"):
-        assert f".who-{who}" in page
+    assert "Null" not in script and "by_state" not in script  # the server decides what is a column
+    for stat in ("Open", "In progress", "In review", "Done"):
+        assert stat in (KIT / "dashboard_derive.py").read_text()
 
 
 def test_waiting_ages_read_as_minutes_hours_and_days() -> None:
     node = shutil.which("node")
     if node is None:
         pytest.skip("node is not installed")
-    script = (KIT / "dashboard_teams.js").read_text()
+    script = (KIT / "dashboard_common.js").read_text()
     start = script.index("function waitAge")
     code = script[start : script.index("\n}\n", start) + 3]
     probe = code + "".join(
@@ -476,6 +556,26 @@ def test_waiting_ages_read_as_minutes_hours_and_days() -> None:
         "1 d",
         "2 d 7 h",
     ]
+
+
+def test_relative_times_read_plainly_and_never_as_iso() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    script = (KIT / "dashboard_common.js").read_text()
+    start = script.index("function ago")
+    code = script[start : script.index("\n}\n", start) + 3]
+    now = "Date.parse('2026-12-09T12:00:00Z')"
+    stamps = (
+        "2026-12-09T11:59:40Z",
+        "2026-12-09T11:55:00.123456+00:00",
+        "2026-12-09T09:30:00Z",
+        "2026-12-06T12:00:00Z",
+        "nope",
+    )
+    probe = code + "".join(f"console.log(ago('{t}', {now}));" for t in stamps)
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True)
+    assert out.stdout.split("\n")[:-1] == ["just now", "5 min ago", "2 h ago", "3 d ago", ""]
 
 
 # The member page
@@ -596,11 +696,11 @@ def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
     assert len(seen) == 1
 
 
-def test_needs_you_lists_unanswered_mail_and_items_held_without_progress() -> None:
+def test_the_teams_page_counts_what_needs_the_owner_from_the_servers_derivation() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
-    for text in ("view.supervisor_mail", "asked you", "with no change for", "STUCK_SECONDS"):
+    for text in ("needsText", "Open Needs you", "nav-needs", "needs.total"):
         assert text in script
-    # The fixture the screenshots render carries both, so the strip is visible there.
+    # The fixture the screenshots render carries unanswered mail and a stuck claim.
     fixture = json.loads((KIT / "dashboard.fixture.json").read_text())
     assert fixture["supervisor_mail"]["unanswered"] == 1
     assert fixture["collections"][0]["claimed"][0]["updated_at"]
