@@ -340,9 +340,9 @@ def _stall(
 def test_stall_cause_each_cause_and_unknown() -> None:
     assert _stall(working=True) is None
     assert _stall(pending=0) is None
-    assert _stall(state="paused")["cause"] == "recipient_paused"  # type: ignore[index]
-    assert _stall(disabled=True)["cause"] == "recipient_paused"  # type: ignore[index]
-    assert _stall(spent=True)["cause"] == "budget_exhausted"  # type: ignore[index]
-    assert _stall(dead=1)["cause"] == "message_undeliverable"  # type: ignore[index]
+    assert _stall(state="paused")["cause"] == "recipient_paused"
+    assert _stall(disabled=True)["cause"] == "recipient_paused"
+    assert _stall(spent=True)["cause"] == "budget_exhausted"
+    assert _stall(dead=1)["cause"] == "message_undeliverable"
     assert _stall() == {"cause": "waiting_trigger", "detail": {"pools": ["dev"]}}
     assert _stall(triggers=False) == {"cause": "unknown", "detail": {}}
