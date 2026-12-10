@@ -250,7 +250,7 @@ class FixtureBackend:
         self.recorded = replies or list(self.extras.get("replies", []))
         self.sent: dict[str, dict[str, Any]] = {}
         self.decided: set[str] = set()
-        self.dead_done: dict[str, str] = {}
+        self.dead_done: dict[int, str] = {}
 
     def overview(self) -> dict[str, Any]:
         return self.view
@@ -308,7 +308,7 @@ class FixtureBackend:
             "truncated": 0,
         }
 
-    def dead_mail_action(self, delivery_id: str, action: str) -> dict[str, Any]:
+    def dead_mail_action(self, delivery_id: int, action: str) -> dict[str, Any]:
         """Recorded here only: the fixture's undeliverable message leaves the list."""
         if self.paused():  # the kernel serves the list to a disabled supervisor, not this
             raise DashboardError("principal_disabled", 403)
@@ -319,7 +319,7 @@ class FixtureBackend:
         if delivery_id in self.dead_done:
             raise DashboardError("dead_mail_settled", 409)
         self.dead_done[delivery_id] = action
-        receipt = "fixture-" + delivery_id
+        receipt = f"fixture-{delivery_id}"
         return {"delivery_id": delivery_id, "action": action, "receipt_id": receipt}
 
     def decide(self, record_id: str, decision: str, comment: str) -> dict[str, Any]:
@@ -598,7 +598,7 @@ class KernelBackend:
         )
         return done
 
-    def dead_mail_action(self, delivery_id: str, action: str) -> dict[str, Any]:
+    def dead_mail_action(self, delivery_id: int, action: str) -> dict[str, Any]:
         """The owner's retry or discard of one undeliverable message, recorded by the kernel."""
         done: dict[str, Any] = self.request(
             "POST",
