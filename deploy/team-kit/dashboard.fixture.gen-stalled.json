@@ -228,6 +228,15 @@
     ],
     "truncated": 0
   },
+  "stall_cause": {
+    "cause": "waiting_trigger",
+    "detail": {
+      "pools": [
+        "dev",
+        "tl"
+      ]
+    }
+  },
   "supervisor_mail": {
     "unanswered": 4,
     "oldest_at": "2026-11-27T14:30:00+00:00",

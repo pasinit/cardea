@@ -674,6 +674,8 @@ def health(
         if level == "paused" and blockers
         else None,
         "failures": found,
+        # The kernel's own cause (never guessed here); null unless the team is stalled.
+        "stall_cause": view.get("stall_cause") if level == "stalled" else None,
         "members": {"total": len(members), "working": working},
         "work": {
             "open": by_state.get("open", 0) + by_state.get("ready", 0),

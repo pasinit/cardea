@@ -3475,6 +3475,17 @@
           "spend": {
             "$ref": "#/components/schemas/OverviewSpend"
           },
+          "stall_cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewStallCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only while mail waits and no member runs; null otherwise. Served while the team is paused."
+          },
           "state": {
             "title": "State",
             "type": "string"
@@ -6882,6 +6893,35 @@
           "expectations_truncated"
         ],
         "title": "OverviewSpend",
+        "type": "object"
+      },
+      "OverviewStallCause": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "description": "Why mail waits while no member runs, computed from live state: `waiting_trigger`, `budget_exhausted`, `recipient_paused`, `message_undeliverable` or `unknown` (stated, not guessed).",
+            "enum": [
+              "waiting_trigger",
+              "budget_exhausted",
+              "recipient_paused",
+              "message_undeliverable",
+              "unknown"
+            ],
+            "title": "Cause",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "description": "The minimal facts to act on (addresses, pools, accounts or group_state); never credentials or message text.",
+            "title": "Detail",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cause",
+          "detail"
+        ],
+        "title": "OverviewStallCause",
         "type": "object"
       },
       "OverviewSupervisorMail": {

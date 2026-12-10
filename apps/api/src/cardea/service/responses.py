@@ -6,7 +6,7 @@ before it was typed: top-level bodies carry `schema_version`, nested parts do no
 that belong to an operation or a client stay `JsonValue`, described where they appear.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, JsonValue
 
@@ -371,6 +371,24 @@ class OverviewJournal(Record):
     truncated: int
 
 
+class OverviewStallCause(Record):
+    cause: Literal[
+        "waiting_trigger",
+        "budget_exhausted",
+        "recipient_paused",
+        "message_undeliverable",
+        "unknown",
+    ] = Field(
+        description="Why mail waits while no member runs, computed from live state: "
+        "`waiting_trigger`, `budget_exhausted`, `recipient_paused`, `message_undeliverable` "
+        "or `unknown` (stated, not guessed)."
+    )
+    detail: dict[str, Any] = Field(
+        description="The minimal facts to act on (addresses, pools, accounts or group_state); "
+        "never credentials or message text."
+    )
+
+
 class GroupOverview(Wire):
     """`GET /v0.2/groups/{name}/overview`: one read snapshot of a group's state."""
 
@@ -384,6 +402,11 @@ class GroupOverview(Wire):
     pools: list[OverviewPool]
     collections: list[OverviewCollection]
     mailbox: OverviewMailbox
+    stall_cause: OverviewStallCause | None = Field(
+        default=None,
+        description="Set only while mail waits and no member runs; null otherwise. Served "
+        "while the team is paused.",
+    )
     supervisor_mail: OverviewSupervisorMail
     approvals: OverviewApprovals
     spend: OverviewSpend
