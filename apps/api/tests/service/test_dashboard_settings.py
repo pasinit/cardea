@@ -210,3 +210,51 @@ def test_the_page_is_served_and_the_read_only_page_stays_read_only() -> None:
         text = (KIT / read_only).read_text().lower().replace("dashboard_", "")
         text = text.replace('<a href="/settings">settings</a>', "")  # the header link
         assert "settings" not in text
+
+
+@pytest.mark.loopback
+def test_a_paused_team_serves_its_last_applied_settings_read_only(
+    env: Env,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "dev.settings.json"
+    live = teams().TeamsBackend(
+        {"dev": lambda: {"group": "dev-team"}},
+        hosts={"dev": env.path},
+        connect=env.connect,
+        snapshots={"dev": snap},
+    )
+    settings = fixture("model")["valid"]
+    status, shown = preview(live, settings)
+    assert status == 200
+    assert apply(live, settings, shown["confirm"])[1]["status"] == "applied"
+    written = json.loads(snap.read_text())
+    assert written["model"] and secret() not in snap.read_text()
+    assert not {"credentials", "token", "api_key", "secret"} & set(written)
+    assert not list(tmp_path.glob(".*"))  # staged file renamed away
+    # A running team is unchanged: it is served from its host file, not the snapshot.
+    status, now = call(live, "GET", "/api/settings?team=dev")
+    assert status == 200 and "read_only" not in now
+
+    def paused_backend(path: Path) -> Any:
+        backend = teams().TeamsBackend(
+            {"dev": lambda: {"group": "dev-team"}}, snapshots={"dev": path}
+        )
+        backend.one = lambda name: {"state": "paused"}
+        return backend
+
+    paused = paused_backend(snap)
+    status, got = call(paused, "GET", "/api/settings?team=dev")
+    assert status == 200 and got["read_only"] is True
+    assert got["settings"]["model"] == written["model"]
+    # Only whitelisted fields are served, even from a tampered snapshot.
+    snap.write_text(json.dumps({**written, "credentials": {"token": secret()}}))
+    status, got = call(paused, "GET", "/api/settings?team=dev")
+    assert status == 200 and secret() not in json.dumps(got)
+    assert "credentials" not in got["settings"]
+    # Apply stays refused while paused.
+    assert apply(paused, settings, "x") == (404, {"code": "settings_paused"})
+    assert preview(paused, settings) == (404, {"code": "settings_paused"})
+    # Without a snapshot: today's error.
+    none = paused_backend(tmp_path / "missing.json")
+    assert call(none, "GET", "/api/settings?team=dev") == (404, {"code": "settings_paused"})

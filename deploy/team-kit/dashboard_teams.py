@@ -125,7 +125,9 @@ class TeamsBackend:
         deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
         dead_mailers: dict[str, Callable[[int, str], dict[str, Any]]] | None = None,
         boards: dict[str, tuple[Any, Any]] | None = None,
+        snapshots: dict[str, Path] | None = None,
     ) -> None:
+        self.snapshots = snapshots or {}
         self.boards = boards or {}
         self.board_seen: tuple[float, bool] = (0.0, False)
         self.needers, self.deciders = needs or {}, deciders or {}
@@ -596,7 +598,29 @@ class TeamsBackend:
             self.guards[name]()  # ... and a disabled one: no change to a paused team
         return self.hosts[name]
 
+    def _last_known(self, name: object) -> dict[str, Any] | None:
+        """A paused team's last applied settings, from the sanitized snapshot `apply_settings`
+        wrote: read-only, whitelisted again here. None when there is none."""
+        if not isinstance(name, str) or name not in self.snapshots:
+            return None
+        if name in self.hosts and self.hosts[name].exists():
+            return None
+        if self.one(name).get("state") != "paused":
+            return None
+        try:
+            found = json.loads(self.snapshots[name].read_text())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(found, dict):
+            return None
+        self.sources[name]()  # the kernel refuses a non-supervisor, live
+        applier = load("teamsettings_apply")
+        return {"settings": applier.snapshot_of(found), "read_only": True}
+
     def settings_current(self, query: dict[str, Any]) -> dict[str, Any]:
+        last = self._last_known(query.get("team"))
+        if last is not None:
+            return last
         path = self._settings_team(query.get("team"))
         kit, model, _ = apply_modules()
         host = kit.load_host(path)
@@ -614,7 +638,11 @@ class TeamsBackend:
         _, model, applier = apply_modules()
         try:
             found = applier.apply_settings(
-                path, body["settings"], confirm=confirm, connect=self.connect
+                path,
+                body["settings"],
+                confirm=confirm,
+                connect=self.connect,
+                snapshot=self.snapshots.get(body["team"]),
             )
         except model.SettingsError as error:
             raise DashboardError(f"invalid_settings: {error}", 422) from None
@@ -890,6 +918,7 @@ def main(argv: list[str]) -> int:
                 deciders={n: decide for n, (_, decide, _) in owner.items()},
                 dead_mailers={n: act for n, (_, _, act) in owner.items()},
                 boards={n: boardlib.kernel_board(load, h) for n, h in read_teams(args.teams)},
+                snapshots={n: h.parent / f"{n}.settings.json" for n, h in read_teams(args.teams)},
             )
         else:
             pairs = [(n, Path(f)) for n, _, f in (item.partition("=") for item in args.fixtures)]
