@@ -116,6 +116,7 @@ def test_the_tool_endpoint_listens_on_its_socket_with_the_same_token_and_routes(
     assert not socket_path.exists()
 
 
+@pytest.mark.loopback
 def test_a_session_whose_unit_has_a_route_keeps_its_tcp_endpoint() -> None:
     with ToolEndpoint([], no_call) as endpoint:
         assert endpoint.socket is None and endpoint.port not in (0, launcher.ENDPOINT_PORT)

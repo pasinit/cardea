@@ -8,6 +8,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from mcp.client.session import ClientSession
 from test_agent_runs import FakeSession, call
 from test_group_drain import members
@@ -105,6 +106,7 @@ def test_a_removed_member_releases_its_artifact_claims(kernel: Kernel) -> None:
     assert rows(kernel, "SELECT COUNT(*) FROM artifact_claims WHERE released_at IS NULL") == [(1,)]
 
 
+@pytest.mark.loopback
 def test_a_draining_member_takes_no_new_artifact_claims(
     kernel: Kernel, session: FakeSession
 ) -> None:
