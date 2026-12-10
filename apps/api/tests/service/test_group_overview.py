@@ -334,7 +334,7 @@ def _stall(
         ]
     }
     accounts = [{"account": "group", "usd": 5.0, "used_usd": 5.0 if spent else 1.0}]
-    return group_overview.stall_cause(state, spec, members, mailbox, {"accounts": accounts})  # type: ignore[arg-type]
+    return group_overview.stall_cause(state, spec, members, mailbox, {"accounts": accounts})
 
 
 def test_stall_cause_each_cause_and_unknown() -> None:
