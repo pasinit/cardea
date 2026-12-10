@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock v1: Stalled team card</title><style>
+:root{--bg:#f6f8fa;--surface:#fff;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--accent:#0969da;--accent-fg:#fff;--warn:#8a5a00;--warn-soft:#fff8c5}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--surface:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#4493f8;--accent-fg:#0d1117;--warn:#e3b341;--warn-soft:#33270a}}
+*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:72rem;font:16px/1.5 system-ui,sans-serif;color:var(--text);background:var(--bg);overflow-wrap:anywhere}
+h1{font-size:1.5rem;margin:0 0 8px}h2{font-size:1.125rem;margin:16px 0 8px}a{color:var(--accent)}.muted{color:var(--muted)}.small{font-size:.875rem}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.nav{display:flex;flex-wrap:wrap;gap:4px 8px;border-bottom:1px solid var(--line);margin-bottom:16px}.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent}.nav a[aria-current]{color:var(--text);font-weight:600;border-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font:inherit;font-weight:600;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;text-decoration:none;width:100%}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.banner{background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.pill{display:inline-block;padding:0 10px;border-radius:12px;background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);font-size:.875rem;font-weight:600}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}dt{color:var(--muted);font-size:.875rem}dd{margin:0}
+.actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+@media(min-width:900px){body{padding:24px}.btn{width:auto}dl{grid-template-columns:repeat(3,1fr)}.actions{flex-direction:row}.banner{display:flex;gap:16px;align-items:center;justify-content:space-between}}
+</style></head><body>
+<nav class="nav" aria-label="Main"><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Teams</a></nav>
+<h1>Teams</h1>
+<article class="card"><h2 style="margin:0 0 4px">dev-team <span class="pill">Stalled</span></h2>
+<p>Nothing is running, 1 message waiting</p>
+<p class="muted small">Why: waiting for its next trigger</p>
+<div class="actions"><a class="btn primary" href="#">Open Settings</a><a class="btn" href="#">Pause team</a></div>
+<h3 style="font-size:1rem;margin:16px 0 4px">Members</h3>
+<p style="margin:0"><strong>dev.1</strong><br><span class="muted">Last run failed: run timeout · 50 minutes ago</span></p>
+<p style="margin:8px 0 0"><strong>dev.2</strong><br><span class="muted">Idle · 2 hours ago</span></p></article>
+<article class="card"><h2 style="margin:0 0 4px">ops-team <span class="pill">Stalled</span></h2>
+<p>Nothing is running</p><p class="muted small">Why: No cause reported</p>
+<div class="actions"><a class="btn primary" href="#">Details</a><a class="btn" href="#">Pause team</a></div></article>
+</body></html>

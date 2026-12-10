@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock v1: Settings while paused</title><style>
+:root{--bg:#f6f8fa;--surface:#fff;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--accent:#0969da;--accent-fg:#fff;--warn:#8a5a00;--warn-soft:#fff8c5}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--surface:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9da7b3;--accent:#4493f8;--accent-fg:#0d1117;--warn:#e3b341;--warn-soft:#33270a}}
+*{box-sizing:border-box}body{margin:0 auto;padding:16px;max-width:72rem;font:16px/1.5 system-ui,sans-serif;color:var(--text);background:var(--bg);overflow-wrap:anywhere}
+h1{font-size:1.5rem;margin:0 0 8px}h2{font-size:1.125rem;margin:16px 0 8px}a{color:var(--accent)}.muted{color:var(--muted)}.small{font-size:.875rem}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.nav{display:flex;flex-wrap:wrap;gap:4px 8px;border-bottom:1px solid var(--line);margin-bottom:16px}.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent}.nav a[aria-current]{color:var(--text);font-weight:600;border-color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font:inherit;font-weight:600;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;text-decoration:none;width:100%}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.banner{background:var(--warn-soft);border:1px solid var(--warn);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+.pill{display:inline-block;padding:0 10px;border-radius:12px;background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn);font-size:.875rem;font-weight:600}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}dt{color:var(--muted);font-size:.875rem}dd{margin:0}
+.actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+@media(min-width:900px){body{padding:24px}.btn{width:auto}dl{grid-template-columns:repeat(3,1fr)}.actions{flex-direction:row}.banner{display:flex;gap:16px;align-items:center;justify-content:space-between}}
+</style></head><body>
+<nav class="nav" aria-label="Main"><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<a href="#" class="muted">&larr; Teams</a><h1>Team settings</h1>
+<div class="banner" role="status"><div><strong>Paused:</strong> changes are disabled until you resume.<div class="muted small">Reason: owner paused the team</div></div><a class="btn primary" href="#">Resume team</a></div>
+<p class="small"><a href="#limits">Limits</a> · <a href="#pause">Pause</a> · <a href="#sched">Schedules</a> · <a href="#team">Team</a> · <a href="#product">Product</a></p>
+<section class="card" id="limits"><h2 style="margin-top:0">Limits</h2><dl><div><dt>Daily budget</dt><dd>50 runs</dd></div><div><dt>Run timeout</dt><dd>30 min</dd></div><div><dt>Auto-resume</dt><dd>Off</dd></div><div><dt>Quiet hours</dt><dd class="muted">Not set</dd></div></dl></section>
+<section class="card" id="sched"><h2 style="margin-top:0">Schedules</h2><dl><div><dt>Review sweep</dt><dd>On</dd></div><div><dt>Interval</dt><dd>10 min</dd></div></dl></section>
+<p class="muted small">Showing the last known settings. Resume the team to change them.</p>
+</body></html>
