@@ -297,12 +297,81 @@ function explain(error) {
   document.getElementById("status").replaceChildren(box, retry);
 }
 
+function readOnlyView(settings) {
+  const view = (id, title, ...pairs) => {
+    const card = el("section", null, "card");
+    card.id = id;
+    const list = el("dl", null, "grid values");
+    pairs.forEach(([label, value]) => {
+      const box = el("div");
+      const unset = value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
+      const text = typeof value === "boolean" ? (value ? "On" : "Off") : Array.isArray(value) ? value.join("; ") : value;
+      box.append(el("dt", label, "muted"), unset ? el("dd", "Not set", "muted") : el("dd", text));
+      list.append(box);
+    });
+    card.append(el("h2", title), list);
+    return card;
+  };
+  const run = settings.run_limits || {};
+  const spend = settings.spend_limits || {};
+  const goals = settings.product_goals || {};
+  const paused = settings.paused || {};
+  const roles = (obj) => ROLES.map((r) => [ROLE_NAMES[r], (obj || {})[r]]);
+  const banner = el("div", null, "banner card");
+  banner.setAttribute("role", "status");
+  const text = el("p");
+  text.append(el("b", "Paused:"), document.createTextNode(" changes are disabled until you resume."));
+  banner.append(text);
+  if (paused.reason) banner.append(el("p", `Reason: ${paused.reason}`, "muted"));
+  const resume = el("button", "Resume team", "primary resume");
+  resume.type = "button";
+  const note = el("p", null, "muted");
+  resume.addEventListener("click", async () => {
+    if (!resume.dataset.sure) {
+      resume.dataset.sure = "1";
+      resume.textContent = "Confirm resume";
+      note.textContent = "Resuming lets the team start new runs. Press again to confirm.";
+      return;
+    }
+    resume.disabled = true;
+    try {
+      await call("POST", "/api/control", { team: team(), action: "resume", confirm: true });
+      await load();
+      say("Team resumed", "ok");
+    } catch (error) {
+      resume.disabled = false;
+      say(`Not resumed: ${error.message}`, "bad");
+    }
+  });
+  banner.append(resume, note);
+  document.getElementById("form").replaceChildren(
+    banner,
+    view("limits", "Run limits", ["Whole team", run.team], ...roles(run.roles)),
+    view("limits-spend", "Spend limits (USD)", ["Whole team", spend.team_usd], ["Per run", spend.per_run_usd], ...roles(spend.roles_usd)),
+    view("schedules", "Schedules", ...ROLES.map((r) => [ROLE_NAMES[r], (settings.schedules || {})[r]])),
+    view("team-card", "Team", ["Developers", settings.developers], ["Model", settings.model]),
+    view("product", "Product", ["Goals", goals.goals], ["Non-goals", goals.non_goals]),
+    el("p", "Showing the last known settings. Resume the team to change them.", "muted"),
+  );
+}
+
 async function load() {
   const loading = el("p", "Loading settings…", "muted");
   document.getElementById("status").replaceChildren(loading);
   setBusy(true);
   try {
-    current = (await call("GET", `/api/settings?team=${encodeURIComponent(team())}`)).settings;
+    const found = await call("GET", `/api/settings?team=${encodeURIComponent(team())}`);
+    if (found.read_only) {
+      current = null;
+      showForm(false);
+      document.querySelector("nav.jump").hidden = false;
+      document.getElementById("form").hidden = false;
+      readOnlyView(found.settings);
+      document.getElementById("status").replaceChildren();
+      return;
+    }
+    current = found.settings;
+    if (!document.getElementById("f-model")) build();
     showForm(true);
     fill(current);
     document.getElementById("status").replaceChildren();
