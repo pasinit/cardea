@@ -333,6 +333,7 @@ class Team:
         events: list[Json],
         events_total: int,
         answered: set[str] | None = None,
+        stall_cause: Json | None = None,
     ) -> Json:
         pools = []
         for pool, replicas in self.pools:
@@ -384,6 +385,7 @@ class Team:
             "pools": pools,
             "collections": collections,
             "mailbox": {"addresses": addresses, "truncated": 0},
+            "stall_cause": stall_cause,
             "supervisor_mail": {
                 "unanswered": len(asked),
                 "oldest_at": asked[0]["sent_at"] if asked else None,
@@ -1030,6 +1032,7 @@ def stalled(seed: int) -> Json:
         accounts=[account("group", 30.0, 4.1, 60, 9), account("pool:dev", 15.0, 3.3, None, None)],
         expectations=[expectation("dev", 1, "missed", 0), expectation("tl", 1, "missed", 1)],
         events=team.events(9120, kinds, 5 * H), events_total=9120 - 300,
+        stall_cause={"cause": "waiting_trigger", "detail": {"pools": ["dev", "tl"]}},
     )
     return {**view, "fixture": team.extras(grants_for("api-team", ["pm", "tl", "dev", "pe"]))}
 

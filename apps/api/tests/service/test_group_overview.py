@@ -304,3 +304,45 @@ def test_unanswered_mail_to_the_supervisor_is_listed_until_answered(
     ask("Next?")
     mail = overview(kernel).json()["supervisor_mail"]
     assert mail["unanswered"] == 1 and mail["items"][0]["preview"] == "Next?"
+
+
+def _stall(
+    state: str = "active",
+    disabled: bool = False,
+    spent: bool = False,
+    dead: int = 0,
+    triggers: bool = True,
+    working: bool = False,
+    pending: int = 1,
+) -> Any:
+    from cardea.service.models import GroupSpec
+
+    pool = type("P", (), {"name": "dev", "triggers": ("t",) if triggers else ()})()
+    spec = type("S", (), {"pools": (pool,)})()
+    assert GroupSpec is not None
+    members = [
+        {
+            "principal_id": "m1",
+            "pool": "dev",
+            "disabled": disabled,
+            "active_task_id": "t1" if working else None,
+        }
+    ]
+    mailbox = {
+        "addresses": [
+            {"address": "t.dev", "pending": pending, "in_flight": 0, "dead": dead, "consumed": 0}
+        ]
+    }
+    accounts = [{"account": "group", "usd": 5.0, "used_usd": 5.0 if spent else 1.0}]
+    return group_overview.stall_cause(state, spec, members, mailbox, {"accounts": accounts})  # type: ignore[arg-type]
+
+
+def test_stall_cause_each_cause_and_unknown() -> None:
+    assert _stall(working=True) is None
+    assert _stall(pending=0) is None
+    assert _stall(state="paused")["cause"] == "recipient_paused"  # type: ignore[index]
+    assert _stall(disabled=True)["cause"] == "recipient_paused"  # type: ignore[index]
+    assert _stall(spent=True)["cause"] == "budget_exhausted"  # type: ignore[index]
+    assert _stall(dead=1)["cause"] == "message_undeliverable"  # type: ignore[index]
+    assert _stall() == {"cause": "waiting_trigger", "detail": {"pools": ["dev"]}}
+    assert _stall(triggers=False) == {"cause": "unknown", "detail": {}}

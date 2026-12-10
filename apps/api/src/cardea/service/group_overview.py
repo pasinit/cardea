@@ -400,6 +400,60 @@ def _journal(
     return {"events": events, "truncated": total - len(events)}
 
 
+def stall_cause(
+    state: str,
+    spec: GroupSpec,
+    members: list[dict[str, Any]],
+    mailbox: dict[str, Any],
+    spend_view: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Why mail waits while nothing runs, from the snapshot's own numbers (no model, no query).
+
+    Null unless no member is working and messages wait (pending or in flight). Checked in
+    order: `recipient_paused` (the group is not active, or the addressed member is disabled),
+    `budget_exhausted` (a spend account is used up), `message_undeliverable` (an address with
+    waiting mail also has dead mail), `waiting_trigger` (the addressed pool has triggers, so
+    the next one starts it), else `unknown`. `detail` names only the address, pool or account;
+    never a credential or message text."""
+    if any(m["active_task_id"] and not m["disabled"] for m in members):
+        return None
+    waiting_at = [a for a in mailbox["addresses"] if a["pending"] + a["in_flight"] > 0]
+    if not waiting_at:
+        return None
+    by_id = {str(m["principal_id"]): m for m in members}
+    if state != "active":
+        return {"cause": "recipient_paused", "detail": {"group_state": state}}
+    paused = [
+        str(a["address"])
+        for a in waiting_at
+        if (m := by_id.get(str(a["address"]))) is not None and m["disabled"]
+    ]
+    if not paused and members and all(m["disabled"] for m in members):
+        paused = [str(a["address"]) for a in waiting_at]
+    if paused:
+        return {"cause": "recipient_paused", "detail": {"addresses": paused[:10]}}
+    spent = [
+        a["account"]
+        for a in spend_view["accounts"]
+        if a["used_usd"] >= a["usd"] or ("runs" in a and a["used_runs"] >= a["runs"])
+    ]
+    if spent:
+        return {"cause": "budget_exhausted", "detail": {"accounts": spent[:10]}}
+    dead = [str(a["address"]) for a in waiting_at if a["dead"] > 0]
+    if dead:
+        return {"cause": "message_undeliverable", "detail": {"addresses": dead[:10]}}
+    triggered = {p.name for p in spec.pools if p.triggers}
+    wake = set()
+    for a in waiting_at:
+        address = str(a["address"])
+        pool = by_id[address]["pool"] if address in by_id else address.rsplit(".", 1)[-1]
+        if pool in triggered:
+            wake.add(pool)
+    if wake:
+        return {"cause": "waiting_trigger", "detail": {"pools": sorted(wake)}}
+    return {"cause": "unknown", "detail": {}}
+
+
 def overview(
     kernel: "Kernel", proof: Proof, namespace: str, name: str, events: int = DEFAULT_EVENTS
 ) -> dict[str, Any]:
@@ -438,6 +492,8 @@ def overview(
             {"name": g, "replicas": 0, "members": [m for m in members if m["pool"] == g]}
             for g in gone
         ]
+        mailbox = _mailbox(conn, namespace, principals, [f"{name}.{p['name']}" for p in pools])
+        spend_view = _spend(conn, namespace, name, spec, at)
         return {
             "schema_version": "0.2",
             "group": name,
@@ -449,13 +505,12 @@ def overview(
             "cursor": cursor,
             "pools": pools,
             "collections": _collections(conn, namespace, tuple(spec.collections), at),
-            "mailbox": _mailbox(
-                conn, namespace, principals, [f"{name}.{p['name']}" for p in pools]
-            ),
+            "mailbox": mailbox,
+            "stall_cause": stall_cause(str(group["state"]), spec, members, mailbox, spend_view),
             "supervisor_mail": _supervisor_mail(
                 conn, namespace, name, str(group["supervisor_id"]), members
             ),
             "approvals": _approvals(conn, namespace, name),
-            "spend": _spend(conn, namespace, name, spec, at),
+            "spend": spend_view,
             "journal": _journal(conn, namespace, name, principals, limit),
         }
