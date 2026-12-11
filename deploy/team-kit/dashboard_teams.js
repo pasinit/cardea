@@ -183,7 +183,7 @@ function renderTeamList() {
       top.append(span(team.name, "name"), pill(levelOf(team), LABELS[levelOf(team)]));
       card.append(top, span(cardLine(team), "line clamp"));
       const was = team.health && team.health.was_blocked_headline;
-      if (levelOf(team) === "paused" && was) card.append(span(`Was blocked: ${lowerFirst(was)}`, "foot clamp"));
+      if (levelOf(team) === "paused" && was) card.append(span(`Was blocked: ${lowerFirst(was)}`, "foot"));
       const foot = cardFoot(team);
       if (foot) card.append(span(foot, "foot"));
       card.addEventListener("click", () => selectTeam(team.name, false));
@@ -228,6 +228,13 @@ function head(team) {
   const actions = el("div", null, "actions");
   box.append(actions);
   const pausedNow = lvl === "paused";
+  const next = lvl === "stalled" ? stallNext(team) : null;
+  if (next) {
+    const go = el("button", next.label, "primary");
+    go.type = "button";
+    go.addEventListener("click", next.run);
+    actions.append(go);
+  }
   if (team.controls && (!team.error || pausedNow)) {
     const verb = pausedNow ? "resume" : "pause";
     const button = el("button", pausedNow ? "Resume team" : "Pause team", pausedNow ? "primary" : "");
@@ -248,7 +255,52 @@ function head(team) {
     sub.append(parts.join(" · "));
     if (lvl === "idle" && team.health.last_run_at) sub.append(" · last run ", when(team.health.last_run_at));
   }
+  if (lvl === "stalled") {
+    const why = el("p", null, "team-why meta");
+    why.append(`Why: ${stallText(team)}`);
+    if (!STALL_TEXT[stallCause(team)]) {
+      const details = el("button", "Details", "link");
+      details.type = "button";
+      details.addEventListener("click", openDetails);
+      why.append(" ", details);
+    }
+    return [box, sub, why];
+  }
   return [box, sub];
+}
+
+const STALL_TEXT = {
+  waiting_trigger: "Waiting for its next trigger",
+  budget_exhausted: "Budget used up",
+  recipient_paused: "The member it wrote to is paused",
+  message_undeliverable: "A message could not be delivered",
+};
+
+function stallCause(team) {
+  const c = team.health && team.health.stall_cause;
+  return c && c.cause;
+}
+
+function stallText(team) {
+  return STALL_TEXT[stallCause(team)] || "No cause reported";
+}
+
+function openPanel(key) {
+  const box = document.querySelector(`details.panel[data-key="${key}"]`);
+  if (!box) return;
+  box.open = true;
+  box.scrollIntoView({ block: "start" });
+}
+
+function openDetails() {
+  openPanel("details");
+}
+
+function stallNext(team) {
+  const cause = stallCause(team);
+  if (cause === "budget_exhausted") return { label: "Open Settings", run: () => location.assign("/settings") };
+  if (cause === "message_undeliverable" || cause === "recipient_paused") return { label: "Open Needs you", run: () => location.assign("/needs") };
+  return { label: "Message the team", run: () => openPanel("message") };
 }
 
 function alerts(team) {
@@ -311,7 +363,7 @@ function personTile(team, person) {
   name.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team: team.name, member: person.id })}`));
   tile.append(name);
   const state = el("p", null, "pstate");
-  const text = el("span", null, "clamp three");
+  const text = el("span", null, "wrap");
   const last = person.last_run;
   let dot = "idle";
   if (person.status === "working") {
@@ -798,7 +850,7 @@ function renderTeam() {
   }
   if (!view || view.name !== team.name) buildView(team);
   const lvl = levelOf(team);
-  mount("head", [lvl, team.pause, team.controls, team.error, team.health && team.health.headline, team.health && team.health.spend, team.health && team.health.last_run_at], () => head(team));
+  mount("head", [lvl, team.pause, team.controls, team.error, team.health && team.health.headline, team.health && team.health.spend, team.health && team.health.last_run_at, team.health && team.health.stall_cause], () => head(team));
   if (!view.sig.confirm || view.sig.confirm === "") {
     mount("confirm", `msg:${confirmMessage}`, () => (confirmMessage ? [statusNote(confirmMessage)] : []));
   }
