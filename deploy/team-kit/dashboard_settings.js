@@ -279,8 +279,78 @@ function showForm(on) {
   document.querySelectorAll("nav.jump, #form, #actions, #pvbox").forEach((node) => (node.hidden = !on));
 }
 
+// A paused team is not an error: an info notice with Resume in place and a link to the team's page.
+function pausedNotice(failure) {
+  showForm(false);
+  const name = team();
+  const box = el("div", null, "alert info");
+  box.setAttribute("role", "status");
+  box.append(el("p", "This team is paused", "headline"), el("p", "Settings are hidden while a team is paused. Resume the team to view and change them."));
+  const row = el("div", null, "actions");
+  const resume = el("button", failure ? "Try again" : "Resume team", "primary");
+  resume.type = "button";
+  const link = el("a", "Open team page");
+  link.href = `/teams?team=${encodeURIComponent(name)}`;
+  row.append(resume, link);
+  box.append(row);
+  if (failure) {
+    const bad = el("p", failure, "alert bad");
+    bad.setAttribute("role", "alert");
+    box.append(bad);
+  }
+  const ask = el("div", null, "confirm");
+  ask.hidden = true;
+  ask.setAttribute("role", "alertdialog");
+  ask.setAttribute("aria-labelledby", "resume-title");
+  const title = el("b", `Resume ${name}?`);
+  title.id = "resume-title";
+  const yes = el("button", "Resume", "primary");
+  yes.type = "button";
+  const no = el("button", "Cancel");
+  no.type = "button";
+  const buttons = el("div", null, "actions");
+  buttons.append(yes, no);
+  ask.append(title, el("p", "It will start working on its items again."), buttons);
+  box.append(ask);
+  resume.addEventListener("click", () => {
+    ask.hidden = false;
+    yes.focus();
+  });
+  no.addEventListener("click", () => {
+    ask.hidden = true;
+    resume.focus();
+  });
+  yes.addEventListener("click", async () => {
+    yes.disabled = no.disabled = resume.disabled = true;
+    resume.textContent = "Resuming...";
+    box.setAttribute("aria-busy", "true");
+    try {
+      await call("POST", "/api/control", { team: name, action: "resume", confirm: true });
+    } catch (error) {
+      pausedNotice("Could not resume the team. Check the team status, then try again.");
+      return;
+    }
+    await load();
+    if (current) {
+      const form = document.querySelector("#form h2");
+      if (form) {
+        form.tabIndex = -1;
+        form.focus();
+      }
+      const done = el("p", "Team resumed", "ok");
+      done.setAttribute("role", "status");
+      document.getElementById("status").replaceChildren(done);
+    }
+  });
+  document.getElementById("status").replaceChildren(box);
+}
+
 function explain(error) {
   const code = String(error.message || "");
+  if (code === "settings_paused") {
+    pausedNotice("");
+    return;
+  }
   showForm(code !== "settings_unavailable" && code !== "settings_paused");
   const known = REFUSALS[code] || (/^(kernel|forbidden|denied|refused)/.test(code) ? REFUSALS.not_supervisor : null);
   const [headline, cause, todo] = known || UNREACHABLE;
