@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings - paused team</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --bad: #b42318; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --bad: #ff7b72; } }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+  a { color: var(--link); }
+  a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+  .nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 6px; padding: .8rem 1rem; }
+  .panel h2 { font-size: 1rem; margin: 0 0 .3rem; }
+  .panel p { margin: 0 0 .8rem; color: var(--muted); }
+  .btn { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1rem; border-radius: 6px; background: var(--link); border: 1px solid var(--link); color: #fff; font-weight: 600; text-decoration: none; }
+  @media (min-width: 600px) { .btn { display: inline-flex; } }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Dashboard"><a href="#">Overview</a><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<h1>Settings</h1>
+<section class="panel" aria-labelledby="t">
+<h2 id="t">This team is paused</h2>
+<p>Its settings can't be shown while it is paused. Resume the team from the Teams page, then come back.</p>
+<a class="btn" href="#">Open team to resume</a>
+</section>
+</body>
+</html>
