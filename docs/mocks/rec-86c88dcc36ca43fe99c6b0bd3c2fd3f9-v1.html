@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings: paused team</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --info: #eaf2fb; --ok: #1a7f37; --bad: #b42318; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --info: #12233a; --ok: #3fb950; --bad: #ff7b72; } }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1.5rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+  a, button, select { min-height: 44px; }
+  a:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; color: var(--fg); }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  label { display: block; font-weight: 600; margin-bottom: .2rem; }
+  select, button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  select { width: 100%; max-width: 40rem; }
+  .notice { max-width: 40rem; margin-top: 1rem; padding: .8rem 1rem; border: 1px solid var(--link); border-left-width: 4px; border-radius: 6px; background: var(--info); }
+  .notice h2 { font-size: 1rem; margin: 0 0 .3rem; }
+  .notice p { margin: 0 0 .8rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  .actions a { display: inline-flex; align-items: center; color: var(--link); }
+  @media (max-width: 600px) { .actions { flex-direction: column; align-items: stretch; } button.primary { width: 100%; } .actions a { justify-content: center; } }
+  .state { max-width: 40rem; margin-top: 1.5rem; }
+  .state h3 { font-size: .9rem; color: var(--muted); margin: 0 0 .3rem; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); border: 1px solid var(--bad); border-radius: 6px; padding: .5rem .8rem; margin: .6rem 0 0; }
+  dialog-mock { display: block; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: .8rem 1rem; }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Pages"><a href="#">Overview</a><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<h1>Settings</h1>
+<label for="team">Team</label>
+<select id="team"><option>Dev team (paused)</option></select>
+
+<div class="notice" role="status">
+  <h2>This team is paused</h2>
+  <p>Settings are hidden while a team is paused. Resume the team to view and change them.</p>
+  <div class="actions"><button class="primary" type="button">Resume team</button><a href="#">Open team page</a></div>
+</div>
+
+<div class="state"><h3>State: confirm (same as Teams page)</h3>
+<dialog-mock role="group" aria-label="Confirm"><p>Resume Dev team? It will start working on its items again.</p><div class="actions"><button class="primary" type="button">Resume</button><button type="button">Cancel</button></div></dialog-mock></div>
+
+<div class="state"><h3>State: loading</h3>
+<div class="notice" aria-busy="true"><h2>This team is paused</h2><div class="actions"><button class="primary" type="button" disabled>Resuming...</button></div></div></div>
+
+<div class="state"><h3>State: success</h3><p class="ok" role="status">Team resumed. Loading settings...</p></div>
+
+<div class="state"><h3>State: resume fails</h3>
+<div class="notice"><h2>This team is paused</h2><div class="actions"><button class="primary" type="button">Try again</button><a href="#">Open team page</a></div>
+<p class="bad" role="alert">The team could not be resumed: the host did not answer. Try again in a minute.</p></div></div>
+</body>
+</html>
