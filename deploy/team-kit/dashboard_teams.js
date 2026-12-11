@@ -298,7 +298,7 @@ function openDetails() {
 
 function stallNext(team) {
   const cause = stallCause(team);
-  if (cause === "budget_exhausted") return { label: "Open Settings", run: () => location.assign("/settings") };
+  if (cause === "budget_exhausted") return null;
   if (cause === "message_undeliverable" || cause === "recipient_paused") return { label: "Open Needs you", run: () => location.assign("/needs") };
   return { label: "Message the team", run: () => openPanel("message") };
 }
