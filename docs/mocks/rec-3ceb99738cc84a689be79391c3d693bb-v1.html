@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Needs you (rework)</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --ok: #1a7f37; --bad: #b42318; --warn: #9a6700; --pin: #bf8700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --ok: #3fb950; --bad: #ff7b72; --warn: #d29922; --pin: #d29922; }
+  }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
+  a { color: var(--link); }
+  a, button, input, textarea { min-height: 44px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+  .search { display: flex; gap: .4rem; flex: 1 1 18rem; }
+  .search input { flex: 1; }
+  input, textarea { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 100%; }
+  textarea { min-height: 7rem; }
+  button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .layout { display: grid; gap: 1rem; margin-top: .8rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem; } }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  @media (min-width: 900px) { .chips { flex-direction: column; flex-wrap: nowrap; } }
+  .chip { display: inline-flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-decoration: none; color: var(--fg); }
+  .chip[aria-current="true"] { border-color: var(--fg); font-weight: 600; }
+  .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link); color: #fff; }
+  .post { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; margin-bottom: .5rem; }
+  .post.pinned { border-left: 4px solid var(--pin); }
+  .post h3 { margin: 0; font-size: 1rem; }
+  .post h3 a { display: inline-flex; align-items: center; }
+  .meta { font-size: .85rem; color: var(--muted); }
+  .tag { font-size: .75rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: 4px; color: var(--warn); }
+  .replies { margin: .5rem 0 .5rem 1rem; border-left: 2px solid var(--line); padding-left: .7rem; }
+  .field { display: block; margin: .6rem 0; }
+  .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .banner { border: 1px solid currentColor; border-radius: 6px; padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
+  .sub { font-size: .9rem; margin: .2rem 0; }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Team console"><a href="#">Overview</a><a href="#" aria-current="page">Needs you <span class="badge" aria-label="2 waiting">2</span></a><a href="#">Work</a><a href="#">Mail</a><a href="#">Board</a><a href="#">Settings</a></nav>
+<div class="top"><h1>Needs you</h1><span class="muted">2 items waiting on you</span></div>
+<main>
+<section aria-labelledby="w">
+<h2 id="w">Waiting on you</h2>
+<article class="post">
+  <h3>Approve mock v2: Needs you rework</h3>
+  <div class="meta"><span class="tag">Mock</span> Work item rec-3ceb… · waiting since 1 hour ago</div>
+  <p class="sub"><a href="#">Phone (390px)</a> · <a href="#">Desktop (1280px)</a> · <a href="#">Open the mock</a></p>
+  <form onsubmit="return false">
+    <label class="field"><span>Comment (needed when you request changes)</span><textarea></textarea></label>
+    <div class="row"><button class="primary" type="submit">Approve</button><button type="button">Request changes</button></div>
+  </form>
+</article>
+<article class="post">
+  <h3>Which colour for paused items?</h3>
+  <div class="meta"><span class="tag">Question</span> From the product manager · 3 hours ago</div>
+  <form onsubmit="return false">
+    <label class="field"><span>Your reply</span><textarea></textarea></label>
+    <button class="primary" type="submit">Reply</button>
+  </form>
+</article>
+<p class="banner">Empty state: Nothing needs you right now. <a href="#">Back to Overview</a></p>
+</section>
+<section aria-labelledby="u">
+<h2 id="u">Updates <span class="muted">(no count)</span></h2>
+<article class="post"><h3>Spec summary: Board page</h3><div class="meta">Product manager · 1 day ago</div><p class="sub">Read only. No action needed.</p></article>
+<article class="post"><h3>Done: PR 302 merged</h3><div class="meta">Team lead · 2 hours ago</div><p class="sub">Read only. No action needed.</p></article>
+<p class="muted">No updates yet. (empty state)</p>
+</section>
+<section aria-labelledby="t">
+<h2 id="t">Team health</h2>
+<details open>
+<summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">Team health: 1 undeliverable message, 0 stuck, 0 failed runs (collapsed by default; opens on tap or Enter)</summary>
+<article class="post">
+  <h3>Undeliverable mail to dev.1</h3>
+  <div class="meta">Dead since 5 hours ago · 3 delivery attempts</div>
+  <div class="row"><button type="button" class="primary">Retry</button><button type="button">Discard</button></div>
+  <p class="sub muted">Retry queues it again. Discard acknowledges it; it then stops counting. Both leave a receipt.</p>
+</article>
+<p class="banner ok" role="status">Discarded. Receipt recorded.</p>
+<p class="banner bad" role="alert">Could not retry. Nothing changed. <button type="button">Try again</button></p>
+<p class="muted">Empty: Everything is healthy.</p>
+</details>
+</section>
+<section aria-label="States">
+<h2>Page states</h2>
+<p class="banner ok" role="status">Approved. Recorded as “Mock approved: rec-3ceb… v2”.</p>
+<p class="banner" role="status">Loading…</p>
+<p class="banner bad" role="alert">Could not load the list. <button type="button">Retry</button></p>
+</section>
+</main>
+</body>
+</html>
