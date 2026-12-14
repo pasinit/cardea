@@ -19,7 +19,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AnyHttpUrl, Field, ValidationError, model_validator
 
 from cardea.kernel.models import Identifier
-from cardea.runtime.harness import Harness
+from cardea.runtime.harness import Effort, Harness
 from cardea.service.database import Fault
 from cardea.service.models import (
     AgentRunRequest,
@@ -44,6 +44,9 @@ def grant(harness_id: str) -> str:
 class ModelEntry(Record):
     # Required for harnesses that cannot report cost; a free local model declares 0.
     price: ModelPrice | None = None
+    # Claude Agent SDK only: the effort level sessions run this model at. None keeps the
+    # model's default, which differs by model.
+    effort: Effort | None = None
 
 
 class Credential(Record):
@@ -147,6 +150,8 @@ class HarnessEntry(Record):
                         f"models and a price for each: {', '.join(sorted(unpriced))}"
                     )
         else:
+            if any(entry.effort is not None for entry in self.models.values()):
+                raise ValueError(f"Harness {self.id}: only the Claude Agent SDK takes an effort")
             if self.provider is None:
                 raise ValueError(f"Harness {self.id}: {self.kind} needs a provider base_url")
             if self.package.binary is None:
@@ -317,6 +322,10 @@ class Catalog:
         entry = self.entries[harness_id].models.get(model)
         return entry.price if entry else None
 
+    def effort(self, harness_id: str, model: str) -> Effort | None:
+        entry = self.entries[harness_id].models.get(model)
+        return entry.effort if entry else None
+
 
 class Harnesses(Catalog):
     """The catalog plus one running adapter per entry."""
@@ -347,9 +356,10 @@ class Harnesses(Catalog):
         *,
         price: ModelPrice | None = None,
         model_proxy: bool = False,
+        effort: Effort | None = None,
     ) -> "Harnesses":
         """The ADR-027 `agent_session` configuration as an implicit `claude-sdk` entry."""
-        entry = implicit_entry(model, price, model_proxy)
+        entry = implicit_entry(model, price, model_proxy, effort)
         catalog = Catalog({entry.id: entry}, entry.id, implicit=entry.id)
         return cls({entry.id: harness}, catalog)
 
@@ -381,10 +391,14 @@ IMPLICIT_ID = "claude-sdk"
 
 
 def implicit_entry(
-    model: str | None, price: ModelPrice | None = None, model_proxy: bool = False
+    model: str | None,
+    price: ModelPrice | None = None,
+    model_proxy: bool = False,
+    effort: Effort | None = None,
 ) -> HarnessEntry:
     """Registry entry for the ADR-027 `agent_session` block (its credential stays there, or
-    it is served by the model proxy and `price` meters its one model, ADR-043)."""
+    it is served by the model proxy and `price` meters its one model, ADR-043; `effort` is
+    that model's level)."""
     return HarnessEntry.model_construct(
         id=IMPLICIT_ID,
         kind="claude-agent-sdk",
@@ -393,7 +407,7 @@ def implicit_entry(
         confined=None,
         provider=None,
         default_model=model,
-        models={model: ModelEntry(price=price)} if model else {},
+        models={model: ModelEntry(price=price, effort=effort)} if model else {},
         model_proxy=model_proxy,
     )
 
@@ -427,6 +441,6 @@ def catalog(config: ServiceConfig) -> Catalog | None:
         return Catalog.from_file(load(config.harnesses_file))
     if config.agent_session is not None:
         chosen = config.agent_session
-        entry = implicit_entry(chosen.model, chosen.price, chosen.model_proxy)
+        entry = implicit_entry(chosen.model, chosen.price, chosen.model_proxy, chosen.effort)
         return Catalog({entry.id: entry}, entry.id, implicit=entry.id)
     return None

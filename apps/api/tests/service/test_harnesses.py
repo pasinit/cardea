@@ -20,7 +20,7 @@ from cardea.service import kernel as handlers
 from cardea.service.agent_run_runtime import AgentRunRuntime
 from cardea.service.auth import Authentication
 from cardea.service.database import Database, Fault, borrow
-from cardea.service.harnesses import Catalog, HarnessEntry, Harnesses, HarnessFile
+from cardea.service.harnesses import Catalog, HarnessEntry, Harnesses, HarnessFile, ModelEntry
 from cardea.service.kernel import Kernel, provision
 from cardea.service.models import (
     AgentRunRequest,
@@ -107,6 +107,22 @@ def test_open_harness_models_must_all_be_priced() -> None:
         HarnessEntry.model_validate(open_entry(models={"z-ai/glm-4.6": {}}))
     with pytest.raises(ValidationError, match="needs a provider base_url"):
         HarnessEntry.model_validate(open_entry(provider=None))
+
+
+def test_effort_is_set_per_claude_model() -> None:
+    chosen = Catalog.from_file(
+        harness_file(
+            entry(models={"claude-sonnet-4-5": {"effort": "xhigh"}, "claude-haiku-4-5": {}})
+        )
+    )
+    assert chosen.effort("claude", "claude-sonnet-4-5") == "xhigh"
+    assert chosen.effort("claude", "claude-haiku-4-5") is None
+    with pytest.raises(ValidationError, match="Input should be 'low'"):
+        HarnessEntry.model_validate(entry(models={"claude-sonnet-4-5": {"effort": "extreme"}}))
+    with pytest.raises(ValidationError, match="only the Claude Agent SDK takes an effort"):
+        HarnessEntry.model_validate(
+            open_entry(models={"z-ai/glm-4.6": {**PRICE, "effort": "high"}})
+        )
 
 
 def test_registry_refuses_duplicate_ids_and_unknown_defaults() -> None:
@@ -200,6 +216,27 @@ def test_service_config_takes_one_harness_source(tmp_path: Path) -> None:
     catalog = harnesses.catalog(legacy)
     assert catalog is not None and catalog.implicit == "claude-sdk" == catalog.default
     assert catalog.resolve("test", None, None) == ("claude-sdk", "m")
+    assert catalog.effort("claude-sdk", "m") is None
+
+
+def test_agent_session_effort_is_its_models_level(tmp_path: Path) -> None:
+    key = tmp_path / "key"
+    key.write_text("sk-test\n")
+    os.chmod(key, 0o600)
+    base = {
+        "data_dir": str(tmp_path),
+        "spiffe_socket": "unix:///tmp/agent.sock",
+        "trust_domain": "example.org",
+        "runtime_spiffe_id": "spiffe://example.org/runtime",
+    }
+    session = {"model": "m", "api_key_file": str(key), "effort": "high"}
+    config = ServiceConfig.model_validate({**base, "agent_session": session})
+    catalog = harnesses.catalog(config)
+    assert catalog is not None and catalog.effort("claude-sdk", "m") == "high"
+    started = start_harnesses(config, None)
+    assert started is not None and started.effort("claude-sdk", "m") == "high"
+    with pytest.raises(ValidationError, match="effort level needs the model"):
+        ServiceConfig.model_validate({**base, "agent_session": {**session, "model": None}})
 
 
 # Selection
@@ -351,6 +388,21 @@ def test_a_run_without_a_harness_gets_the_namespace_default(
     task_id = submit(kernel)
     assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
     assert sessions["claude"].requests[0].model == "claude-sonnet-4-5"
+    assert sessions["claude"].requests[0].effort is None
+
+
+@pytest.mark.loopback
+def test_a_run_gets_its_models_effort(kernel: Kernel, sessions: dict[str, FakeSession]) -> None:
+    assert kernel.harnesses is not None
+    claude = kernel.harnesses.entries["claude"]
+    kernel.harnesses.entries["claude"] = claude.model_copy(
+        update={"models": {**claude.models, "claude-haiku-4-5": ModelEntry(effort="xhigh")}}
+    )
+    sessions["claude"].scripts = [routine]
+    task_id = submit(kernel, model="claude-haiku-4-5")
+    assert AgentRunRuntime(kernel).execute(task_id) == "succeeded"
+    (sent,) = sessions["claude"].requests
+    assert (sent.model, sent.effort) == ("claude-haiku-4-5", "xhigh")
 
 
 @pytest.mark.parametrize(

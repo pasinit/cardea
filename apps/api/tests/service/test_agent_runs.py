@@ -931,19 +931,21 @@ def test_claude_session_has_no_builtin_tools_or_host_settings(
 ) -> None:
     monkeypatch.setenv("SMTP_PASSWORD", "service-secret")
     adapter = ClaudeAgentSession(model="claude-sonnet-5-5", api_key="k")
-    options = adapter.options(
-        SessionRequest(
-            system_prompt="s",
-            prompt="p",
-            mcp_url="http://127.0.0.1:1/mcp",
-            mcp_token="t",
-            tool_names=("mail-send",),
-            max_turns=5,
-            max_cost_usd=1.0,
-            timeout_seconds=60,
-        ),
-        tmp_path,
+    request = SessionRequest(
+        system_prompt="s",
+        prompt="p",
+        mcp_url="http://127.0.0.1:1/mcp",
+        mcp_token="t",
+        tool_names=("mail-send",),
+        max_turns=5,
+        max_cost_usd=1.0,
+        timeout_seconds=60,
     )
+    options = adapter.options(request, tmp_path)
+    # No effort level configured: the CLI keeps the model's default.
+    assert "effort" not in options
+    effortful = adapter.options(request.model_copy(update={"effort": "xhigh"}), tmp_path)
+    assert ClaudeAgentOptions(**effortful).effort == "xhigh"
     assert options["tools"] == []
     assert options["allowed_tools"] == ["mcp__cardea__mail-send"]
     assert options["strict_mcp_config"] is True and options["setting_sources"] == []

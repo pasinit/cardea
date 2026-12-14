@@ -259,7 +259,7 @@ With this registry installed (`/etc/cardea-host-harnesses.json`, root-owned):
 }
 ```
 
-The prices are examples; use your provider's. Then submit the request from use case 2 three times, changing only the selection and its grant:
+The prices are examples; use your provider's. A Claude Agent SDK model may also name the `effort` it runs at (`low`, `medium`, `high`, `xhigh` or `max`; `agent_session.effort` does the same for the single configured model); without one the model's own default applies, and defaults differ between models. Then submit the request from use case 2 three times, changing only the selection and its grant:
 
 | Run | Added fields | Added grant |
 |---|---|---|

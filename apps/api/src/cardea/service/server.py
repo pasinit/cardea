@@ -194,6 +194,7 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
                 chosen.model,
                 price=chosen.price,
                 model_proxy=chosen.model_proxy,
+                effort=chosen.effort,
             )
         return registry.Harnesses.single(
             ClaudeAgentSession(
@@ -209,6 +210,7 @@ def start_harnesses(config: ServiceConfig, workers: Workers | None) -> registry.
             chosen.model,
             price=chosen.price,
             model_proxy=chosen.model_proxy,
+            effort=chosen.effort,
         )
     if config.harnesses_file is None:
         return None
