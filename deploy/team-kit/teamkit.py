@@ -840,7 +840,10 @@ TL_WAIT_NOTE = (
     "or pass on the answer you were given. When an answer reaches you (mail from the "
     "supervisor or a member, a recorded decision), send it to every member waiting for it "
     "in the same run, before anything else; a promise to tell them later is not an answer. "
-    "A question only the owner can answer goes to the supervisor once, by mail. The kernel "
+    "A question only the owner can answer goes to the supervisor once, by mail: before "
+    "you mail one, check the board for the same question already open with the owner "
+    "(an item waiting_on owner, or an earlier mail of yours on it) and never send it "
+    "again; wait for the answer. The kernel "
     "reminds you every hour an item still waits on you (a run started for `turn: work/<id>`): "
     "settle that item in that run, or move the turn with a reply the holder can act on."
 )
@@ -869,7 +872,9 @@ TL_MOCK_NOTE = (
     'for it is approved by the owner: records.query collection "decisions" for a '
     "decision titled `Mock approved: <record_id> v<N>` for that item, and leave the item "
     "`open` until one exists. An email, a note in the item or the UX designer's say-so "
-    "without that decision does not count."
+    "without that decision does not count. A mock that waits for the owner's approval puts "
+    "its item in the owner's turn (waiting_on owner, so it shows under Needs you with an "
+    "Approve button): never ask for the approval again by mail."
 )
 PE_MOCK_NOTE = (
     " When the pull request changes the user interface, the UX review you rely on must "
@@ -919,7 +924,11 @@ def mock_round_note(host: dict[str, Any]) -> str:
         "needs its own approval. When you review a pull request, compare it with the "
         "version in that decision, not with a newer unapproved one, and begin the review "
         "`UX REVIEW: PASS <full head sha> against mock v<N>`; if the item has no such "
-        "decision, request changes."
+        "decision, request changes.\n\n"
+        "Owner's turn: once you have emailed a mock version, put its item in the owner's "
+        "turn so it appears under Needs you with an Approve button: call records.transition "
+        'with collection "work", transition "wait" and args.waiting_on set to owner. '
+        "Do not email the same version again while it is open."
     )
 
 
