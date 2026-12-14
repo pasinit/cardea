@@ -566,3 +566,40 @@ def test_trigger_names_are_distinct_within_a_pool() -> None:
     trigger = {"name": "a", "event": {"types": ["x"]}}
     with pytest.raises(ValueError):
         AgentGroup.model_validate(manifest(pool(triggers=[trigger, trigger])))
+
+
+# Wake
+
+WAKE = {"member": "desk.worker.0", "client_key": "wk-1"}
+
+
+def test_wake_starts_one_run_once_and_refuses_busy_missing_and_outsiders(kernel: Kernel) -> None:
+    put(kernel, manifest(pool(replicas=1)))
+    client = TestClient(create_app(kernel))
+    auth = {"Authorization": "Bearer supervisor"}
+    url = "/v0.2/groups/desk/wake?namespace=test"
+    first = client.post(url, json=WAKE, headers=auth)
+    assert first.status_code == 200 and first.json()["replayed"] is False
+    assert first.json()["receipt"].startswith("desk.worker.0.t0.e")
+    # The same key returns the same run and starts nothing.
+    again = client.post(url, json=WAKE, headers=auth)
+    assert again.json() == {**first.json(), "replayed": True}
+    assert rows(kernel, "SELECT COUNT(*) FROM task_bindings")[0][0] == 1
+    # A new key while that run is unfinished: one run per member.
+    busy = client.post(url, json={**WAKE, "client_key": "wk-2"}, headers=auth)
+    assert busy.status_code == 409 and busy.json()["code"] == "member_busy"
+    missing = client.post(url, json={**WAKE, "member": "desk.nobody.0"}, headers=auth)
+    assert missing.status_code == 404
+    other = client.post(url, json=WAKE, headers={"Authorization": "Bearer outsider"})
+    assert other.status_code == 404
+
+
+def test_wake_needs_a_trigger(kernel: Kernel) -> None:
+    put(kernel, manifest(pool(replicas=1, triggers=[])))
+    client = TestClient(create_app(kernel))
+    refused = client.post(
+        "/v0.2/groups/desk/wake?namespace=test",
+        json=WAKE,
+        headers={"Authorization": "Bearer supervisor"},
+    )
+    assert refused.status_code == 409 and refused.json()["code"] == "no_trigger"

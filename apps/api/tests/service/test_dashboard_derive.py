@@ -580,3 +580,54 @@ def test_a_halted_team_is_paused_on_both_routes_and_says_what_blocked_it() -> No
         "/api/team-message",
         {"team": "halted", "to": {"pool": "dev"}, "text": "x", "client_key": "k"},
     )[0] in (404, 409)
+
+
+def test_a_stall_always_says_who_waits_and_never_no_cause_reported() -> None:
+    view = {
+        "group": "g",
+        "pools": [{"name": "dev", "members": [{"principal_id": "g.dev.0", "ordinal": 0}]}],
+        "mailbox": {"addresses": [{"address": "g.dev.0", "pending": 1, "in_flight": 0, "dead": 0}]},
+    }
+    people = D.Roster(view)
+    assert D.stall_why(view, people, "unknown") == (
+        "Message waiting for Developer; no wake-up is pending."
+    )
+    assert (
+        D.stall_why(view, people, None) == "Message waiting for Developer; no wake-up is pending."
+    )
+    assert "next trigger" in D.stall_why(view, people, "waiting_trigger")
+    assert D.stall_why(view, people, "budget_exhausted") is None
+    assert D.stall_why({"mailbox": {"addresses": []}}, people, "unknown") == (
+        "Cause unknown. Check again in a few minutes."
+    )
+
+
+def test_a_stall_names_the_member_to_wake_and_how_old_the_oldest_message_is() -> None:
+    view = {
+        "group": "g",
+        "pools": [
+            {
+                "name": "dev",
+                "members": [
+                    {"principal_id": "g.dev.1", "ordinal": 1},
+                    {"principal_id": "g.dev.0", "ordinal": 0},
+                ],
+            }
+        ],
+        "mailbox": {
+            "addresses": [
+                {"address": "g.dev", "pending": 1, "in_flight": 0, "oldest_at": "2026-12-14T10"},
+                {"address": "g.dev.1", "pending": 1, "in_flight": 0, "oldest_at": "2026-12-14T09"},
+            ]
+        },
+    }
+    people = D.Roster(view)
+    assert D.wake_target(view, people) == {"member": "g.dev.0", "name": "Developer 1"}
+    assert D.oldest_waiting(view) == "2026-12-14T09"
+    holder = {"holder": "g.dev.1"}
+    assert D.stall_why(view, people, "stopped_claim", holder) == (
+        "Developer 2 holds a claim but has stopped."
+    )
+    assert "No trigger is set for" in str(D.stall_why(view, people, "no_trigger"))
+    assert "run cap" in str(D.stall_why(view, people, "run_cap"))
+    assert D.wake_target({"group": "g", "mailbox": {"addresses": []}}, people) is None

@@ -603,6 +603,56 @@ def mail_updates(messages: list[Json]) -> list[Json]:
     return found
 
 
+def _waiting(view: Json) -> list[Json]:
+    return [
+        a
+        for a in (view.get("mailbox") or {}).get("addresses", [])
+        if a.get("pending", 0) + a.get("in_flight", 0) > 0
+    ]
+
+
+def stall_why(view: Json, people: Roster, cause: object, detail: object = None) -> str | None:
+    """The owner's words for a stall: who has mail waiting, and what to do. Never empty: the
+    kernel's `unknown` (or no cause at all) is said as such, with the waiting roles named."""
+    names = sorted({str(people.who(a.get("address"))["name"]) for a in _waiting(view)})
+    who = ", ".join(names[:3]) + (" and more" if len(names) > 3 else "")
+    facts = detail if isinstance(detail, dict) else {}
+    if cause == "stopped_claim" and facts.get("holder"):
+        return f"{people.who(facts['holder'])['name']} holds a claim but has stopped."
+    if cause == "no_trigger" and names:
+        return f"No trigger is set for {who}."
+    if cause == "run_cap" and names:
+        return f"{who} is at its run cap."
+    if cause in (None, "unknown", "waiting_trigger") and names:
+        if cause == "waiting_trigger":
+            return f"Message waiting for {who}; its next trigger will start it."
+        return f"Message waiting for {who}; no wake-up is pending."
+    if cause in (None, "unknown"):
+        return "Cause unknown. Check again in a few minutes."
+    return None
+
+
+def wake_target(view: Json, people: Roster) -> Json | None:
+    """The member a Wake button would start: the first with mail waiting, or the first member
+    of the pool the mail waits for. Null when the mail's address names nobody."""
+    for a in _waiting(view):
+        who = people.who(a.get("address"))
+        if str(who["id"]) in people.people:
+            return {"member": who["id"], "name": who["name"]}
+        for pool in view.get("pools", []):
+            if f"{people.group}.{pool.get('name')}" == who["id"] and pool.get("members"):
+                first = min(pool["members"], key=lambda m: int(m.get("ordinal", 0)))
+                name = people.who(first["principal_id"])["name"]
+                return {"member": first["principal_id"], "name": name}
+    return None
+
+
+def oldest_waiting(view: Json) -> object:
+    """When the oldest message still waiting was sent, as the kernel reports it."""
+    times = [a["oldest_at"] for a in _waiting(view) if a.get("oldest_at")]
+    return min(times) if times else None
+
+
 def health(
     view: Json,
     state: str,
@@ -676,6 +726,16 @@ def health(
         "failures": found,
         # The kernel's own cause (never guessed here); null unless the team is stalled.
         "stall_cause": view.get("stall_cause") if level == "stalled" else None,
+        "stall_why": stall_why(
+            view,
+            people,
+            (view.get("stall_cause") or {}).get("cause") if view.get("stall_cause") else None,
+            (view.get("stall_cause") or {}).get("detail"),
+        )
+        if level == "stalled"
+        else None,
+        "wake": wake_target(view, people) if level == "stalled" else None,
+        "oldest_wait_at": oldest_waiting(view) if level == "stalled" else None,
         "members": {"total": len(members), "working": working},
         "work": {
             "open": by_state.get("open", 0) + by_state.get("ready", 0),

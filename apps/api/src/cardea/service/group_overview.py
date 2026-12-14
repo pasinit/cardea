@@ -191,7 +191,9 @@ def _mailbox(
         "SELECT COALESCE(recipient_id,pool) AS address,"
         "SUM(state='pending'),SUM(state='leased'),"
         "SUM(state='dead' AND delivery_id NOT IN (SELECT delivery_id FROM mailbox_dead_actions)),"
-        "SUM(state='consumed') "
+        "SUM(state='consumed'),"
+        "MIN(CASE WHEN state IN ('pending','leased') THEN (SELECT m.created_at "
+        "FROM mailbox_messages m WHERE m.message_id=mailbox_deliveries.message_id) END) "
         f"FROM mailbox_deliveries WHERE namespace=? AND (recipient_id IN {_in(members)} "
         f"OR (recipient_id IS NULL AND pool IN {_in(pools)})) "
         "GROUP BY address ORDER BY address LIMIT ?",
@@ -205,8 +207,9 @@ def _mailbox(
                 "in_flight": int(leased),
                 "dead": int(dead),
                 "consumed": int(consumed),
+                "oldest_at": oldest,
             }
-            for address, pending, leased, dead, consumed in rows[:MAX_ADDRESSES]
+            for address, pending, leased, dead, consumed, oldest in rows[:MAX_ADDRESSES]
         ],
         "truncated": max(0, len(rows) - MAX_ADDRESSES),
     }
@@ -413,14 +416,17 @@ def stall_cause(
     members: list[dict[str, Any]],
     mailbox: dict[str, Any],
     spend_view: dict[str, Any],
+    claimed: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Why mail waits while nothing runs, from the snapshot's own numbers (no model, no query).
 
     Null unless no member is working and messages wait (pending or in flight). Checked in
     order: `recipient_paused` (the group is not active, or the addressed member is disabled),
-    `budget_exhausted` (a spend account is used up), `message_undeliverable` (an address with
-    waiting mail also has dead mail), `waiting_trigger` (the addressed pool has triggers, so
-    the next one starts it), else `unknown`. `detail` names only the address, pool or account;
+    `budget_exhausted` (a spend account's money is used up), `run_cap` (its run count is),
+    `message_undeliverable` (an address with waiting mail also has dead mail),
+    `stopped_claim` (the addressed member holds a claim but runs nothing), `waiting_trigger`
+    (the addressed pool has triggers, so the next one starts it), `no_trigger` (it has none),
+    else `unknown`. `detail` names only the address, pool or account;
     never a credential or message text."""
     if any(m["active_task_id"] and not m["disabled"] for m in members):
         return None
@@ -443,22 +449,42 @@ def stall_cause(
         a["account"]
         for a in spend_view["accounts"]
         if _limit_reached(a.get("used_usd"), a.get("usd"))
-        or _limit_reached(a.get("used_runs"), a.get("runs"))
     ]
     if spent:
         return {"cause": "budget_exhausted", "detail": {"accounts": spent[:10]}}
+    capped = [
+        a["account"]
+        for a in spend_view["accounts"]
+        if _limit_reached(a.get("used_runs"), a.get("runs"))
+    ]
+    if capped:
+        return {"cause": "run_cap", "detail": {"accounts": capped[:10]}}
     dead = [str(a["address"]) for a in waiting_at if a["dead"] > 0]
     if dead:
         return {"cause": "message_undeliverable", "detail": {"addresses": dead[:10]}}
+    waiting_ids = {str(a["address"]) for a in waiting_at}
+    held = [c for c in claimed or [] if str(c.get("holder")) in waiting_ids]
+    if held:
+        first = held[0]
+        return {
+            "cause": "stopped_claim",
+            "detail": {
+                "holder": str(first["holder"]),
+                "collection": first.get("collection"),
+                "record_id": first.get("record_id"),
+            },
+        }
     triggered = {p.name for p in spec.pools if p.triggers}
-    wake = set()
+    wake: set[str] = set()
+    bare: set[str] = set()
     for a in waiting_at:
         address = str(a["address"])
         pool = by_id[address]["pool"] if address in by_id else address.rsplit(".", 1)[-1]
-        if pool in triggered:
-            wake.add(pool)
+        (wake if pool in triggered else bare).add(pool)
     if wake:
         return {"cause": "waiting_trigger", "detail": {"pools": sorted(wake)}}
+    if bare:
+        return {"cause": "no_trigger", "detail": {"pools": sorted(bare)}}
     return {"cause": "unknown", "detail": {}}
 
 
@@ -502,6 +528,7 @@ def overview(
         ]
         mailbox = _mailbox(conn, namespace, principals, [f"{name}.{p['name']}" for p in pools])
         spend_view = _spend(conn, namespace, name, spec, at)
+        collections = _collections(conn, namespace, tuple(spec.collections), at)
         return {
             "schema_version": "0.2",
             "group": name,
@@ -512,9 +539,16 @@ def overview(
             "as_of": at.isoformat(),
             "cursor": cursor,
             "pools": pools,
-            "collections": _collections(conn, namespace, tuple(spec.collections), at),
+            "collections": collections,
             "mailbox": mailbox,
-            "stall_cause": stall_cause(str(group["state"]), spec, members, mailbox, spend_view),
+            "stall_cause": stall_cause(
+                str(group["state"]),
+                spec,
+                members,
+                mailbox,
+                spend_view,
+                [{**c, "collection": col["name"]} for col in collections for c in col["claimed"]],
+            ),
             "supervisor_mail": _supervisor_mail(
                 conn, namespace, name, str(group["supervisor_id"]), members
             ),

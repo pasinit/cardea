@@ -632,6 +632,68 @@ def check_member(conn: sa.Connection, supervisor: str, request: TaskRequest) -> 
         raise MemberBusy(str(busy[0]))
 
 
+def wake(
+    kernel: "Kernel", proof: Proof, namespace: str, name: str, member: str, client_key: str
+) -> dict[str, Any]:
+    """Start one run of a member now, as the group's supervisor (the owner's "Wake" button).
+
+    The run is the member's own first trigger's template, so it reads its mail like any
+    triggered run and gets exactly the grants the trigger gives. Authority is the live
+    `groups.manage` check of every group admission. The run's request ID is derived from the
+    member and `client_key`, so a repeat returns the run already started (`replayed`) and
+    never a second one; its `receipt` is that request ID. A member that already runs is
+    refused with `member_busy`; one without a trigger, with `no_trigger`."""
+    from cardea.service.events import request_id
+    from cardea.service.models import InboundEvent, TriggerSpec
+
+    with kernel.database.engine.begin() as conn, borrow(conn) as tx:
+        principal = proof.resolve(conn)
+        _owned(conn, principal, namespace, name)
+        Policy(conn).principal(principal)
+        found = conn.exec_driver_sql(
+            "SELECT 1 FROM group_members WHERE namespace=? AND group_name=? AND principal_id=?",
+            (namespace, name, member),
+        ).first()
+        if found is None:
+            raise Fault("member_not_found", "No such member in this group", 404)
+        row = conn.exec_driver_sql(
+            "SELECT trigger_id,definition_json FROM triggers WHERE managed_by='group' "
+            "AND removed=0 AND json_extract(definition_json,'$.template.agent_id')=? "
+            "ORDER BY enabled DESC,trigger_id LIMIT 1",
+            (member,),
+        ).first()
+        if row is None:
+            raise Fault("no_trigger", "This member has no trigger to start a run from", 409)
+        trigger_id = str(row[0])
+        spec = TriggerSpec.model_validate_json(row[1])
+        event = InboundEvent(
+            id=f"wake.{client_key}",
+            source=f"cardea://{namespace}/{name}/wake",
+            type="cardea.group.wake",
+            subject=member,
+        )
+        receipt = request_id(trigger_id, event)
+        started = conn.exec_driver_sql(
+            "SELECT task_id FROM task_bindings WHERE supervisor_id=? AND request_id=?",
+            (principal, receipt),
+        ).first()
+        if started is not None:
+            return {
+                "member": member,
+                "task_id": str(started[0]),
+                "receipt": receipt,
+                "replayed": True,
+            }
+        view = kernel.admit_scheduled(
+            conn,
+            tx,
+            principal,
+            spec.request(receipt, event=event),
+            {"trigger_id": trigger_id, "event_source": event.source, "event_id": event.id},
+        )
+    return {"member": member, "task_id": view.task.task_id, "receipt": receipt, "replayed": False}
+
+
 # Draining (ADR-034 decision 1.5, slice 8)
 
 

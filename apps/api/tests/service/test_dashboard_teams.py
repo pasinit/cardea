@@ -696,6 +696,32 @@ def test_a_stuck_claim_is_released_through_the_teams_reader() -> None:
     assert len(seen) == 1
 
 
+@pytest.mark.loopback
+def test_a_member_is_woken_through_the_teams_reader_with_one_key() -> None:
+    seen: list[tuple[str, str]] = []
+
+    def wake(member: str, key: str) -> dict[str, Any]:
+        seen.append((member, key))
+        return {"receipt": "r-1"}
+
+    module = teams()
+    web = module.TeamsBackend({"dev": lambda: fixture()}, wakers={"dev": wake})
+    body = {"team": "dev", "member": "dev.worker.0", "client_key": "wk-1"}
+    assert call(web, "POST", "/api/wake", body) == (200, {"receipt": "r-1"})
+    assert seen == [("dev.worker.0", "wk-1")]
+    for bad in (
+        {**body, "member": "../x"},
+        {**body, "client_key": ""},
+        {**body, "extra": 1},
+        {"team": "dev"},
+    ):
+        assert call(web, "POST", "/api/wake", bad)[0] == 400
+    assert call(web, "POST", "/api/wake", {**body, "team": "nope"})[0] == 404
+    bare = module.TeamsBackend({"dev": lambda: fixture()})
+    assert call(bare, "POST", "/api/wake", body)[0] == 404
+    assert len(seen) == 1
+
+
 def test_the_teams_page_counts_what_needs_the_owner_from_the_servers_derivation() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
     for text in ("needsText", "Open Needs you", "nav-needs", "needs.total"):
