@@ -46,6 +46,18 @@ function needsText(n) {
   return parts.join(" · ");
 }
 
+// The Needs-you tile: [class, headline, line]. Pending approvals are shown with their team,
+// not on the Needs-you list, but they do wait on the owner: never "all caught up" over one.
+function needsTile(n, pausedNote) {
+  const approvals = n.approvals ? `${plural(n.approvals, "approval")} waiting, shown with the team` : "";
+  if (n.total) {
+    const line = [needsText(n) + (pausedNote || ""), approvals].filter(Boolean).join(" · ");
+    return ["info", `${n.total} ${n.total === 1 ? "needs" : "need"} you`, line];
+  }
+  if (n.approvals) return ["info", `${plural(n.approvals, "approval")} waiting for you`, "Shown with the team below"];
+  return ["ok", "Nothing needs you", "You are all caught up"];
+}
+
 function span(text, className) {
   return el("span", text, className);
 }
@@ -123,8 +135,7 @@ function renderAnswers() {
   teams.forEach((t) => Object.keys(needs).forEach((k) => { needs[k] += ((t.health || {}).needs || {})[k] || 0; }));
   const onPaused = sum(paused, (t) => (t.health ? t.health.needs.total : 0));
   const pausedNote = !onPaused ? "" : onPaused === needs.total ? (paused.length === 1 ? " · team paused" : " · teams paused") : ` · ${onPaused} on paused teams`;
-  if (needs.total) tile("tile-needs", "info", `${needs.total} ${needs.total === 1 ? "needs" : "need"} you`, needsText(needs) + pausedNote);
-  else tile("tile-needs", "ok", "Nothing needs you", "You are all caught up");
+  tile("tile-needs", ...needsTile(needs, pausedNote));
   const live = teams.filter((t) => t.health);
   const working = sum(live, (t) => t.health.members.working);
   const members = sum(live, (t) => t.health.members.total);
