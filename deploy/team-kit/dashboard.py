@@ -619,6 +619,17 @@ class KernelBackend:
         )
         return done
 
+    def wake(self, member: str, client_key: str) -> dict[str, Any]:
+        """Start one run of a member now as the supervisor; the kernel checks the grant live and
+        starts nothing twice for one key."""
+        done: dict[str, Any] = self.request(
+            "POST",
+            f"/groups/{self.group}/wake",
+            params={"namespace": self.namespace},
+            json={"member": member, "client_key": client_key},
+        )
+        return done
+
     def send(self, role: str, text: str, client_key: str) -> dict[str, Any]:
         return self.send_to({"pool": f"{self.group}.{role}"}, text, client_key)
 
@@ -746,6 +757,7 @@ def handler(
                 own = {
                     "/api/control": ("control", HTTPStatus.OK),
                     "/api/release": ("release_claim", HTTPStatus.OK),
+                    "/api/wake": ("wake_member", HTTPStatus.OK),
                     "/api/decide": ("decide", HTTPStatus.OK),
                     "/api/dead-mail": ("dead_mail", HTTPStatus.OK),
                     "/api/board": ("board_write", HTTPStatus.OK),

@@ -4188,6 +4188,44 @@
         "title": "GroupView",
         "type": "object"
       },
+      "GroupWoken": {
+        "additionalProperties": false,
+        "description": "`POST /v0.2/groups/{name}/wake`: the run started for one member.",
+        "properties": {
+          "member": {
+            "title": "Member",
+            "type": "string"
+          },
+          "receipt": {
+            "description": "The run's request ID, derived from the member and key.",
+            "title": "Receipt",
+            "type": "string"
+          },
+          "replayed": {
+            "description": "True: the key already started this run; nothing new.",
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member",
+          "task_id",
+          "receipt",
+          "replayed"
+        ],
+        "title": "GroupWoken",
+        "type": "object"
+      },
       "Guards": {
         "additionalProperties": false,
         "description": "Optional CEL write guards over ``record``, ``args`` and ``caller``; they only narrow.",
@@ -6322,6 +6360,18 @@
             "title": "In Flight",
             "type": "integer"
           },
+          "oldest_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the oldest message still waiting was sent; null if none.",
+            "title": "Oldest At"
+          },
           "pending": {
             "title": "Pending",
             "type": "integer"
@@ -6905,6 +6955,9 @@
               "budget_exhausted",
               "recipient_paused",
               "message_undeliverable",
+              "run_cap",
+              "stopped_claim",
+              "no_trigger",
               "unknown"
             ],
             "title": "Cause",
@@ -11868,6 +11921,34 @@
           "evidence"
         ],
         "title": "VerificationRecord",
+        "type": "object"
+      },
+      "WakeRequest": {
+        "additionalProperties": false,
+        "description": "`POST /v0.2/groups/{name}/wake`.",
+        "properties": {
+          "client_key": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Client Key",
+            "type": "string"
+          },
+          "member": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "title": "Member",
+            "type": "string"
+          },
+          "schema_version": {
+            "const": "0.2",
+            "default": "0.2",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member",
+          "client_key"
+        ],
+        "title": "WakeRequest",
         "type": "object"
       },
       "WindowAlternative-Input": {
@@ -18838,6 +18919,192 @@
           }
         ],
         "summary": "Status Work"
+      }
+    },
+    "/v0.2/groups/{name}/wake": {
+      "post": {
+        "description": "The group's supervisor starts one run of a member now, from the member's first\ntrigger. The same `client_key` never starts a second run (it returns the first,\n`replayed`); a member already running is refused (`member_busy`).",
+        "operationId": "wake_member_v0_2_groups__name__wake_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9-]{0,39}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cardea-auth",
+            "required": false,
+            "schema": {
+              "default": "spiffe",
+              "title": "X-Cardea-Auth",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupWoken"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Wake Member"
       }
     },
     "/v0.2/host-budget": {

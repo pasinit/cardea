@@ -82,6 +82,7 @@ from cardea.service.responses import (
     GroupDeleted,
     GroupOverview,
     GroupView,
+    GroupWoken,
     HostBudgetView,
     Liveness,
     MailboxMessage,
@@ -113,6 +114,7 @@ from cardea.service.responses import (
     TriggerList,
     TriggerRemoved,
     TriggerScheduled,
+    WakeRequest,
 )
 
 log = logging.getLogger(__name__)
@@ -742,6 +744,18 @@ def create_app(kernel: Kernel, max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTE
     @app.get("/v0.2/groups/{name}", response_model=GroupView)
     def read_group(name: GroupPath, namespace: Namespace, proof: Credential) -> dict[str, Any]:
         return groups.read(kernel, proof, namespace, name)
+
+    @app.post("/v0.2/groups/{name}/wake", response_model=GroupWoken)
+    def wake_member(
+        name: GroupPath, body: WakeRequest, namespace: Namespace, proof: Credential
+    ) -> dict[str, Any]:
+        """The group's supervisor starts one run of a member now, from the member's first
+        trigger. The same `client_key` never starts a second run (it returns the first,
+        `replayed`); a member already running is refused (`member_busy`)."""
+        return {
+            "schema_version": "0.2",
+            **groups.wake(kernel, proof, namespace, name, body.member, body.client_key),
+        }
 
     @app.get("/v0.2/groups/{name}/overview", response_model=GroupOverview)
     def group_overview(

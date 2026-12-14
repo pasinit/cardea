@@ -143,10 +143,11 @@ errors answer 409. A request that fails schema validation answers
 | `login_timeout` | 401 | Login timed out | `cardea.service.__main__` |
 | `member_binding` | 403 | A group member runs only for its group's supervisor; A group member runs only active agent runs | `cardea.service.groups` |
 | `member_busy` | 409 | The member's previous run is unfinished | `cardea.service.triggers` |
-| `member_not_found` | 404 | No such member in this group | `cardea.service.team_status` |
+| `member_not_found` | 404 | No such member in this group | `cardea.service.groups`, `cardea.service.team_status` |
 | `message_not_found` | 404 | No accessible message | `cardea.service.mailbox` |
 | `migration_required` | 500 | Run service initialization first | `cardea.service.database` |
 | `model_not_allowed` | 403, 422 | model {…} is not allowed or not priced; Model {…} is not allowed on {…} | `cardea.service.agent_run_runtime`, `cardea.service.harnesses` |
+| `no_trigger` | 409 | This member has no trigger to start a run from | `cardea.service.groups` |
 | `not_found` | 404 | No such delivery for you; This delivery has no notice to defer | `cardea.service.mailbox` |
 | `not_pending` | 409 | Only mail still waiting can be deferred | `cardea.service.mailbox` |
 | `not_refused` | 409 | Only a refused call can be redacted. | `cardea.kernel.store` |

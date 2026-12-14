@@ -232,7 +232,7 @@ function head(team) {
   if (next) {
     const go = el("button", next.label, "primary");
     go.type = "button";
-    go.addEventListener("click", next.run);
+    go.addEventListener("click", next.run || next.action(go));
     actions.append(go);
   }
   if (team.controls && (!team.error || pausedNow)) {
@@ -257,14 +257,21 @@ function head(team) {
   }
   if (lvl === "stalled") {
     const why = el("p", null, "team-why meta");
-    why.append(`Why: ${stallText(team)}`);
-    if (!STALL_TEXT[stallCause(team)]) {
+    why.setAttribute("role", "note");
+    why.append(el("strong", "Why: "), stallText(team));
+    const since = team.health && team.health.oldest_wait_at;
+    if (since) {
+      why.append(" Oldest message waiting ", elapsed(since), ".");
+    }
+    if (!STALL_TEXT[stallCause(team)] && !(team.health && team.health.stall_why)) {
       const details = el("button", "Details", "link");
       details.type = "button";
       details.addEventListener("click", openDetails);
       why.append(" ", details);
     }
-    return [box, sub, why];
+    const todo = el("p", null, "team-todo");
+    todo.append(el("strong", "What to do: "), stallAdvice(team));
+    return [box, sub, why, todo];
   }
   return [box, sub];
 }
@@ -282,7 +289,21 @@ function stallCause(team) {
 }
 
 function stallText(team) {
-  return STALL_TEXT[stallCause(team)] || "No cause reported";
+  const why = team.health && team.health.stall_why;
+  return why || STALL_TEXT[stallCause(team)] || "Cause unknown. Check again in a few minutes.";
+}
+
+function stallAdvice(team) {
+  const cause = stallCause(team);
+  const wake = team.health && team.health.wake;
+  if (cause === "budget_exhausted") return "raise the budget with the button below.";
+  if (cause === "run_cap") return "wait for a run to finish, or raise the cap.";
+  if (cause === "no_trigger") return "set a trigger in Settings.";
+  if (cause === "stopped_claim") return "free the work so others can take it.";
+  if (cause === "message_undeliverable" || cause === "recipient_paused") return "open Needs you and answer or resume the member.";
+  if (cause === "waiting_trigger") return wake ? `wait for the next trigger, or wake ${wake.name} now.` : "wait for the next trigger.";
+  if (wake) return `wake ${wake.name} so it reads the message.`;
+  return "open Details to see who has mail waiting. Pause the team if you need it to stop.";
 }
 
 function openPanel(key) {
@@ -296,11 +317,70 @@ function openDetails() {
   openPanel("details");
 }
 
+// A one-tap action on the stalled card: the button is busy while it runs, then the outcome is
+// said in the status line (an alert on failure, with a receipt on success).
+function quickAction(team, button, { busy, act, done, failed }) {
+  const label = button.textContent;
+  return async () => {
+    button.disabled = true;
+    button.textContent = busy;
+    confirmRole = "status";
+    confirmMessage = busy;
+    view.slots.confirm.replaceChildren(statusNote(busy));
+    let ok = false;
+    try {
+      const reply = await act();
+      confirmMessage = done(reply || {});
+      ok = true;
+    } catch (error) {
+      confirmMessage = failed;
+      confirmRole = "alert";
+    }
+    button.textContent = label;
+    await refresh();
+    if (!ok) confirmRole = "alert";
+    closeDialog();
+    button.disabled = false;
+  };
+}
+
 function stallNext(team) {
   const cause = stallCause(team);
+  const health = team.health || {};
+  const detail = (health.stall_cause && health.stall_cause.detail) || {};
+  if (cause === "stopped_claim" && detail.record_id && detail.collection) {
+    return {
+      label: "Release claim",
+      action: (button) => quickAction(team, button, {
+        busy: "Releasing the claim…",
+        act: () => post("/api/release", { team: team.name, collection: detail.collection, record_id: detail.record_id, reason: "Released from the stalled team card: the holder stopped." }),
+        done: () => "✓ Claim released.",
+        failed: "Could not release the claim. Check that it is still held, then try again.",
+      }),
+    };
+  }
+  if (cause === "no_trigger" || cause === "run_cap" || cause === "budget_exhausted") return { label: "Open Settings", run: () => location.assign("/settings") };
+  if (health.wake && (cause === "waiting_trigger" || cause === "unknown" || !cause)) {
+    const member = health.wake.member;
+    return {
+      label: `Wake ${health.wake.name}`,
+      action: (button) => quickAction(team, button, {
+        busy: "Sending wake-up…",
+        // One key per wake until it succeeds, so a retry after a lost answer starts nothing twice.
+        act: async () => {
+          wakeKeys[member] = wakeKeys[member] || `wk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+          const reply = await post("/api/wake", { team: team.name, member, client_key: wakeKeys[member] });
+          delete wakeKeys[member];
+          return reply;
+        },
+        done: (r) => `✓ Wake-up sent. Receipt: ${r.receipt || "recorded"}`,
+        failed: `Could not wake ${health.wake.name}. Try again.`,
+      }),
+    };
+  }
   if (cause === "budget_exhausted") return { label: "Open Settings", run: () => location.assign("/settings") };
   if (cause === "message_undeliverable" || cause === "recipient_paused") return { label: "Open Needs you", run: () => location.assign("/needs") };
-  return null;
+  return { label: "Open Details", run: openDetails };
 }
 
 function alerts(team) {
@@ -482,6 +562,8 @@ function workBlock(team) {
 // ---- pause, resume and releasing a claim -------------------------------------------------
 
 let confirmMessage = "";
+let confirmRole = "status";
+const wakeKeys = {};
 let autoOpen = new URLSearchParams(location.search).get("confirm");
 
 // Every action asks first; the kernel and the host decide, not this page.
@@ -530,15 +612,16 @@ function ask(team, { title, text, yes, reasonLabel, reasonRequired, act, done, f
   box.scrollIntoView({ block: "center" });
 }
 
-function statusNote(text) {
-  const note = el("p", text, "quiet");
-  note.setAttribute("role", "status");
+function statusNote(text, role = "status") {
+  const note = el("p", text, role === "alert" ? "error" : "quiet");
+  note.setAttribute("role", role);
   return note;
 }
 
 function closeDialog() {
   view.sig.confirm = "";
-  view.slots.confirm.replaceChildren(...(confirmMessage ? [statusNote(confirmMessage)] : []));
+  view.slots.confirm.replaceChildren(...(confirmMessage ? [statusNote(confirmMessage, confirmRole)] : []));
+  confirmRole = "status";
 }
 
 function controlDialog(team, verb) {

@@ -295,6 +295,9 @@ class OverviewAddress(Record):
     in_flight: int
     dead: int
     consumed: int
+    oldest_at: str | None = Field(
+        default=None, description="When the oldest message still waiting was sent; null if none."
+    )
 
 
 class OverviewMailbox(Record):
@@ -377,6 +380,9 @@ class OverviewStallCause(Record):
         "budget_exhausted",
         "recipient_paused",
         "message_undeliverable",
+        "run_cap",
+        "stopped_claim",
+        "no_trigger",
         "unknown",
     ] = Field(
         description="Why mail waits while no member runs, computed from live state: "
@@ -712,6 +718,22 @@ class GroupApplied(Wire):
     generation: int
     plan: GroupPlan
     group: GroupView
+
+
+class WakeRequest(Wire):
+    """`POST /v0.2/groups/{name}/wake`."""
+
+    member: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    client_key: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
+
+class GroupWoken(Wire):
+    """`POST /v0.2/groups/{name}/wake`: the run started for one member."""
+
+    member: str
+    task_id: str
+    receipt: str = Field(description="The run's request ID, derived from the member and key.")
+    replayed: bool = Field(description="True: the key already started this run; nothing new.")
 
 
 class GroupDeleted(Wire):

@@ -144,9 +144,15 @@ def test_the_overview_shows_members_work_mail_and_journal(team: tuple[Kernel, st
         "claimed": [],
         "truncated": 0,
     }
-    assert view["mailbox"]["addresses"] == [
-        {"address": "eng-team.dev", "pending": 1, "in_flight": 0, "dead": 0, "consumed": 0}
-    ]
+    (address,) = view["mailbox"]["addresses"]
+    assert address.pop("oldest_at")
+    assert address == {
+        "address": "eng-team.dev",
+        "pending": 1,
+        "in_flight": 0,
+        "dead": 0,
+        "consumed": 0,
+    }
     assert view["approvals"] == {"items": [], "truncated": 0}
     assert view["spend"] == {"accounts": [], "expectations": [], "expectations_truncated": 0}
     types = [e["type"] for e in view["journal"]["events"]]
@@ -314,6 +320,8 @@ def _stall(
     triggers: bool = True,
     working: bool = False,
     pending: int = 1,
+    runs_capped: bool = False,
+    claimed: list[dict[str, Any]] | None = None,
 ) -> Any:
     from cardea.service.models import GroupSpec
 
@@ -330,11 +338,21 @@ def _stall(
     ]
     mailbox = {
         "addresses": [
-            {"address": "t.dev", "pending": pending, "in_flight": 0, "dead": dead, "consumed": 0}
+            {
+                "address": "m1" if claimed else "t.dev",
+                "pending": pending,
+                "in_flight": 0,
+                "dead": dead,
+                "consumed": 0,
+            }
         ]
     }
     accounts = [{"account": "group", "usd": 5.0, "used_usd": 5.0 if spent else 1.0}]
-    return group_overview.stall_cause(state, spec, members, mailbox, {"accounts": accounts})
+    if runs_capped:
+        accounts[0].update(runs=2, used_runs=2)
+    return group_overview.stall_cause(
+        state, spec, members, mailbox, {"accounts": accounts}, claimed
+    )
 
 
 def test_stall_cause_each_cause_and_unknown() -> None:
@@ -345,7 +363,13 @@ def test_stall_cause_each_cause_and_unknown() -> None:
     assert _stall(spent=True)["cause"] == "budget_exhausted"
     assert _stall(dead=1)["cause"] == "message_undeliverable"
     assert _stall() == {"cause": "waiting_trigger", "detail": {"pools": ["dev"]}}
-    assert _stall(triggers=False) == {"cause": "unknown", "detail": {}}
+    assert _stall(triggers=False) == {"cause": "no_trigger", "detail": {"pools": ["dev"]}}
+    assert _stall(runs_capped=True)["cause"] == "run_cap"
+    held = [{"holder": "m1", "collection": "work", "record_id": "rec-1"}]
+    assert _stall(claimed=held) == {
+        "cause": "stopped_claim",
+        "detail": {"holder": "m1", "collection": "work", "record_id": "rec-1"},
+    }
 
 
 def test_limit_reached_ignores_unset_limits() -> None:

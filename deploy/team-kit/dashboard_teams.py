@@ -54,6 +54,7 @@ DEFAULT_PORT = 8766
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CONFIRM = re.compile(r"^[0-9a-f]{64}$")
 RECORD = re.compile(r"^rec-[0-9a-f]{32}$")
+MEMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 COLLECTION = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 STATIC = {
     "/member": ("dashboard_member.html", "text/html; charset=utf-8"),
@@ -120,6 +121,7 @@ class TeamsBackend:
         details: dict[str, Callable[[str, dict[str, Any]], dict[str, Any]]] | None = None,
         preview_controls: bool = False,
         releases: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
+        wakers: dict[str, Callable[[str, str], dict[str, Any]]] | None = None,
         messengers: dict[str, Any] | None = None,
         needs: dict[str, Callable[[], dict[str, Any]]] | None = None,
         deciders: dict[str, Callable[[str, str, str], dict[str, Any]]] | None = None,
@@ -135,6 +137,7 @@ class TeamsBackend:
         self.messengers = messengers or {}
         self.sources, self.mails = sources, mails or {}
         self.releases = releases or {}
+        self.wakers = wakers or {}
         self.pauses, self.guards = pauses or {}, guards or {}
         self.preview_controls = preview_controls
         self.details = details or {}
@@ -510,6 +513,26 @@ class TeamsBackend:
             raise DashboardError("release_unavailable", 404)
         return release(collection, record_id, reason.strip())
 
+    def wake_member(self, body: object) -> dict[str, Any]:
+        """Wake one member of a team as its supervisor: `{team, member, client_key}`. The kernel
+        starts at most one run per key and answers with a receipt."""
+        if not isinstance(body, dict) or set(body) != {"team", "member", "client_key"}:
+            raise DashboardError("invalid_wake")
+        team, member, key = body["team"], body["member"], body["client_key"]
+        if not isinstance(team, str) or team not in self.sources:
+            raise DashboardError("unknown_team", 404)
+        if not (
+            isinstance(member, str)
+            and MEMBER.fullmatch(member)
+            and isinstance(key, str)
+            and MEMBER.fullmatch(key)
+        ):
+            raise DashboardError("invalid_wake")
+        wake = self.wakers.get(team)
+        if wake is None:
+            raise DashboardError("wake_unavailable", 404)
+        return wake(member, key)
+
     def control(self, body: object) -> dict[str, Any]:
         """Pause or resume the whole team: `{team, action, confirm: true[, reason]}`.
 
@@ -819,6 +842,24 @@ def kernel_release(host_file: Path) -> Callable[[str, str, str], dict[str, Any]]
     return release
 
 
+def kernel_wake(host_file: Path) -> Callable[[str, str], dict[str, Any]]:
+    """One team's wake, sent as its supervisor through its host file."""
+    kit = load("teamkit")
+    host = kit.load_host(host_file)
+    namespace, group, _, _ = kit._names(host)
+
+    def wake(member: str, client_key: str) -> dict[str, Any]:
+        kernel = kit.client(host)
+        try:
+            backend = base.KernelBackend(kernel.request, namespace, group)
+            done: dict[str, Any] = backend.wake(member, client_key)
+            return done
+        finally:
+            kernel.close()
+
+    return wake
+
+
 def kernel_needs(
     host_file: Path,
 ) -> tuple[
@@ -918,6 +959,7 @@ def main(argv: list[str]) -> int:
                 guards={n: guard_source(h) for n, h in read_teams(args.teams)},
                 details={n: kernel_detail(h) for n, h in read_teams(args.teams)},
                 releases={n: kernel_release(h) for n, h in read_teams(args.teams)},
+                wakers={n: kernel_wake(h) for n, h in read_teams(args.teams)},
                 messengers={n: KernelMessenger(h) for n, h in read_teams(args.teams)},
                 needs={n: read for n, (read, _, _) in owner.items()},
                 deciders={n: decide for n, (_, decide, _) in owner.items()},
