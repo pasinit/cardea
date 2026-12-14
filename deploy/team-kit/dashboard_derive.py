@@ -603,6 +603,25 @@ def mail_updates(messages: list[Json]) -> list[Json]:
     return found
 
 
+def stall_why(view: Json, people: Roster, cause: object) -> str | None:
+    """The owner's words for a stall: who has mail waiting, and what to do. Never empty: the
+    kernel's `unknown` (or no cause at all) is said as such, with the waiting roles named."""
+    waiting = [
+        a
+        for a in (view.get("mailbox") or {}).get("addresses", [])
+        if a.get("pending", 0) + a.get("in_flight", 0) > 0
+    ]
+    names = sorted({str(people.who(a.get("address"))["name"]) for a in waiting})
+    who = ", ".join(names[:3]) + (" and more" if len(names) > 3 else "")
+    if cause in (None, "unknown", "waiting_trigger") and names:
+        if cause == "waiting_trigger":
+            return f"Message waiting for {who}; its next trigger will start it."
+        return f"Message waiting for {who}; no wake-up is pending."
+    if cause in (None, "unknown"):
+        return "Cause unknown. Check again in a few minutes."
+    return None
+
+
 def health(
     view: Json,
     state: str,
@@ -676,6 +695,13 @@ def health(
         "failures": found,
         # The kernel's own cause (never guessed here); null unless the team is stalled.
         "stall_cause": view.get("stall_cause") if level == "stalled" else None,
+        "stall_why": stall_why(
+            view,
+            people,
+            (view.get("stall_cause") or {}).get("cause") if view.get("stall_cause") else None,
+        )
+        if level == "stalled"
+        else None,
         "members": {"total": len(members), "working": working},
         "work": {
             "open": by_state.get("open", 0) + by_state.get("ready", 0),

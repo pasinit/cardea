@@ -258,7 +258,7 @@ function head(team) {
   if (lvl === "stalled") {
     const why = el("p", null, "team-why meta");
     why.append(`Why: ${stallText(team)}`);
-    if (!STALL_TEXT[stallCause(team)]) {
+    if (!STALL_TEXT[stallCause(team)] && !(team.health && team.health.stall_why)) {
       const details = el("button", "Details", "link");
       details.type = "button";
       details.addEventListener("click", openDetails);
@@ -282,7 +282,8 @@ function stallCause(team) {
 }
 
 function stallText(team) {
-  return STALL_TEXT[stallCause(team)] || "No cause reported";
+  const why = team.health && team.health.stall_why;
+  return why || STALL_TEXT[stallCause(team)] || "Cause unknown. Check again in a few minutes.";
 }
 
 function openPanel(key) {

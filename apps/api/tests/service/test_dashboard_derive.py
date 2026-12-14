@@ -580,3 +580,23 @@ def test_a_halted_team_is_paused_on_both_routes_and_says_what_blocked_it() -> No
         "/api/team-message",
         {"team": "halted", "to": {"pool": "dev"}, "text": "x", "client_key": "k"},
     )[0] in (404, 409)
+
+
+def test_a_stall_always_says_who_waits_and_never_no_cause_reported() -> None:
+    view = {
+        "group": "g",
+        "pools": [{"name": "dev", "members": [{"principal_id": "g.dev.0", "ordinal": 0}]}],
+        "mailbox": {"addresses": [{"address": "g.dev.0", "pending": 1, "in_flight": 0, "dead": 0}]},
+    }
+    people = D.Roster(view)
+    assert D.stall_why(view, people, "unknown") == (
+        "Message waiting for Developer; no wake-up is pending."
+    )
+    assert (
+        D.stall_why(view, people, None) == "Message waiting for Developer; no wake-up is pending."
+    )
+    assert "next trigger" in D.stall_why(view, people, "waiting_trigger")
+    assert D.stall_why(view, people, "budget_exhausted") is None
+    assert D.stall_why({"mailbox": {"addresses": []}}, people, "unknown") == (
+        "Cause unknown. Check again in a few minutes."
+    )
