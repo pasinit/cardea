@@ -851,6 +851,9 @@ def fixture_source(path: Path) -> Callable[[], dict[str, Any]]:
     return lambda: view
 
 
+FIXTURE_SETTINGS = Path(__file__).with_name("dashboard.settings.fixture.json")
+
+
 def fixture_backend(
     pairs: list[tuple[str, Path]], preview_controls: bool = False, now: datetime | None = None
 ) -> TeamsBackend:
@@ -876,6 +879,8 @@ def fixture_backend(
         deciders={n: f.decide for n, f in fixtures.items()},
         dead_mailers={n: f.dead_mail_action for n, f in fixtures.items()},
         boards={n: (b.read, b.write) for n, b in boards.items()},
+        # A paused fixture team shows these as its last known settings (read-only).
+        snapshots={n: FIXTURE_SETTINGS for n in fixtures},
     )
 
 

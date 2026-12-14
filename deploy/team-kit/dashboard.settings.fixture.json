@@ -1,0 +1,13 @@
+{
+  "run_limits": {"team": 40, "roles": {"pm": 6, "tl": 10, "dev": 20, "pe": 6}},
+  "spend_limits": {
+    "team_usd": 60,
+    "per_run_usd": 5,
+    "roles_usd": {"pm": 8, "tl": 12, "dev": 30, "pe": 10}
+  },
+  "paused": {"paused": true},
+  "schedules": {"pm": ["0 9 * * 1-5"], "tl": [], "dev": [], "pe": []},
+  "developers": 2,
+  "model": "claude-sonnet-5-5",
+  "product_goals": {"goals": "A team that ships small, reviewed changes.", "non_goals": "Anything that bypasses review."}
+}
