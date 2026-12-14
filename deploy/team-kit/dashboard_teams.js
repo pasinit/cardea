@@ -291,9 +291,9 @@ function stallText(team) {
 
 function stallAdvice(team) {
   const cause = stallCause(team);
-  if (cause === "budget_exhausted") return "raise the budget in Settings.";
+  if (cause === "budget_exhausted") return "raise the budget with the button below.";
   if (cause === "message_undeliverable" || cause === "recipient_paused") return "open Needs you and answer or resume the member.";
-  if (cause === "waiting_trigger") return "wait for the next trigger, or set one in Settings.";
+  if (cause === "waiting_trigger") return "wait for the next trigger.";
   return "open Details to see who has mail waiting. Pause the team if you need it to stop.";
 }
 
