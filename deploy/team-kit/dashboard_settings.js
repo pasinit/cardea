@@ -4,6 +4,7 @@
 const ROLES = ["pm", "tl", "dev", "pe"];
 const inputs = {};
 let current = null;
+let readOnly = false; // a paused team's last known settings: shown, never written
 let pending = null; // the settings and token of the preview now on screen
 
 function el(tag, text, className) {
@@ -167,6 +168,13 @@ function dropPreview() {
 
 function actions() {
   const bar = document.getElementById("actions");
+  if (readOnly) {
+    const save = el("button", "Save settings");
+    save.type = "button";
+    save.disabled = true;
+    bar.replaceChildren(save);
+    return;
+  }
   const preview = el("button", "Preview changes", "primary");
   preview.type = "button";
   preview.addEventListener("click", showPreview);
@@ -200,7 +208,7 @@ function team() {
 }
 
 async function showPreview() {
-  if (!current) return;
+  if (!current || readOnly) return;
   const settings = changes();
   pending = null;
   if (!Object.keys(settings).length) {
@@ -279,8 +287,40 @@ function showForm(on) {
   document.querySelectorAll("nav.jump, #form, #actions, #pvbox").forEach((node) => (node.hidden = !on));
 }
 
+// The paused case: one banner with the one way forward, Resume. A failed resume is an alert with Retry.
+function pausedBanner(failed, shown) {
+  const box = el("div", null, "banner");
+  if (failed) {
+    box.setAttribute("role", "alert");
+    box.append(el("b", "Could not resume the team."), document.createTextNode(` ${failed} `));
+  } else {
+    box.setAttribute("role", "status");
+    box.append(el("b", "Paused: changes disabled."));
+    box.append(document.createTextNode(shown ? " Showing the last known settings. " : " The settings can't be shown while the team is paused. "));
+  }
+  const resume = el("button", failed ? "Retry" : "Resume team", "primary");
+  resume.type = "button";
+  resume.addEventListener("click", () => resumeTeam(resume));
+  box.append(resume);
+  document.getElementById("status").replaceChildren(box);
+  if (!shown) showForm(false);
+}
+
+async function resumeTeam(button) {
+  button.disabled = true;
+  try {
+    await call("POST", "/api/control", { team: team(), action: "resume", confirm: true });
+  } catch (error) {
+    return pausedBanner(`(${error.message})`, readOnly);
+  }
+  await load();
+  say("✓ Team resumed. Settings are editable again.", "ok");
+}
+
 function explain(error) {
   const code = String(error.message || "");
+  readOnly = false;
+  if (code === "settings_paused") return pausedBanner(null);
   showForm(code !== "settings_unavailable" && code !== "settings_paused");
   const known = REFUSALS[code] || (/^(kernel|forbidden|denied|refused)/.test(code) ? REFUSALS.not_supervisor : null);
   const [headline, cause, todo] = known || UNREACHABLE;
@@ -302,16 +342,20 @@ async function load() {
   document.getElementById("status").replaceChildren(loading);
   setBusy(true);
   try {
-    current = (await call("GET", `/api/settings?team=${encodeURIComponent(team())}`)).settings;
+    const found = await call("GET", `/api/settings?team=${encodeURIComponent(team())}`);
+    current = found.settings;
+    readOnly = found.read_only === true;
     showForm(true);
     fill(current);
     document.getElementById("status").replaceChildren();
+    document.getElementById("pvbox").hidden = readOnly;
+    if (readOnly) pausedBanner(null, true);
     document.getElementById("preview").textContent = "No preview yet.";
   } catch (error) {
     current = null;
     explain(error);
   }
-  setBusy(!current);
+  setBusy(!current || readOnly);
   actions();
 }
 

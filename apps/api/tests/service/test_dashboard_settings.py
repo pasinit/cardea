@@ -261,3 +261,14 @@ def test_a_paused_team_serves_its_last_applied_settings_read_only(
     # Without a snapshot: today's error.
     none = paused_backend(tmp_path / "missing.json")
     assert call(none, "GET", "/api/settings?team=dev") == (404, {"code": "settings_paused"})
+
+
+@pytest.mark.loopback
+def test_the_paused_page_offers_resume_and_no_retry_or_write() -> None:
+    script = (KIT / "dashboard_settings.js").read_text()
+    paused = script.split("function pausedBanner")[1].split("function explain")[0]
+    assert '"Resume team"' in paused and '"/api/control"' in paused
+    assert "load)" not in paused  # no Retry that re-reads a paused team
+    assert 'action: "resume", confirm: true' in paused
+    assert "read_only === true" in script and "if (!current || readOnly) return;" in script
+    assert 'if (code === "settings_paused") return pausedBanner(null);' in script
