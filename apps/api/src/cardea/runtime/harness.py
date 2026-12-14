@@ -24,6 +24,10 @@ PROXY_VARIABLES = (
     "no_proxy",
 )
 
+# How much a Claude model thinks and acts per turn (the Claude Agent SDK's `effort`). A level
+# the model does not support is the model API's refusal, not Cardea's.
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
@@ -86,6 +90,9 @@ class HarnessRequest(_Frozen):
     # Provider model id, already checked against the harness's allowed models. None means
     # the harness's own default.
     model: str | None = None
+    # The host owner's effort level for that model (harness registry). None leaves the
+    # harness's own default.
+    effort: Effort | None = None
     # Stable identity of this attempt (task and attempt number); a confined harness's
     # worker job derives from it so recovery can stop it (ADR-028).
     job_key: str = ""

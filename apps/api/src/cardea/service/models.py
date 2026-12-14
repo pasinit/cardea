@@ -26,6 +26,7 @@ from pydantic import (
 
 from cardea.kernel.models import Identifier, ObjectVersion, OperationName, Task, Timestamp
 from cardea.runtime.commands import OVERSIZED_FLAG
+from cardea.runtime.harness import Effort
 from cardea.service.approvals import HostApprovals
 from cardea.service.schedule import validate_schedule, zone
 
@@ -697,9 +698,13 @@ class AgentSessionConfig(Record):
     # session holds no key and `credentials` binds an API key the proxy adds.
     model_proxy: Annotated[bool, Field(strict=True)] = False
     price: ModelPrice | None = None
+    # The effort level `model` runs at; None keeps the model's default.
+    effort: Effort | None = None
 
     @model_validator(mode="after")
     def credential_source(self) -> Self:
+        if self.effort is not None and self.model is None:
+            raise ValueError("An effort level needs the model it applies to")
         if (self.confined_profile is None) != (self.confined_worker is None):
             raise ValueError("A confined session names both a profile and a worker")
         if (self.workspace_profile is None) != (self.workspace_worker is None) or (

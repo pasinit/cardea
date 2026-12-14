@@ -170,6 +170,7 @@ class ClaudeAgentSession:
             "max_turns": request.max_turns,
             "max_budget_usd": request.max_cost_usd,
             "model": request.model or self.model,
+            **({"effort": request.effort} if request.effort is not None else {}),
             "cwd": str(workdir),
             "max_buffer_size": MAX_MESSAGE_BYTES,
             # The SDK starts the CLI with the service's whole environment and layers this
