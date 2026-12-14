@@ -142,7 +142,7 @@ a.answer:hover, button.answer:hover { border-color: var(--accent); }
 /* the selected team: title, state, the one action */
 .team-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin: 24px 0 8px; }
 .team-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 1.25rem; }
-.team-head .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-head .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .team-sub { margin: 0 0 16px; color: var(--muted); }
 
 /* blockers and warnings */
