@@ -142,7 +142,7 @@ a.answer:hover, button.answer:hover { border-color: var(--accent); }
 /* the selected team: title, state, the one action */
 .team-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin: 24px 0 8px; }
 .team-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 1.25rem; }
-.team-head .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-head .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .team-sub { margin: 0 0 16px; color: var(--muted); }
 
 /* blockers and warnings */
@@ -215,3 +215,10 @@ details.panel .eyebrow:first-child { margin-top: 4px; }
 pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 .expand:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .expand.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
+
+.wrap { overflow-wrap: anywhere; }
+.team-why { margin: 0 0 8px; }
+@media (max-width: 599px) {
+  .team-head .actions { width: 100%; flex-direction: column; }
+  .team-head .actions button { width: 100%; min-height: 44px; }
+}

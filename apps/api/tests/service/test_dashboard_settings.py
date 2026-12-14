@@ -209,6 +209,9 @@ def test_the_page_is_served_and_the_read_only_page_stays_read_only() -> None:
     for read_only in ("dashboard_teams.html", "dashboard_teams.js"):
         text = (KIT / read_only).read_text().lower().replace("dashboard_", "")
         text = text.replace('<a href="/settings">settings</a>', "")  # the header link
+        # the stalled card's one deliberate link: budget_exhausted -> Open Settings
+        text = text.replace('label: "open settings"', "")
+        text = text.replace('location.assign("/settings")', "")
         assert "settings" not in text
 
 
