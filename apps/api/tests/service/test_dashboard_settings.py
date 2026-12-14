@@ -211,6 +211,7 @@ def test_the_page_is_served_and_the_read_only_page_stays_read_only() -> None:
         text = text.replace('<a href="/settings">settings</a>', "")  # the header link
         # the stalled card's one deliberate link: budget_exhausted -> Open Settings
         text = text.replace('label: "open settings"', "")
+        text = text.replace("set a trigger in settings.", "")  # the What to do line
         text = text.replace('location.assign("/settings")', "")
         assert "settings" not in text
 
