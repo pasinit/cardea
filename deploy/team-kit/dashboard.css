@@ -217,7 +217,9 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 .expand.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
 
 .wrap { overflow-wrap: anywhere; }
-.team-why { margin: 0 0 8px; }
+.team-why { margin: 0 0 8px; padding: 8px 12px; border-left: 4px solid currentColor; border-radius: 4px; background: rgba(127, 127, 127, 0.12); }
+.team-todo { margin: 0 0 8px; }
+.team-head .actions button { min-height: 44px; }
 @media (max-width: 599px) {
   .team-head .actions { width: 100%; flex-direction: column; }
   .team-head .actions button { width: 100%; min-height: 44px; }

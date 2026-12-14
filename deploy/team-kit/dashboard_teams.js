@@ -257,14 +257,17 @@ function head(team) {
   }
   if (lvl === "stalled") {
     const why = el("p", null, "team-why meta");
-    why.append(`Why: ${stallText(team)}`);
+    why.setAttribute("role", "note");
+    why.append(el("strong", "Why: "), stallText(team));
     if (!STALL_TEXT[stallCause(team)] && !(team.health && team.health.stall_why)) {
       const details = el("button", "Details", "link");
       details.type = "button";
       details.addEventListener("click", openDetails);
       why.append(" ", details);
     }
-    return [box, sub, why];
+    const todo = el("p", null, "team-todo");
+    todo.append(el("strong", "What to do: "), stallAdvice(team));
+    return [box, sub, why, todo];
   }
   return [box, sub];
 }
@@ -286,6 +289,14 @@ function stallText(team) {
   return why || STALL_TEXT[stallCause(team)] || "Cause unknown. Check again in a few minutes.";
 }
 
+function stallAdvice(team) {
+  const cause = stallCause(team);
+  if (cause === "budget_exhausted") return "raise the budget in Settings.";
+  if (cause === "message_undeliverable" || cause === "recipient_paused") return "open Needs you and answer or resume the member.";
+  if (cause === "waiting_trigger") return "wait for the next trigger, or set one in Settings.";
+  return "open Details to see who has mail waiting. Pause the team if you need it to stop.";
+}
+
 function openPanel(key) {
   const box = document.querySelector(`details.panel[data-key="${key}"]`);
   if (!box) return;
@@ -301,7 +312,7 @@ function stallNext(team) {
   const cause = stallCause(team);
   if (cause === "budget_exhausted") return { label: "Open Settings", run: () => location.assign("/settings") };
   if (cause === "message_undeliverable" || cause === "recipient_paused") return { label: "Open Needs you", run: () => location.assign("/needs") };
-  return null;
+  return { label: "Open Details", run: openDetails };
 }
 
 function alerts(team) {
