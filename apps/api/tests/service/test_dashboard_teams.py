@@ -706,6 +706,39 @@ def test_the_teams_page_counts_what_needs_the_owner_from_the_servers_derivation(
     assert fixture["collections"][0]["claimed"][0]["updated_at"]
 
 
+def test_the_needs_tile_never_says_caught_up_over_a_pending_approval() -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    common = (KIT / "dashboard_common.js").read_text()
+    script = (KIT / "dashboard_teams.js").read_text()
+
+    def function(source: str, name: str) -> str:
+        start = source.index(f"function {name}(")
+        return source[start : source.index("\n}\n", start) + 3]
+
+    code = "".join(
+        [function(common, "plural"), function(script, "needsText"), function(script, "needsTile")]
+    )
+    probe = (
+        code
+        + """
+const n = (questions, approvals) => ({ questions, items: 0, dead_mail: 0, approvals,
+  total: questions });
+for (const args of [[n(0, 0)], [n(0, 1)], [n(2, 0), " · team paused"], [n(1, 2)]]) {
+  console.log(JSON.stringify(needsTile(...args)));
+}
+"""
+    )
+    out = subprocess.run([node, "-e", probe], capture_output=True, text=True, check=True)
+    assert [json.loads(line) for line in out.stdout.splitlines()] == [
+        ["ok", "Nothing needs you", "You are all caught up"],
+        ["info", "1 approval waiting for you", "Shown with the team below"],
+        ["info", "2 need you", "2 questions · team paused"],
+        ["info", "1 needs you", "1 question · 2 approvals waiting, shown with the team"],
+    ]
+
+
 def test_member_refresh_keeps_open_panels_and_focus() -> None:
     node = shutil.which("node")
     if node is None:
