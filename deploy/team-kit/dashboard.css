@@ -224,3 +224,9 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
   .team-head .actions { width: 100%; flex-direction: column; }
   .team-head .actions button { width: 100%; min-height: 44px; }
 }
+.health-actions { display: grid; gap: 8px; margin: 8px 0 0; }
+.health-actions[hidden] { display: none; }
+.health-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.health-row p { margin: 0; }
+.health-row button { min-height: 44px; flex: none; }
+@media (max-width: 760px) { .health-row { flex-direction: column; align-items: stretch; } }
