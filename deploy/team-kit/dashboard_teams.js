@@ -463,7 +463,7 @@ function failedActions(team, person) {
     }
     wake.disabled = false;
   });
-  const see = el("button", "See what happened", "link");
+  const see = el("button", "See what happened");
   see.type = "button";
   see.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team: team.name, member: person.id })}`));
   const row = el("div", null, "failed-row");
@@ -491,6 +491,7 @@ function personTile(team, person) {
     text.append("Paused");
   } else if (last && last.failed) {
     dot = "failed";
+    tile.classList.add("has-failed");
     text.append(span(`Last run failed: ${last.words}`, "bad-text"), " · ", when(last.at));
   } else if (person.claims.length) {
     text.append(`Holding “${person.claims[0]}”`);

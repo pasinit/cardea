@@ -230,3 +230,5 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 .person .failed-row button { width: 100%; min-height: 44px; }
 .person .failed-actions button:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
 @media (min-width: 900px) { .person .failed-row { flex-direction: row; justify-content: flex-end; } .person .failed-row button { width: auto; } }
+.person.has-failed { grid-column: 1 / -1; }
+.person .failed-row button { white-space: nowrap; }
