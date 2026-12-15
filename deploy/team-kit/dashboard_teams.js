@@ -465,7 +465,7 @@ function failedActions(team, person) {
   });
   const see = el("a", "See what happened");
   see.href = `/member?${new URLSearchParams({ team: team.name, member: person.id })}`;
-  see.className = "button see-link";
+  see.className = "btn see-link";
   const row = el("div", null, "failed-row");
   row.append(wake, see);
   box.append(note, row, result);
