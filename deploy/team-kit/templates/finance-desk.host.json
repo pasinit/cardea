@@ -1,0 +1,110 @@
+{
+  "namespace": "finance",
+  "group": "finance-desk",
+  "supervisor": {
+    "principal_id": "sup-finance",
+    "kind": "human",
+    "auth_kind": "spiffe",
+    "issuer": "cardea.internal",
+    "subject": "spiffe://cardea.internal/supervisor/finance-desk"
+  },
+  "timezone": "UTC",
+  "repository": "cardea",
+  "default_branch": "main",
+  "product": {
+    "goals": "Replace these placeholder goals with your desk's own.\n- Which ledgers and invoices the desk looks after.\n- What must be reconciled by when.",
+    "non_goals": "- Moving money. The desk prepares and checks; a person pays."
+  },
+  "harness": "claude",
+  "model": "claude-sonnet-4-5",
+  "credentials": {
+    "author": "github",
+    "reviewer": "github-reviewer",
+    "expires_on": "2027-01-31",
+    "reviewer_login": "reviewer-login.example"
+  },
+  "email": {
+    "alias": "client",
+    "rate_limit": {
+      "count": 10,
+      "window_days": 1
+    }
+  },
+  "budgets": {
+    "team": {
+      "runs": 20,
+      "usd": 15.0
+    },
+    "max_cost_usd_per_run": 1.0
+  },
+  "grant_days": 14,
+  "kernel": {
+    "socket": "/var/lib/cardea/kernel.sock",
+    "spiffe": {
+      "socket": "unix:///run/spire/agent.sock",
+      "id": "spiffe://cardea.internal/supervisor/finance-desk",
+      "audience": "cardea-kernel"
+    }
+  },
+  "provisioning": {
+    "cardea": [
+      "/opt/cardea/apps/api/.venv/bin/python",
+      "-I",
+      "-m",
+      "cardea.service"
+    ],
+    "config": "/etc/cardea/config.json",
+    "base": "/etc/cardea/provision.base.json",
+    "out": "/etc/cardea/provision.json"
+  },
+  "team": {
+    "roles": {
+      "bookkeeper": {
+        "count": 1,
+        "instructions": "Match each new invoice to its ledger entry. Record what does not match and why. Never approve a payment.",
+        "grants": [
+          "mailbox.inbox",
+          "records.read"
+        ],
+        "triggers": [
+          {
+            "kind": "schedule",
+            "cron": "0 8 * * 1-5",
+            "grant": "records.read"
+          },
+          {
+            "kind": "mail",
+            "grant": "mailbox.inbox"
+          }
+        ],
+        "budget": {
+          "runs": 10,
+          "usd": 7.5
+        }
+      },
+      "reviewer": {
+        "count": 1,
+        "instructions": "Check the bookkeeper's mismatches and write one short summary for the owner.",
+        "grants": [
+          "mailbox.inbox",
+          "records.read"
+        ],
+        "triggers": [
+          {
+            "kind": "schedule",
+            "cron": "0 16 * * 1-5",
+            "grant": "records.read"
+          },
+          {
+            "kind": "mail",
+            "grant": "mailbox.inbox"
+          }
+        ],
+        "budget": {
+          "runs": 10,
+          "usd": 7.5
+        }
+      }
+    }
+  }
+}
