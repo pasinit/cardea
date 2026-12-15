@@ -74,11 +74,11 @@ def setup(**over: Any) -> tuple[Any, Any, Issuer, Clock]:
 
 
 def begin(login: Any, issuer: Issuer, **claims: Any) -> dict[str, str]:
-    url = urlsplit(login.start())
+    url = urlsplit(login.start()[0])
     query = {k: v[0] for k, v in parse_qs(url.query).items()}
     base = {"iss": CONFIG["issuer"], "aud": "cardea", "exp": 2000, "nonce": query["nonce"]}
     issuer.claims = {"email": "ann@example.com", **base, **claims}
-    return {"state": query["state"], "code": "abc"}
+    return {"state": query["state"], "code": "abc", "cookie": f"cardea_oidc={query['state']}"}
 
 
 def get(users: Any, login: Any, path: str, cookie: str | None = None) -> tuple[int, dict[str, str]]:
@@ -98,6 +98,11 @@ def get(users: Any, login: Any, path: str, cookie: str | None = None) -> tuple[i
     return int(lines[0].split(" ")[1]), headers
 
 
+def callback(users: Any, login: Any, query: dict[str, str]) -> tuple[int, dict[str, str]]:
+    path = f"/api/oidc/callback?state={query['state']}&code=abc"
+    return get(users, login, path, query["cookie"])
+
+
 @pytest.mark.loopback
 def test_start_redirects_to_the_issuer_with_state_nonce_and_pkce() -> None:
     login, users, _, _ = setup()
@@ -107,6 +112,8 @@ def test_start_redirects_to_the_issuer_with_state_nonce_and_pkce() -> None:
     assert status == 302 and url.netloc == "sso.example.com"
     assert query["client_id"] == ["cardea"] and query["code_challenge_method"] == ["S256"]
     assert query["state"] and query["nonce"] and SECRET not in headers["Location"]
+    assert f"cardea_oidc={query['state'][0]}" in headers["Set-Cookie"]
+    assert "HttpOnly" in headers["Set-Cookie"]
     # the dashboard needs no session to start a login, but everything else still needs one
     assert get(users, login, "/api/status")[0] == 401
 
@@ -115,7 +122,7 @@ def test_start_redirects_to_the_issuer_with_state_nonce_and_pkce() -> None:
 def test_a_valid_login_opens_a_session_for_the_mapped_user() -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer)
-    status, headers = get(users, login, f"/api/oidc/callback?state={query['state']}&code=abc")
+    status, headers = callback(users, login, query)
     assert status == 302 and headers["Location"] == "/"
     cookie = headers["Set-Cookie"]
     assert "HttpOnly" in cookie and SECRET not in str(headers)
@@ -143,7 +150,7 @@ def test_a_valid_login_opens_a_session_for_the_mapped_user() -> None:
 def test_a_bad_token_or_unmapped_user_is_refused(claims: dict[str, Any], code: str) -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer, **claims)
-    status, headers = get(users, login, f"/api/oidc/callback?state={query['state']}&code=abc")
+    status, headers = callback(users, login, query)
     assert status in (401, 403) and json.loads(headers["body"]) == {"code": code}
     assert "Set-Cookie" not in headers
 
@@ -153,16 +160,28 @@ def test_state_is_single_use_and_unknown_state_is_refused() -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer)
     path = f"/api/oidc/callback?state={query['state']}&code=abc"
-    assert get(users, login, path)[0] == 302
-    assert get(users, login, path)[0] == 401
-    assert get(users, login, "/api/oidc/callback?state=nope&code=abc")[0] == 401
+    assert get(users, login, path, query["cookie"])[0] == 302
+    assert get(users, login, path, query["cookie"])[0] == 401
+    assert get(users, login, "/api/oidc/callback?state=nope&code=abc", "cardea_oidc=nope")[0] == 401
+
+
+@pytest.mark.loopback
+def test_a_callback_from_another_browser_is_refused() -> None:
+    login, users, issuer, _ = setup()
+    query = begin(login, issuer)
+    path = f"/api/oidc/callback?state={query['state']}&code=abc"
+    for cookie in (None, "cardea_oidc=other"):
+        status, headers = get(users, login, path, cookie)
+        assert status == 401 and "Set-Cookie" not in headers
+    assert not issuer.requests
+    assert get(users, login, path, query["cookie"])[0] == 401  # the state was burnt
 
 
 @pytest.mark.loopback
 def test_a_session_expires_and_logout_ends_it() -> None:
     login, users, issuer, clock = setup()
     query = begin(login, issuer)
-    _, headers = get(users, login, f"/api/oidc/callback?state={query['state']}&code=abc")
+    _, headers = callback(users, login, query)
     cookie = headers["Set-Cookie"].split(";")[0]
     assert get(users, login, "/api/status", cookie)[0] == 200
     clock.now += 101
@@ -175,6 +194,10 @@ def test_the_host_file_is_validated_and_the_secret_read_from_its_file(tmp_path: 
         mod.Oidc({**CONFIG, "extra": "x"}, SECRET)
     with pytest.raises(mod.OidcError):
         mod.Oidc({**CONFIG, "token_endpoint": "ftp://x"}, SECRET)
+    with pytest.raises(mod.OidcError):  # a plain-http token endpoint is not trusted
+        mod.Oidc({**CONFIG, "token_endpoint": "http://sso.example.com/token"}, SECRET)
+    local = {**CONFIG, "token_endpoint": "http://127.0.0.1:9/token"}
+    assert mod.Oidc(local, SECRET)
     secret = tmp_path / "secret"
     secret.write_text(SECRET + "\n")
     path = tmp_path / "oidc.json"

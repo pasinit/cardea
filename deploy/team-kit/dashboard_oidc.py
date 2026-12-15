@@ -47,6 +47,10 @@ def b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
+def loopback(parts: Any) -> bool:
+    return parts.hostname in ("127.0.0.1", "localhost", "::1")
+
+
 def http_exchange(url: str, form: dict[str, str]) -> dict[str, Any]:
     request = Request(url, urlencode(form).encode(), {"Accept": "application/json"})  # noqa: S310
     try:
@@ -72,8 +76,11 @@ class Oidc:
         conf: dict[str, str] = {str(k): v for k, v in cast(dict[str, str], config).items()}
         if not all(isinstance(v, str) and v for v in conf.values()):
             raise OidcError("invalid_oidc", 400)
-        for key in ("issuer", "authorization_endpoint", "token_endpoint", "redirect_uri"):
-            if urlsplit(conf[key]).scheme not in ("https", "http"):
+        if urlsplit(conf["redirect_uri"]).scheme not in ("https", "http"):
+            raise OidcError("invalid_oidc", 400)
+        for key in ("issuer", "authorization_endpoint", "token_endpoint"):
+            parts = urlsplit(conf[key])  # the id token is trusted for the TLS it came over
+            if parts.scheme != "https" and not (parts.scheme == "http" and loopback(parts)):
                 raise OidcError("invalid_oidc", 400)
         self.conf = conf
         self.claim = conf.get("claim", "email")
@@ -89,7 +96,8 @@ class Oidc:
             raise OidcError("invalid_oidc", 400) from None
         return cls(config, secret)
 
-    def start(self) -> str:
+    def start(self) -> tuple[str, str]:
+        """The issuer URL and the state, which the caller binds to the browser (a cookie)."""
         now = self.clock()
         self.pending = {k: v for k, v in self.pending.items() if v[2] > now}
         state, nonce, verifier = (secrets.token_urlsafe(24) for _ in range(3))
@@ -107,11 +115,17 @@ class Oidc:
                 "code_challenge_method": "S256",
             }
         )
-        return f"{self.conf['authorization_endpoint']}?{query}"
+        return f"{self.conf['authorization_endpoint']}?{query}", state
 
-    def verified_claim(self, query: dict[str, str]) -> str:
-        """The claim value of a valid login, or an OidcError naming why it was refused."""
+    def verified_claim(self, query: dict[str, str], browser: str | None) -> str:
+        """The claim value of a valid login, or an OidcError naming why it was refused.
+
+        `browser` is the state the starting browser holds (cookie): a callback from any other
+        browser is refused, so a login someone else started cannot be handed to a victim."""
         now = self.clock()
+        if not browser or not secrets.compare_digest(browser, query.get("state", "")):
+            self.pending.pop(query.get("state", ""), None)
+            raise OidcError("oidc_state")
         entry = self.pending.pop(query.get("state", ""), None)
         if entry is None or entry[2] <= now or not query.get("code"):
             raise OidcError("oidc_state")

@@ -70,6 +70,7 @@ ROLES = ("owner", "viewer")
 COOKIE = "cardea_session"
 VIEWER_REASON = "Viewers can watch the team but not change anything; ask an owner."
 SESSION_SECONDS = 8 * 3600
+OIDC_COOKIE = "cardea_oidc"
 OIDC_PATHS = ("/api/oidc/start", "/api/oidc/callback")
 ATTRIBUTED = ("text", "comment")  # body fields that carry the acting user's name
 
@@ -877,10 +878,15 @@ def handler(
 
         def oidc_route(self, users: Users, url: Any) -> None:
             if url.path == "/api/oidc/start":
-                return self.redirect(oidc.start(), None)
+                where, state = oidc.start()
+                bind = f"{OIDC_COOKIE}={state}; Path=/api/oidc; HttpOnly; SameSite=Lax; Max-Age=600"
+                return self.redirect(where, bind)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
-                found = users.login_oidc(oidc.verified_claim(query))
+                jar = (self.headers.get("Cookie") or "").split(";")
+                pairs = (part.strip().partition("=") for part in jar)
+                bound = next((v for k, _, v in pairs if k == OIDC_COOKIE), None)
+                found = users.login_oidc(oidc.verified_claim(query, bound))
             except Exception as error:  # an OidcError: its code names why, no detail leaks
                 code = getattr(error, "code", None)
                 if not isinstance(code, str) or not code.startswith(("oidc_", "invalid_oidc")):
