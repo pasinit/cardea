@@ -98,6 +98,7 @@ def get(users: Any, login: Any, path: str, cookie: str | None = None) -> tuple[i
     return int(lines[0].split(" ")[1]), headers
 
 
+@pytest.mark.loopback
 def test_start_redirects_to_the_issuer_with_state_nonce_and_pkce() -> None:
     login, users, _, _ = setup()
     status, headers = get(users, login, "/api/oidc/start")
@@ -110,6 +111,7 @@ def test_start_redirects_to_the_issuer_with_state_nonce_and_pkce() -> None:
     assert get(users, login, "/api/status")[0] == 401
 
 
+@pytest.mark.loopback
 def test_a_valid_login_opens_a_session_for_the_mapped_user() -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer)
@@ -137,6 +139,7 @@ def test_a_valid_login_opens_a_session_for_the_mapped_user() -> None:
         ({"email_verified": False}, "oidc_unmapped_user"),
     ],
 )
+@pytest.mark.loopback
 def test_a_bad_token_or_unmapped_user_is_refused(claims: dict[str, Any], code: str) -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer, **claims)
@@ -145,6 +148,7 @@ def test_a_bad_token_or_unmapped_user_is_refused(claims: dict[str, Any], code: s
     assert "Set-Cookie" not in headers
 
 
+@pytest.mark.loopback
 def test_state_is_single_use_and_unknown_state_is_refused() -> None:
     login, users, issuer, _ = setup()
     query = begin(login, issuer)
@@ -154,6 +158,7 @@ def test_state_is_single_use_and_unknown_state_is_refused() -> None:
     assert get(users, login, "/api/oidc/callback?state=nope&code=abc")[0] == 401
 
 
+@pytest.mark.loopback
 def test_a_session_expires_and_logout_ends_it() -> None:
     login, users, issuer, clock = setup()
     query = begin(login, issuer)
