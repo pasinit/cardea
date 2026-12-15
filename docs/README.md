@@ -2,6 +2,8 @@
 
 ## Use and operate
 
+- Docs site: `make docs-site` builds these pages as static HTML; [concepts](site/concepts.md), [security model](site/security.md), [demo team](site/demo.md) (`make demo`), [licence and editions](site/editions.md).
+
 - [Getting started](getting-started.md): how a run flows through the kernel, the harness and MCP operations, plus six runnable use cases.
 - [Try without SPIRE](../experiments/try/README.md): `make try`, unenforced identity.
 - [M1 quickstart](m1-quickstart.md): initialize, provision and run the authenticated kernel.

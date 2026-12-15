@@ -87,6 +87,16 @@
               "timeout_seconds": 900
             }
           },
+          "docs": {
+            "argv": [
+              "/usr/bin/make",
+              "docs-site"
+            ],
+            "timeout_seconds": 300,
+            "artifacts": [
+              "site/index.html"
+            ]
+          },
           "screenshots": {
             "kind": "screenshots",
             "timeout_seconds": 300
