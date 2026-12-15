@@ -463,9 +463,9 @@ function failedActions(team, person) {
     }
     wake.disabled = false;
   });
-  const see = el("button", "See what happened");
-  see.type = "button";
-  see.addEventListener("click", () => location.assign(`/member?${new URLSearchParams({ team: team.name, member: person.id })}`));
+  const see = el("a", "See what happened");
+  see.href = `/member?${new URLSearchParams({ team: team.name, member: person.id })}`;
+  see.className = "button see-link";
   const row = el("div", null, "failed-row");
   row.append(wake, see);
   box.append(note, row, result);

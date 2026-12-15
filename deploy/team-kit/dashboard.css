@@ -232,3 +232,6 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 @media (min-width: 900px) { .person .failed-row { flex-direction: row; justify-content: flex-end; } .person .failed-row button { width: auto; } }
 .person.has-failed { grid-column: 1 / -1; }
 .person .failed-row button { white-space: nowrap; }
+.person .failed-row .see-link { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 44px; font-weight: 600; }
+.person .failed-row .see-link:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+@media (min-width: 900px) { .person .failed-row .see-link { width: auto; padding: 0 16px; } }

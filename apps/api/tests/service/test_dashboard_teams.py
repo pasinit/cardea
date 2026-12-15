@@ -864,3 +864,14 @@ def test_the_board_page_and_its_nav_entry_exist_only_when_a_board_is_on() -> Non
     assert call(off, "GET", "/board")[0] == 404
     script = (KIT / "dashboard_board.js").read_text()
     assert "innerHTML" not in script and "author:" not in script
+
+
+def test_a_failed_member_card_offers_wake_and_a_real_link() -> None:
+    script = (KIT / "dashboard_teams.js").read_text()
+    assert "No retry is scheduled." in script
+    assert 'el("a", "See what happened")' in script
+    assert "see.href =" in script
+    assert "Team is paused; resume it first" in script
+    assert "Wake requested" in script
+    css = (KIT / "dashboard.css").read_text()
+    assert ".see-link" in css and "min-height: 44px" in css
