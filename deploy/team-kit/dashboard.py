@@ -17,8 +17,11 @@ repeated key, so a double submit, a retry or a second tab with the same form del
 """
 
 import argparse
+import hashlib
+import hmac
 import json
 import re
+import secrets
 import sys
 from collections.abc import Callable
 from datetime import datetime
@@ -60,6 +63,68 @@ CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
+
+
+ROLES = ("owner", "viewer")
+COOKIE = "cardea_session"
+VIEWER_REASON = "Viewers can watch the team but not change anything; ask an owner."
+ATTRIBUTED = ("text", "comment")  # body fields that carry the acting user's name
+
+
+class Users:
+    """Named human users from a host file: `[{"name", "role": owner|viewer, "token_hash"}]`,
+    `token_hash` being the SHA-256 hex of the user's token. Sessions live in memory; the role
+    check is plain code, never a model's decision. No token or hash ever leaves this object."""
+
+    def __init__(self, entries: object) -> None:
+        if not isinstance(entries, list) or not entries:
+            raise DashboardError("invalid_users")
+        self.by_hash: dict[str, dict[str, str]] = {}
+        names: set[str] = set()
+        for entry in entries:
+            ok = isinstance(entry, dict) and set(entry) == {"name", "role", "token_hash"}
+            if not ok or not all(isinstance(v, str) for v in entry.values()):
+                raise DashboardError("invalid_users")
+            name, role, digest = entry["name"], entry["role"], entry["token_hash"].lower()
+            if not IDENTIFIER.match(name) or role not in ROLES:
+                raise DashboardError("invalid_users")
+            if not re.fullmatch(r"[0-9a-f]{64}", digest) or name in names or digest in self.by_hash:
+                raise DashboardError("invalid_users")
+            names.add(name)
+            self.by_hash[digest] = {"name": name, "role": role}
+        self.sessions: dict[str, dict[str, str]] = {}
+
+    @classmethod
+    def load(cls, path: Path) -> "Users":
+        try:
+            return cls(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            raise DashboardError("invalid_users") from None
+
+    def login(self, token: object) -> tuple[str, dict[str, str]] | None:
+        if not isinstance(token, str) or not token:
+            return None
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        found = None
+        for known, user in self.by_hash.items():  # compare against every hash, in constant time
+            if hmac.compare_digest(known, digest):
+                found = user
+        if found is None:
+            return None
+        session = secrets.token_urlsafe(32)
+        self.sessions[session] = found
+        return session, found
+
+    def session_of(self, cookie_header: str | None) -> str | None:
+        for part in (cookie_header or "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == COOKIE and value:
+                return value
+        return None
+
+    def user(self, cookie_header: str | None) -> dict[str, str] | None:
+        session = self.session_of(cookie_header)
+        return self.sessions.get(session) if session else None
 
 
 class DashboardError(Exception):
@@ -670,6 +735,7 @@ def handler(
     port: int,
     static: dict[str, tuple[str, str]] = STATIC,
     writable: bool = True,
+    users: Users | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     hosts = {f"{LOOPBACK}:{port}", f"localhost:{port}"}
 
@@ -689,10 +755,13 @@ def handler(
             self.send_header("Content-Security-Policy", CSP)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            if getattr(self, "cookie", None):
+                self.send_header("Set-Cookie", str(self.cookie))
             self.end_headers()
             self.wfile.write(body)
 
-        def json(self, status: int, document: object) -> None:
+        def json(self, status: int, document: object, cookie: str | None = None) -> None:
+            self.cookie = cookie
             self.reply(status, json.dumps(document).encode(), "application/json")
 
         def local(self) -> bool:
@@ -705,7 +774,18 @@ def handler(
         def guarded(self, action: Callable[[], None]) -> None:
             if not self.local():
                 return self.json(HTTPStatus.FORBIDDEN, {"code": "forbidden_origin"})
+            self.user: dict[str, str] | None = None
             try:
+                if users is not None and self.path != "/api/login":
+                    self.user = users.user(self.headers.get("Cookie"))
+                    if self.user is None:
+                        raise DashboardError("login_required", 401)
+                    writes = self.command == "POST" and self.path != "/api/logout"
+                    if writes and self.user["role"] != "owner":
+                        return self.json(
+                            HTTPStatus.FORBIDDEN,
+                            {"code": "viewer_read_only", "reason": VIEWER_REASON},
+                        )
                 action()
             except DashboardError as error:
                 self.json(error.status, {"code": error.code})
@@ -717,6 +797,8 @@ def handler(
         def do_GET(self) -> None:
             def get() -> None:
                 url = urlsplit(self.path)
+                if users is not None and url.path == "/api/whoami":
+                    return self.json(HTTPStatus.OK, self.user)
                 if url.path == "/api/mail":
                     return self.json(HTTPStatus.OK, backend.mail(mail_query(url.query)))
                 if url.path in ("/api/member", "/api/calls") and hasattr(backend, "detail"):
@@ -750,8 +832,29 @@ def handler(
 
             self.guarded(get)
 
+        def session_route(self, users: Users) -> None:
+            attrs = f"{COOKIE}=%s; Path=/; HttpOnly; SameSite=Strict"
+            if self.path == "/api/logout":
+                users.sessions.pop(users.session_of(self.headers.get("Cookie")) or "", None)
+                return self.json(HTTPStatus.OK, {"ok": True}, attrs % "; Max-Age=0")
+            if self.headers.get_content_type() != "application/json":
+                raise DashboardError("unsupported_media_type", 415)
+            size = int(self.headers.get("Content-Length") or -1)
+            if not 0 <= size <= MAX_BODY_BYTES:
+                raise DashboardError("invalid_message", 413)
+            try:
+                body = json.loads(self.rfile.read(size))
+            except ValueError:
+                raise DashboardError("invalid_message") from None
+            found = users.login(body.get("token") if isinstance(body, dict) else None)
+            if found is None:
+                raise DashboardError("unknown_user", 401)
+            self.json(HTTPStatus.OK, found[1], attrs % found[0])
+
         def do_POST(self) -> None:
             def post() -> None:
+                if users is not None and self.path in ("/api/login", "/api/logout"):
+                    return self.session_route(users)
                 step = self.path.removeprefix("/api/settings/")
                 settings = step in ("preview", "apply") and hasattr(backend, "settings_change")
                 own = {
@@ -777,6 +880,10 @@ def handler(
                     body = json.loads(self.rfile.read(size))
                 except ValueError:
                     raise DashboardError("invalid_message") from None
+                if self.user and isinstance(body, dict):  # the receipt text names who acted
+                    for key in ATTRIBUTED:
+                        if isinstance(body.get(key), str):
+                            body[key] = f"[{self.user['name']}] {body[key]}"
                 if own:
                     return self.json(own[1], getattr(backend, own[0])(body))
                 if step in ("preview", "apply"):
@@ -797,12 +904,13 @@ def server(
     bind: str = LOOPBACK,
     static: dict[str, tuple[str, str]] = STATIC,
     writable: bool = True,
+    users: Users | None = None,
 ) -> ThreadingHTTPServer:
     """A server on the loopback interface; `port` 0 picks a free port."""
     if bind != LOOPBACK:
         raise DashboardError("bind_not_loopback")
     httpd = ThreadingHTTPServer((bind, port), BaseHTTPRequestHandler)
-    httpd.RequestHandlerClass = handler(backend, httpd.server_port, static, writable)
+    httpd.RequestHandlerClass = handler(backend, httpd.server_port, static, writable, users)
     return httpd
 
 

@@ -925,8 +925,13 @@ def fixture_backend(
     )
 
 
-def server(backend: TeamsBackend, port: int = DEFAULT_PORT, bind: str = base.LOOPBACK) -> Any:
-    return base.server(backend, port, bind, static=STATIC, writable=False)  # own routes
+def server(
+    backend: TeamsBackend,
+    port: int = DEFAULT_PORT,
+    bind: str = base.LOOPBACK,
+    users: Any = None,
+) -> Any:
+    return base.server(backend, port, bind, static=STATIC, writable=False, users=users)
 
 
 def main(argv: list[str]) -> int:
@@ -943,6 +948,11 @@ def main(argv: list[str]) -> int:
         "--recorded-clock",
         action="store_true",
         help="with --fixtures, keep the recorded times (by default they move so as_of is now)",
+    )
+    parser.add_argument(
+        "--users",
+        type=Path,
+        help="a host file of named users [{name, role: owner|viewer, token_hash}]; token login",
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=base.LOOPBACK, help="loopback only; others are refused")
@@ -971,7 +981,8 @@ def main(argv: list[str]) -> int:
             pairs = [(n, Path(f)) for n, _, f in (item.partition("=") for item in args.fixtures)]
             now = None if args.recorded_clock else datetime.now(UTC)
             backend = fixture_backend(pairs, args.preview_controls, now)
-        httpd = server(backend, args.port, args.bind)
+        users = base.Users.load(args.users) if args.users else None
+        httpd = server(backend, args.port, args.bind, users)
     except DashboardError as error:
         print(f"dashboard: {error.code}", file=sys.stderr)
         return 2
