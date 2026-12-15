@@ -75,3 +75,40 @@ def test_rubric_for_and_field() -> None:
 def test_invalid_blocks_refused(patch: dict[str, object]) -> None:
     with pytest.raises(RubricError):
         parse_rubric({**BLOCK, **patch})
+
+
+def test_grade_counts_attempts_and_spend_from_kernel_rows(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from cardea.service import rubric
+    from cardea.service.database import Database
+
+    db = Database(tmp_path / "data")
+    db.migrate()
+    r = parse_rubric(BLOCK)
+    bad = {"cites sources": 0, "tone": 0}
+    with db.engine.begin() as conn:
+        v1 = rubric.grade(conn, "ns", "work", "rec-1", r, bad, {}, run_cost=0.1, at="t")
+        v2 = rubric.grade(conn, "ns", "work", "rec-1", r, bad, {}, run_cost=0.2, at="t")
+        other = rubric.grade(conn, "ns", "work", "rec-2", r, bad, {}, run_cost=0.1, at="t")
+        assert (v1.attempt, v1.outcome, v1.spend) == (1, "revise", 0.1)
+        assert (v2.attempt, v2.outcome, v2.spend) == (2, "exhausted", 0.3)
+        assert other.attempt == 1
+        assert rubric.spent_on(conn, "ns", "work", "rec-1") == 0.3
+        with pytest.raises(RubricError):
+            rubric.grade(conn, "ns", "work", "rec-1", r, bad, {}, run_cost=0.1, at="t")
+
+
+def test_grade_stops_at_budget_and_after_pass(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from cardea.service import rubric
+    from cardea.service.database import Database
+
+    db = Database(tmp_path / "data")
+    db.migrate()
+    r = parse_rubric({**BLOCK, "max_retries": 5})
+    with db.engine.begin() as conn:
+        v = rubric.grade(conn, "ns", "work", "a", r, {}, {}, run_cost=1.0, at="t")
+        assert v.outcome == "budget"
+        full = {"cites sources": 1, "tone": 1}
+        ok = rubric.grade(conn, "ns", "work", "b", r, full, {}, run_cost=0.1, at="t")
+        assert ok.outcome == "pass"
+        with pytest.raises(RubricError):
+            rubric.grade(conn, "ns", "work", "b", r, {}, {}, run_cost=0.1, at="t")

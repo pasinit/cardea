@@ -62,6 +62,7 @@ SCHEMAS = {
     "m34_artifact_claims",
     "m35_objectives",
     "m36_turn_spec",
+    "m37_rubric_grades",
 }
 RUNTIME = "dbos=3.0.0;workflow=cardea-m1-v1"
 HOST_INPUT_RUNTIMES = runtime_ids(lambda p: p.host_inputs)

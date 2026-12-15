@@ -13,9 +13,12 @@ grader model never says "pass". The verdict is stored on the work item as `rubri
   starts (`budget`).
 """
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+import sqlalchemy as sa
 
 FIELD = "rubric_result"
 MAX_RETRIES = 5
@@ -118,8 +121,8 @@ def decide(
     A check the grader left out, or scored outside [0, 1], scores 0: the grader cannot
     raise its own result by omission.
 
-    `attempt` and `spent_before` are kernel state (wired in 7b), never values the grader
-    reports: a grader that misreported them could dodge the retry cap or the budget, so
+    `attempt` and `spent_before` are kernel state (`grade` reads `rubric_grades`), never
+    values the grader reports: a grader that misreported them could dodge the retry cap or the budget, so
     the caller must take them from the kernel's own record of the item.
     """
     total = sum(c.weight for c in rubric.checks)
@@ -149,3 +152,70 @@ def decide(
 def may_grade(rubric: Rubric, spent: float) -> bool:
     """False once grader spend has reached the rubric's budget."""
     return spent < rubric.budget
+
+
+def grade(
+    conn: sa.Connection,
+    namespace: str,
+    collection: str,
+    record_id: str,
+    rubric: Rubric,
+    scores: Mapping[str, float],
+    reasons: Mapping[str, str],
+    *,
+    run_cost: float,
+    at: str,
+) -> Verdict:
+    """Decide one grader run, taking attempt and spend from the kernel's own rows.
+
+    The run is stored in the caller's transaction. An item that already passed or was
+    refused for budget is not graded again (`RubricError`): the caller must have checked
+    `may_grade` before starting a grader.
+    """
+    key = {"n": namespace, "c": collection, "r": record_id}
+    last = conn.execute(
+        sa.text(
+            "SELECT attempt, outcome, spend FROM rubric_grades WHERE namespace=:n AND "
+            "collection=:c AND record_id=:r ORDER BY attempt DESC LIMIT 1"
+        ),
+        key,
+    ).first()
+    attempt = 1 if last is None else int(last.attempt) + 1
+    spent = 0.0 if last is None else float(last.spend)
+    if last is not None and last.outcome in ("pass", "exhausted", "budget"):
+        raise RubricError(f"item already closed by rubric ({last.outcome})")
+    if run_cost < 0:
+        raise RubricError("run_cost must not be negative")
+    verdict = decide(
+        rubric, scores, reasons, attempt=attempt, spent_before=spent, run_cost=run_cost
+    )
+    conn.execute(
+        sa.text(
+            "INSERT INTO rubric_grades(namespace, collection, record_id, attempt, outcome, "
+            "score, run_cost, spend, reasons_json, graded_at) VALUES "
+            "(:n,:c,:r,:a,:o,:s,:k,:p,:j,:t)"
+        ),
+        {
+            **key,
+            "a": verdict.attempt,
+            "o": verdict.outcome,
+            "s": verdict.score,
+            "k": run_cost,
+            "p": verdict.spend,
+            "j": json.dumps(list(verdict.reasons)),
+            "t": at,
+        },
+    )
+    return verdict
+
+
+def spent_on(conn: sa.Connection, namespace: str, collection: str, record_id: str) -> float:
+    """Grader spend so far on one item, from the kernel's rows."""
+    value = conn.execute(
+        sa.text(
+            "SELECT COALESCE(MAX(spend), 0) FROM rubric_grades WHERE namespace=:n AND "
+            "collection=:c AND record_id=:r"
+        ),
+        {"n": namespace, "c": collection, "r": record_id},
+    ).scalar()
+    return float(value or 0)
