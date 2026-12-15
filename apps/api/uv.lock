@@ -203,6 +203,7 @@ dev = [
     { name = "cardea-http-ops" },
     { name = "cardea-mcp-ops" },
     { name = "cardea-reference-ops" },
+    { name = "cardea-rubric-ops" },
     { name = "cardea-vcs-ops" },
     { name = "cryptography" },
     { name = "httpx" },
@@ -252,6 +253,7 @@ dev = [
     { name = "cardea-http-ops", editable = "../../packages/cardea-http-ops" },
     { name = "cardea-mcp-ops", editable = "../../packages/cardea-mcp-ops" },
     { name = "cardea-reference-ops", editable = "../../packages/cardea-reference-ops" },
+    { name = "cardea-rubric-ops", editable = "../../packages/cardea-rubric-ops" },
     { name = "cardea-vcs-ops", editable = "../../packages/cardea-vcs-ops" },
     { name = "cryptography", specifier = "==50.0.1" },
     { name = "httpx", specifier = ">=0.27.0" },
@@ -295,6 +297,11 @@ source = { editable = "../../packages/cardea-mcp-ops" }
 name = "cardea-reference-ops"
 version = "0.1.0"
 source = { editable = "../../packages/cardea-reference-ops" }
+
+[[package]]
+name = "cardea-rubric-ops"
+version = "0.1.0"
+source = { editable = "../../packages/cardea-rubric-ops" }
 
 [[package]]
 name = "cardea-vcs-ops"

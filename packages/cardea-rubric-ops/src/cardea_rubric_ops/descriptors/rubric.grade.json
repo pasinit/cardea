@@ -1,0 +1,82 @@
+{
+  "tool": {
+    "name": "rubric.grade",
+    "title": "Record a grader's scores for a work item and get the kernel's verdict",
+    "description": "Pass the rubric name (the role or work type it applies to), the work item's record_id, the grader's score per check (0 to 1) with a reason for each, the attempt number (from 1), the grader spend so far and the cost of this run. The kernel, not the grader, decides: the verdict is pass, revise, exhausted or budget. The call has no side effect. Use the receipt with the work item's return_failed transition.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "rubric": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        },
+        "scores": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "reasons": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "spent_before": {
+          "type": "number",
+          "minimum": 0
+        },
+        "run_cost": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "record_id",
+        "rubric",
+        "scores",
+        "attempt",
+        "run_cost"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rubric_result": {
+          "type": "object"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "revise",
+            "exhausted",
+            "budget"
+          ]
+        }
+      },
+      "required": [
+        "rubric_result",
+        "outcome"
+      ]
+    }
+  },
+  "cardea": {
+    "version": 1,
+    "effect": "read",
+    "handler": "rubric.grade",
+    "timeout_seconds": 10
+  }
+}

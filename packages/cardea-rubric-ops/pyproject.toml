@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cardea-rubric-ops"
+version = "0.1.0"
+description = "Rubric grader operation: scores in, a kernel-decided verdict out (Sellable 7b)"
+requires-python = ">=3.12"
+# Installed into the kernel's own environment, which provides `cardea` and `pydantic`.
+dependencies = []
+
+# ADR-023: the descriptor's `handler` names an entry point here.
+[project.entry-points."cardea.operations"]
+"rubric.grade" = "cardea_rubric_ops:grade"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cardea_rubric_ops"]

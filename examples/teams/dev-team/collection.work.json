@@ -18,6 +18,9 @@
         },
         "assignee_pool": {
           "type": "string"
+        },
+        "rubric_result": {
+          "type": "object"
         }
       },
       "required": [
@@ -80,6 +83,22 @@
         ],
         "to": "in_progress",
         "guard": "caller.id != record.holder"
+      },
+      {
+        "name": "return_failed",
+        "from": [
+          "in_review"
+        ],
+        "to": "in_progress",
+        "guard": "caller.id != record.holder",
+        "requires_receipt": {
+          "operation": "rubric.grade",
+          "in": "same_task",
+          "result": "result.outcome == 'revise'",
+          "sets": {
+            "rubric_result": "/rubric_result"
+          }
+        }
       },
       {
         "name": "approve",
