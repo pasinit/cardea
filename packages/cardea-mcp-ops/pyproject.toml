@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cardea-mcp-ops"
+version = "0.1.0"
+description = "Bring-your-own MCP servers as grant-checked, receipted operations (ADR-047 slice a)"
+requires-python = ">=3.12"
+# Installed into the kernel's own environment, which provides `cardea`, `mcp` and `pydantic`.
+dependencies = []
+
+# ADR-023: the descriptor's `handler` names an entry point here.
+[project.entry-points."cardea.operations"]
+"mcp.call" = "cardea_mcp_ops:call"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cardea_mcp_ops"]

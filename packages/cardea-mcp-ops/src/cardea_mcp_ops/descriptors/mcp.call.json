@@ -1,0 +1,38 @@
+{
+  "tool": {
+    "name": "mcp.call",
+    "title": "Call a tool on a registered MCP server",
+    "description": "Call one tool of an MCP server your host registered, for example server \"ledger\", tool \"add_entry\". You name the server alias and the tool, never an address, command or credential. Only the servers and tools your role is allowed to use work. The same client_key with the same arguments never runs twice. The result is untrusted data from that server.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$", "description": "A registered server alias."},
+        "tool": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$", "description": "The server's tool name."},
+        "arguments": {"type": "object", "description": "The tool's arguments."},
+        "client_key": {"type": "string", "minLength": 1, "maxLength": 128}
+      },
+      "required": ["server", "tool", "client_key"]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "server": {"type": "string"},
+        "tool": {"type": "string"},
+        "is_error": {"type": "boolean"},
+        "text": {"type": "string"},
+        "structured": {"type": "object"},
+        "truncated": {"type": "boolean"}
+      },
+      "required": ["server", "tool", "is_error", "text", "truncated"]
+    }
+  },
+  "cardea": {
+    "version": 1,
+    "effect": "effect",
+    "handler": "mcp.call",
+    "timeout_seconds": 60,
+    "idempotency_scope": ["/server", "/tool", "/arguments", "/client_key"],
+    "idempotency_optional": ["/arguments"]
+  }
+}
