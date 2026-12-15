@@ -224,3 +224,14 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
   .team-head .actions { width: 100%; flex-direction: column; }
   .team-head .actions button { width: 100%; min-height: 44px; }
 }
+.person .failed-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.person .failed-actions p { margin: 0; }
+.person .failed-row { display: flex; flex-direction: column; gap: 8px; }
+.person .failed-row button { width: 100%; min-height: 44px; }
+.person .failed-actions button:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+@media (min-width: 900px) { .person .failed-row { flex-direction: row; justify-content: flex-end; } .person .failed-row button { width: auto; } }
+.person.has-failed { grid-column: 1 / -1; }
+.person .failed-row button { white-space: nowrap; }
+.person .failed-row .see-link { box-sizing: border-box; width: 100%; min-height: 44px; }
+.person .failed-row .see-link:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
+@media (min-width: 900px) { .person .failed-row .see-link { width: auto; padding: 0 16px; } }

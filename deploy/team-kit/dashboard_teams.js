@@ -435,6 +435,43 @@ function alerts(team) {
   return out;
 }
 
+// A failed member: no retry is known to the dashboard, so it offers a wake and the run's story.
+function failedActions(team, person) {
+  const box = el("div", null, "failed-actions");
+  const note = el("p", "No retry is scheduled.", "quiet");
+  const result = el("p", "", "quiet");
+  result.setAttribute("aria-live", "polite");
+  const paused = levelOf(team) === "paused";
+  const wake = el("button", `Wake ${person.name}`, "primary");
+  wake.type = "button";
+  wake.style.minHeight = "44px";
+  let key = null;
+  if (paused || !team.controls) {
+    wake.disabled = true;
+    result.textContent = paused ? "Team is paused; resume it first" : "Waking needs the supervisor's controls.";
+  }
+  wake.addEventListener("click", async () => {
+    wake.disabled = true;
+    result.textContent = "Waking…";
+    try {
+      key = key || `wk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      await post("/api/wake", { team: team.name, member: person.id, client_key: key });
+      key = null;
+      result.textContent = "Wake requested";
+    } catch (error) {
+      result.textContent = `Not allowed: ${error && error.message ? error.message : "the wake was refused"}`;
+    }
+    wake.disabled = false;
+  });
+  const see = el("a", "See what happened");
+  see.href = `/member?${new URLSearchParams({ team: team.name, member: person.id })}`;
+  see.className = "btn see-link";
+  const row = el("div", null, "failed-row");
+  row.append(wake, see);
+  box.append(note, row, result);
+  return box;
+}
+
 function personTile(team, person) {
   const tile = el("li", null, "person");
   const name = el("button", person.name, "link");
@@ -454,6 +491,7 @@ function personTile(team, person) {
     text.append("Paused");
   } else if (last && last.failed) {
     dot = "failed";
+    tile.classList.add("has-failed");
     text.append(span(`Last run failed: ${last.words}`, "bad-text"), " · ", when(last.at));
   } else if (person.claims.length) {
     text.append(`Holding “${person.claims[0]}”`);
@@ -463,6 +501,7 @@ function personTile(team, person) {
   }
   state.append(span("", `dot ${dot}`), text);
   tile.append(state);
+  if (dot === "failed") tile.append(failedActions(team, person));
   return tile;
 }
 
