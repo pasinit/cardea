@@ -78,7 +78,7 @@ class FixtureGitLab:
                 "sha": self.branches.get(body["source_branch"], HEAD),
                 "diff_refs": {"base_sha": BASE},
                 "detailed_merge_status": "mergeable",
-                "author": {"username": "bot"},
+                "author": {"username": "reviewer"},
             }
             return httpx.Response(201, json=self.mrs[iid])
         if route == "/merge_requests":
@@ -110,7 +110,7 @@ class FixtureGitLab:
                 ],
             )
         if tail == "notes" and method == "POST":
-            note = {"body": body["body"], "author": {"username": "bot"}, "system": False}
+            note = {"body": body["body"], "author": {"username": "reviewer"}, "system": False}
             self.notes.setdefault(iid, []).append(note)
             return httpx.Response(201, json=note)
         if tail == "notes":
@@ -180,6 +180,13 @@ async def _test_open_read_review_merge(gitlab: FixtureGitLab) -> None:
             "body": "",
             "commit_id": HEAD,
         }
+        # An approval is pinned to the head it was given at, not to the head now.
+        gitlab.mrs[1]["sha"] = "e" * 40
+        assert (await host.reviews(1))[-1]["commit_id"] == HEAD
+        # An approval made outside this client (no marker) is pinned to nothing.
+        gitlab.notes[1] = [n for n in gitlab.notes[1] if "Approved at" not in n["body"]]
+        assert (await host.reviews(1))[-1]["commit_id"] is None
+        gitlab.mrs[1]["sha"] = HEAD
         with pytest.raises(HostRefused):
             await host.create_review(1, "APPROVE", "", "d" * 40)
         with pytest.raises(HostRefused) as moved:

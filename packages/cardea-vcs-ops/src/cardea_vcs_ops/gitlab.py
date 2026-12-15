@@ -25,6 +25,7 @@ from cardea_vcs_ops.credentials import Credential
 from cardea_vcs_ops.github import MAX_PAGES, PAGE, DuplicatePull, HostRefused
 
 DRAFT = "Draft: "
+APPROVED_AT = "Approved at head "
 REQUEST_CHANGES = "[changes requested] "
 _STATUS = {
     "success": ("completed", "success"),
@@ -260,8 +261,10 @@ class GitLab:
         if event == "APPROVE":
             payload = {} if commit_id is None else {"sha": commit_id}
             await self._request("POST", f"/merge_requests/{number}/approve", json=payload)
-            if body:
-                await self.create_comment(number, body)
+            marker = f"{APPROVED_AT}{commit_id}" if commit_id else ""
+            text = "\n\n".join(t for t in (marker, body) if t)
+            if text:
+                await self.create_comment(number, text)
             return {"state": "APPROVED", "commit_id": commit_id}
         text = (REQUEST_CHANGES if event == "REQUEST_CHANGES" else "") + body
         await self.create_comment(number, text)
@@ -281,7 +284,14 @@ class GitLab:
             for n in await self._human_notes(number)
             if str(n.get("body", "")).startswith(REQUEST_CHANGES)
         ]
-        head = (await self.pull(number))["head"]["sha"]
+        # GitLab's approvals list carries no commit. The approval is pinned by the
+        # marker note this client posts with it; an approval without one has commit_id
+        # None and so never counts as an approval of the current head.
+        pinned: dict[str, str] = {}
+        for n in await self._human_notes(number):
+            text = str(n.get("body", ""))
+            if text.startswith(APPROVED_AT):
+                pinned[_login(n.get("author"))["login"]] = text[len(APPROVED_AT) :].split()[0]
         response = await self._request("GET", f"/merge_requests/{number}/approvals")
         for approval in response.json().get("approved_by", []):
             reviews.append(
@@ -289,7 +299,7 @@ class GitLab:
                     "state": "APPROVED",
                     "user": _login(approval.get("user")),
                     "body": "",
-                    "commit_id": head,
+                    "commit_id": pinned.get(_login(approval.get("user"))["login"]),
                 }
             )
         return reviews
