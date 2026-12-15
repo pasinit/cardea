@@ -85,3 +85,24 @@ On some host plans the host's rulesets and branch protection are unavailable; Gi
 - Cardea's own guards are unchanged: the agent branch prefix on every push, the content gate, and `vcs.merge`'s conditions (the opener, the PE's approval receipt at the head, the reviewer login's approval on the host, every check green, mergeable).
 - What the waiver gives up: the host no longer stops a direct push to the default branch made with the repository token. The token must therefore stay with the kernel's vcs workers, and no person or agent may hold it. See the [ADR-037 amendment](../../docs/decisions/037-coding-and-vcs-operations.md).
 - A waiver also means no host rule requires branches to be up to date, so two changes that are each green can break the default branch once both merge (two migrations with the same revision, for example). Set `"require_up_to_date": true` on the alias: `vcs.merge` then refuses a pull request whose head does not contain the base's latest commit (`merge_behind_base`), and the developer brings the base in, pushes, resubmits (`resubmit` transition) and merges once it is approved and green again. `status` prints whether the guard is on, and flags a waiver with the guard off.
+
+## Single sign-on (OIDC) for the dashboard
+
+Users come from a `--users` host file (`[{"name", "role": "owner"|"viewer", "token_hash"?, "oidc"?}]`;
+each needs a `token_hash`, an `oidc` identity or both). To add OIDC login, write an issuer file and
+start the dashboard with `--users users.json --oidc oidc.json`:
+
+```json
+{"issuer": "https://sso.example.com", "client_id": "cardea",
+ "authorization_endpoint": "https://sso.example.com/authorize",
+ "token_endpoint": "https://sso.example.com/token",
+ "redirect_uri": "http://127.0.0.1:8766/api/oidc/callback",
+ "client_secret_file": "/etc/cardea/oidc.secret", "claim": "email"}
+```
+
+Register `redirect_uri` with the issuer. The client secret lives only in its own file (mode 0600);
+agents and the page never see it. Open `/api/oidc/start` to sign in: the dashboard sends the browser
+to the issuer (state, nonce, PKCE), then checks the id token's issuer, audience, expiry and nonce,
+and opens a session for the user whose `oidc` value equals the verified `claim` (default `email`,
+refused when `email_verified` is false). An unmapped identity is refused with `oidc_unmapped_user`.
+Sessions last 8 hours; `/api/logout` ends one. Token login keeps working beside it.

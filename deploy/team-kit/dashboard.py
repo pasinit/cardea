@@ -23,6 +23,7 @@ import json
 import re
 import secrets
 import sys
+import time
 from collections.abc import Callable
 from datetime import datetime
 from http import HTTPStatus
@@ -68,6 +69,8 @@ CSP = (
 ROLES = ("owner", "viewer")
 COOKIE = "cardea_session"
 VIEWER_REASON = "Viewers can watch the team but not change anything; ask an owner."
+SESSION_SECONDS = 8 * 3600
+OIDC_PATHS = ("/api/oidc/start", "/api/oidc/callback")
 ATTRIBUTED = ("text", "comment")  # body fields that carry the acting user's name
 
 
@@ -76,23 +79,42 @@ class Users:
     `token_hash` being the SHA-256 hex of the user's token. Sessions live in memory; the role
     check is plain code, never a model's decision. No token or hash ever leaves this object."""
 
-    def __init__(self, entries: object) -> None:
+    def __init__(
+        self,
+        entries: object,
+        ttl: float = SESSION_SECONDS,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         if not isinstance(entries, list) or not entries:
             raise DashboardError("invalid_users")
         self.by_hash: dict[str, dict[str, str]] = {}
+        self.by_oidc: dict[str, dict[str, str]] = {}
         names: set[str] = set()
         for entry in entries:
-            ok = isinstance(entry, dict) and set(entry) == {"name", "role", "token_hash"}
-            if not ok or not all(isinstance(v, str) for v in entry.values()):
+            keys = set(entry) if isinstance(entry, dict) else set()
+            ok = {"name", "role"} <= keys and keys <= {"name", "role", "token_hash", "oidc"}
+            if not ok or not (keys & {"token_hash", "oidc"}):
                 raise DashboardError("invalid_users")
-            name, role, digest = entry["name"], entry["role"], entry["token_hash"].lower()
-            if not IDENTIFIER.match(name) or role not in ROLES:
+            if not all(isinstance(v, str) for v in entry.values()):
                 raise DashboardError("invalid_users")
-            if not re.fullmatch(r"[0-9a-f]{64}", digest) or name in names or digest in self.by_hash:
+            name, role = entry["name"], entry["role"]
+            if not IDENTIFIER.match(name) or role not in ROLES or name in names:
                 raise DashboardError("invalid_users")
+            user = {"name": name, "role": role}
+            if "token_hash" in entry:
+                digest = entry["token_hash"].lower()
+                if not re.fullmatch(r"[0-9a-f]{64}", digest) or digest in self.by_hash:
+                    raise DashboardError("invalid_users")
+                self.by_hash[digest] = user
+            if "oidc" in entry:
+                subject = entry["oidc"].lower()
+                if not subject or subject in self.by_oidc:
+                    raise DashboardError("invalid_users")
+                self.by_oidc[subject] = user
             names.add(name)
-            self.by_hash[digest] = {"name": name, "role": role}
         self.sessions: dict[str, dict[str, str]] = {}
+        self.expiry: dict[str, float] = {}
+        self.ttl, self.clock = ttl, clock
 
     @classmethod
     def load(cls, path: Path) -> "Users":
@@ -111,9 +133,22 @@ class Users:
                 found = user
         if found is None:
             return None
+        return self.open(found), found
+
+    def login_oidc(self, value: str) -> tuple[str, dict[str, str]] | None:
+        """A session for the user whose `oidc` entry equals the verified claim, if any."""
+        found = self.by_oidc.get(value.lower())
+        return (self.open(found), found) if found else None
+
+    def open(self, user: dict[str, str]) -> str:
+        now = self.clock()
+        for stale in [k for k, t in self.expiry.items() if t <= now]:
+            self.sessions.pop(stale, None)
+            self.expiry.pop(stale, None)
         session = secrets.token_urlsafe(32)
-        self.sessions[session] = found
-        return session, found
+        self.sessions[session] = user
+        self.expiry[session] = now + self.ttl
+        return session
 
     def session_of(self, cookie_header: str | None) -> str | None:
         for part in (cookie_header or "").split(";"):
@@ -124,6 +159,10 @@ class Users:
 
     def user(self, cookie_header: str | None) -> dict[str, str] | None:
         session = self.session_of(cookie_header)
+        if session and self.expiry.get(session, 0) <= self.clock():
+            self.sessions.pop(session, None)
+            self.expiry.pop(session, None)
+            return None
         return self.sessions.get(session) if session else None
 
 
@@ -736,6 +775,7 @@ def handler(
     static: dict[str, tuple[str, str]] = STATIC,
     writable: bool = True,
     users: Users | None = None,
+    oidc: Any = None,
 ) -> type[BaseHTTPRequestHandler]:
     hosts = {f"{LOOPBACK}:{port}", f"localhost:{port}"}
 
@@ -776,7 +816,8 @@ def handler(
                 return self.json(HTTPStatus.FORBIDDEN, {"code": "forbidden_origin"})
             self.user: dict[str, str] | None = None
             try:
-                if users is not None and self.path != "/api/login":
+                open_path = self.path == "/api/login" or urlsplit(self.path).path in OIDC_PATHS
+                if users is not None and not open_path:
                     self.user = users.user(self.headers.get("Cookie"))
                     if self.user is None:
                         raise DashboardError("login_required", 401)
@@ -797,6 +838,8 @@ def handler(
         def do_GET(self) -> None:
             def get() -> None:
                 url = urlsplit(self.path)
+                if users is not None and oidc is not None and url.path in OIDC_PATHS:
+                    return self.oidc_route(users, url)
                 if users is not None and url.path == "/api/whoami":
                     return self.json(HTTPStatus.OK, self.user)
                 if url.path == "/api/mail":
@@ -831,6 +874,32 @@ def handler(
                 self.json(HTTPStatus.NOT_FOUND, {"code": "not_found"})
 
             self.guarded(get)
+
+        def oidc_route(self, users: Users, url: Any) -> None:
+            if url.path == "/api/oidc/start":
+                return self.redirect(oidc.start(), None)
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
+            try:
+                found = users.login_oidc(oidc.verified_claim(query))
+            except Exception as error:  # an OidcError: its code names why, no detail leaks
+                code = getattr(error, "code", None)
+                if not isinstance(code, str) or not code.startswith(("oidc_", "invalid_oidc")):
+                    raise
+                raise DashboardError(code, getattr(error, "status", 401)) from None
+            if found is None:
+                raise DashboardError("oidc_unmapped_user", 403)
+            attrs = f"{COOKIE}=%s; Path=/; HttpOnly; SameSite=Lax"
+            self.redirect("/", attrs % found[0])
+
+        def redirect(self, where: str, cookie: str | None) -> None:
+            self.cookie = cookie
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", where)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
+            self.end_headers()
 
         def session_route(self, users: Users) -> None:
             attrs = f"{COOKIE}=%s; Path=/; HttpOnly; SameSite=Strict"
@@ -905,12 +974,13 @@ def server(
     static: dict[str, tuple[str, str]] = STATIC,
     writable: bool = True,
     users: Users | None = None,
+    oidc: Any = None,
 ) -> ThreadingHTTPServer:
     """A server on the loopback interface; `port` 0 picks a free port."""
     if bind != LOOPBACK:
         raise DashboardError("bind_not_loopback")
     httpd = ThreadingHTTPServer((bind, port), BaseHTTPRequestHandler)
-    httpd.RequestHandlerClass = handler(backend, httpd.server_port, static, writable, users)
+    httpd.RequestHandlerClass = handler(backend, httpd.server_port, static, writable, users, oidc)
     return httpd
 
 
