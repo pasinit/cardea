@@ -20,4 +20,4 @@ build/
 
 # Private local kernel development state
 .cardea/
-site/
+/site/
