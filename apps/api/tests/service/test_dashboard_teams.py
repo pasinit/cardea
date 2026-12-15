@@ -494,6 +494,10 @@ def test_each_team_reports_its_state() -> None:
 
 def test_the_page_renders_mail_as_text_and_fits_a_phone() -> None:
     script = (KIT / "dashboard_teams.js").read_text()
+    # The one allowed link: a same-origin /member path with URL-encoded query values.
+    script = script.replace(
+        "see.href = `/member?${new URLSearchParams({ team: team.name, member: person.id })}`;", ""
+    )
     common = (KIT / "dashboard_common.js").read_text()
     page = (KIT / "dashboard_teams.html").read_text()
     body = page.replace("<style>", "", 1).split("</style>")[1]
