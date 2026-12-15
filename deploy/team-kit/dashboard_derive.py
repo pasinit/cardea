@@ -405,6 +405,7 @@ def roster(view: Json, titles: dict[str, str]) -> list[Json]:
                         "failed": failed,
                         "words": failure_words(last.get("failure_code")) if failed else None,
                         "at": last.get("finished_at"),
+                        "task_id": last.get("task_id"),
                     },
                 }
             )
