@@ -90,7 +90,12 @@ def test_the_acting_user_is_named_in_the_text() -> None:
     known = users()
     found = known.login(TOKENS["ann"])
     base = backend()
-    base.team_message = lambda body: sent.append(body["text"]) or {"ok": True}  # type: ignore[attr-defined]
+
+    def record(body: Any) -> dict[str, bool]:
+        sent.append(body["text"])
+        return {"ok": True}
+
+    base.team_message = record
     from test_dashboard import call as raw
 
     body = {"team": "dev", "to": {"pool": "dev"}, "text": "hi", "client_key": "k1"}
