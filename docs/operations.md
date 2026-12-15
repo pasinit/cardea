@@ -52,6 +52,15 @@ An old snapshot cannot know about later revocations, spending or effects. Restor
 
 Every subsequent restore creates another prefix. Stable request IDs can still retrieve a historical task under read authority; this does not dispatch it. Restoring after total-host loss cannot establish whether external effects occurred: use external reconciliation evidence. No snapshot rollback undoes an external effect.
 
+### Rolling back an upgrade
+
+A failed `cardea init` rolls its migration back and leaves the pre-upgrade store as it was. To go back after a migration has succeeded, do not downgrade the database. Instead:
+
+1. Stop the service. The current store is kept: `cardea restore` preserves it in `before-restore-<uuid>/`.
+2. Reinstall the previous reviewed package.
+3. Run `cardea restore /private/path/pre-upgrade.sqlite3 --config /etc/cardea/config.json`, the snapshot taken in step 2 of [Upgrade](#upgrade). Restoring after total loss of the data directory works the same way; a test covers this end to end (back up, wipe, restore, resume, receipts unchanged).
+4. Run `cardea verify`, provision current identities and reviewed authority, and use the new recovery namespace prefix. Work done after the snapshot is not in it; reconcile external effects from their own evidence.
+
 ## Diagnostics and verification
 
 `cardea diagnostics --config /etc/cardea/config.json` may run online. Its JSON contains a fixed allowlist of dependency versions, configured-profile booleans, task-state counts, local checks and the recovery prefix. Errors use bounded codes; raw configuration, identities, paths, payloads, provider errors and journals are excluded. `ready` means the local schema/database, service lock and configured host probe passed. It is not proof of provider health, supervisor authority or successful task completion; check those through authenticated operations and receipts.

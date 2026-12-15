@@ -116,6 +116,44 @@ def test_restored_authority_and_capacity_are_sealed(kernel: Kernel, tmp_path: Pa
     verify(kernel.database.directory)
 
 
+def test_backup_wipe_restore_resumes_the_team_with_receipts_intact(
+    kernel: Kernel, tmp_path: Path
+) -> None:
+    task = admit(kernel)
+    HostRuntime(kernel).execute(task)
+    with kernel.database.read() as conn:
+        receipt = conn.exec_driver_sql(
+            "SELECT snapshot FROM operations WHERE task_id=?", (task,)
+        ).scalar_one()
+    snapshot = tmp_path / "snapshot.sqlite3"
+    kernel.database.backup(snapshot)
+    directory = kernel.database.directory
+    kernel.database.close()
+    # Total loss of the store: every file in the data directory is gone.
+    for entry in directory.iterdir():
+        if entry.is_file():
+            entry.unlink()
+    assert not (directory / "kernel.sqlite3").exists()
+    result = admin.restore(directory, snapshot)
+    verify(directory)
+    kernel.database = Database(directory)
+    fresh(kernel.database, "test")
+    assert kernel.inspect(kernel.auth.validate("supervisor"), task).task.state.value == "succeeded"
+    with kernel.database.read() as conn:
+        assert (
+            conn.exec_driver_sql(
+                "SELECT snapshot FROM operations WHERE task_id=?", (task,)
+            ).scalar_one()
+            == receipt
+        )
+    # The team resumes in the new namespace.
+    namespace = result["new_namespace_prefix"] + "resume"
+    fresh(kernel.database, namespace)
+    resumed = admit(kernel, namespace=namespace, request_id="after-wipe")
+    assert HostRuntime(kernel).execute(resumed) == "succeeded"
+    verify(directory)
+
+
 def test_restore_seals_queued_and_expired_effect(
     kernel: Kernel, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
