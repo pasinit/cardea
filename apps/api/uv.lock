@@ -200,6 +200,7 @@ dev = [
     { name = "cardea-coding-ops" },
     { name = "cardea-email-ops" },
     { name = "cardea-env-ops" },
+    { name = "cardea-http-ops" },
     { name = "cardea-mcp-ops" },
     { name = "cardea-reference-ops" },
     { name = "cardea-vcs-ops" },
@@ -248,6 +249,7 @@ dev = [
     { name = "cardea-coding-ops", editable = "../../packages/cardea-coding-ops" },
     { name = "cardea-email-ops", editable = "../../packages/cardea-email-ops" },
     { name = "cardea-env-ops", editable = "../../packages/cardea-env-ops" },
+    { name = "cardea-http-ops", editable = "../../packages/cardea-http-ops" },
     { name = "cardea-mcp-ops", editable = "../../packages/cardea-mcp-ops" },
     { name = "cardea-reference-ops", editable = "../../packages/cardea-reference-ops" },
     { name = "cardea-vcs-ops", editable = "../../packages/cardea-vcs-ops" },
@@ -278,6 +280,11 @@ source = { editable = "../../packages/cardea-email-ops" }
 name = "cardea-env-ops"
 version = "0.1.0"
 source = { editable = "../../packages/cardea-env-ops" }
+
+[[package]]
+name = "cardea-http-ops"
+version = "0.1.0"
+source = { editable = "../../packages/cardea-http-ops" }
 
 [[package]]
 name = "cardea-mcp-ops"
