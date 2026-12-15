@@ -141,6 +141,7 @@ errors answer 409. A request that fails schema validation answers
 | `lease_reused` | 409 | Dispatch lease IDs cannot be reused. | `cardea.kernel.store` |
 | `login_failed` | 401 | OIDC login could not be verified | `cardea.service.login` |
 | `login_timeout` | 401 | Login timed out | `cardea.service.__main__` |
+| `mcp_config_invalid` | 500 | The MCP configuration is invalid | `cardea_mcp_ops.config` |
 | `member_binding` | 403 | A group member runs only for its group's supervisor; A group member runs only active agent runs | `cardea.service.groups` |
 | `member_busy` | 409 | The member's previous run is unfinished | `cardea.service.triggers` |
 | `member_not_found` | 404 | No such member in this group | `cardea.service.groups`, `cardea.service.team_status` |
@@ -323,6 +324,7 @@ used by the examples.
 | `invalid_query` | The search has no words | `cardea.service.board` |
 | `isolation_failed` | untrusted steps not contained: {…} | `cardea_coding_ops.session` |
 | `lead_not_found` | A child's lead is the caller or a member of its own group | `cardea.service.objectives` |
+| `mcp_config_invalid` | The MCP configuration is unreadable | `cardea_mcp_ops.__init__` |
 | `member_draining` | A draining group member takes no new claims | `cardea.service.records` |
 | `merge_already_merged` | The pull request is already merged | `cardea_vcs_ops.ops` |
 | `merge_approval_stale` | An allowed reviewer approved an earlier head; a new approval is needed | `cardea_vcs_ops.ops` |
@@ -366,9 +368,11 @@ used by the examples.
 | `repository_unknown` | No such repository alias on this host | `cardea_env_ops.try_`, `cardea_vcs_ops.ops` |
 | `risk_limit` | The order would breach the desk limit | `cardea_reference_ops.__init__` |
 | `round_not_open` | The round is no longer open; No such round; The round is not open | `cardea.service.objectives` |
+| `server_not_allowed` | This role may not use that server | `cardea_mcp_ops.__init__` |
 | `snapshot_restored` | Historical execution sealed by snapshot recovery. | `cardea.service.admin` |
 | `stale_call` | This call is no longer running | `cardea.service.approval_requests`, `cardea.service.artifact_claims`, `cardea.service.board`, `cardea.service.objectives`, `cardea.service.records` |
 | `submission_too_large` | A submission is at most {…} bytes | `cardea.service.objectives` |
+| `tool_not_allowed` | That tool is not allowed on this server | `cardea_mcp_ops.__init__` |
 | `transition_not_allowed` | Transition {…} needs state {…}; the record is in {…} | `cardea.service.records` |
 | `transition_unknown` | Collection {…} has no transition "{…}"; {…}; "{…}" is a state, not a transition; {…}; {…} | `cardea.service.records` |
 | `verdict_by_submitter` | The submitter may not decide its own round | `cardea.service.objectives` |
