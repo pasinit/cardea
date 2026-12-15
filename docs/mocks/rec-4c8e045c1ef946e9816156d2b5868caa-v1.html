@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health headline</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --ok: #1a7f37; --bad: #b42318; --warn: #9a6700; --pin: #bf8700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --ok: #3fb950; --bad: #ff7b72; --warn: #d29922; --pin: #d29922; }
+  }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
+  a { color: var(--link); }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+  button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .layout { display: grid; gap: 1rem; margin-top: .8rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem; } }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link); color: #fff; }
+  .meta { font-size: .85rem; color: var(--muted); }
+  .tag { font-size: .75rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: 4px; color: var(--warn); }
+  .field { display: block; margin: .6rem 0; }
+  .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .banner { border: 1px solid currentColor; border-radius: 6px; padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
+  .sub { font-size: .9rem; margin: .2rem 0; }
+</style>
+<style>.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;margin:.5rem 0}.tile{border:1px solid var(--bad);border-left:6px solid var(--bad);border-radius:6px;background:var(--card);padding:.6rem .8rem;margin:.5rem 0}.tile.warn{border-color:var(--warn)}.tile h2{border:0;margin:0;font-size:1.15rem}.state{margin-top:1.5rem}.actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}@media(max-width:600px){.actions a,.actions button{width:100%;justify-content:center}}button[disabled]{opacity:.65;cursor:not-allowed}</style>
+</head>
+<body>
+<nav class="nav" aria-label="Team console"><a href="#" aria-current="page">Overview</a><a href="#">Work</a><a href="#">Mail</a><a href="#">Board</a><a href="#">Settings</a></nav>
+<h1>Overview</h1>
+<p class="muted sub">Mock v1. The red headline tile names the team and the cause, then one link says what to do.</p>
+<h3>One team blocked</h3>
+<section class="tile" aria-label="Health">
+  <h2>Platform is blocked: waiting for your answer</h2>
+  <p class="sub">The principal engineer asked whether to store card digits. Nothing in this team can continue until you reply.</p>
+  <div class="actions"><a href="#">What to do: answer the question</a></div>
+</section>
+<h3>Several teams blocked</h3>
+<section class="tile" aria-label="Health">
+  <h2>2 teams are blocked</h2>
+  <ul class="sub"><li><strong>Platform</strong>: waiting for your answer · <a href="#">What to do</a></li><li><strong>Payments</strong>: an item needs approval · <a href="#">What to do</a></li></ul>
+</section>
+<h3>A team that is named "blocked"</h3>
+<section class="tile" aria-label="Health">
+  <h2>Team "blocked" is waiting for your approval</h2>
+  <p class="sub">Say the cause, never repeat the name: the team name is quoted so it is not read as a status.</p>
+  <div class="actions"><a href="#">What to do: review the approval</a></div>
+</section>
+<h3>Stalled (amber)</h3>
+<section class="tile warn" aria-label="Health">
+  <h2>Platform has stopped: no member has run for 2 h</h2>
+  <div class="actions"><a href="#">What to do: wake the team</a></div>
+</section>
+<h3>Nothing blocked</h3>
+<section class="tile" style="border-color:var(--ok)" aria-label="Health"><h2>Nothing is blocked</h2><p class="sub">2 running · 1 idle</p></section>
+<p class="meta">Phone 390px: the link is full width and 44px high. Desktop: link sits under the text. Text colour never alone: the headline words carry the state.</p>
+</body>
+</html>
