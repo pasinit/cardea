@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cardea-http-ops"
+version = "0.1.0"
+description = "HTTP API tools declared in the host file as grant-checked, receipted operations (ADR-048 slice b)"
+requires-python = ">=3.12"
+# Installed into the kernel's own environment, which provides `cardea`, `httpx` and `pydantic`.
+dependencies = []
+
+# ADR-023: the descriptor's `handler` names an entry point here.
+[project.entry-points."cardea.operations"]
+"http.call" = "cardea_http_ops:call"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cardea_http_ops"]

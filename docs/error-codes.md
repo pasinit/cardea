@@ -98,6 +98,7 @@ errors answer 409. A request that fails schema validation answers
 | `host_profile_mismatch` | 503 | Installed helper differs from tested source | `cardea.hosts.debian` |
 | `host_rejected` | 409 | Host refused the job: {…} | `cardea.hosts.debian` |
 | `host_unavailable` | 503 | Host result could not be established | `cardea.hosts.debian` |
+| `http_config_invalid` | 500 | The HTTP configuration is invalid | `cardea_http_ops.config` |
 | `http_error` | — | HTTP request cannot be served | `cardea.service.app` |
 | `identity_immutable` | 403 | Provision a new principal instead of reassigning identity | `cardea.service.kernel` |
 | `input_digest_mismatch` | 409 | Input {…} does not match its sha256 | `cardea.service.invocation` |
@@ -260,7 +261,9 @@ used by the examples.
 | Code | Meaning | Raised in |
 |---|---|---|
 | `already_reviewed_head` | You already reviewed this pull request at its head {…} (receipt {…}); nothing was pushed since your last review. Do not review it again: wait for a new push, then review the new head. | `cardea_vcs_ops.ops` |
+| `api_not_allowed` | This role may not use that API | `cardea_http_ops.__init__` |
 | `approve_refused` | APPROVE reviews are not allowed on this host | `cardea_vcs_ops.ops` |
+| `argument_invalid` | — | `cardea_http_ops.__init__` |
 | `artifact_claimed` | {…} is claimed: {…} | `cardea.service.artifact_claims`, `cardea_vcs_ops.ops` |
 | `artifact_refused` | — | `cardea.service.kernel` |
 | `artifact_unclaimed` | {…}{…} is outside your claims; this repository requires a claim on every path you change (claims.acquire, kind path) | `cardea_vcs_ops.ops` |
@@ -317,6 +320,7 @@ used by the examples.
 | `host_mount_propagation` | the host's / or /run mount is not shared, so systemd cannot give the worker its credential; run `mount --make-rshared /` or reboot the host | `cardea.service.confined` |
 | `host_outcome_unknown` | Interrupted host intent; no replay | `cardea.service.host_runtime` |
 | `host_refused` | The host did not name the repository's default branch; The host reports a duplicate it does not list | `cardea_vcs_ops.ops` |
+| `http_config_invalid` | The HTTP configuration is unreadable | `cardea_http_ops.__init__` |
 | `input_digest_mismatch` | Staged input {…} does not match its digest | `cardea.hosts.operation_worker` |
 | `input_too_large` | The call's inputs exceed what a worker may take | `cardea.service.confined` |
 | `input_unavailable` | The job's inputs were not staged; A staged input is missing | `cardea.hosts.operation_worker` |
@@ -348,6 +352,7 @@ used by the examples.
 | `objective_not_found` | No such objective in this namespace | `cardea.service.objectives` |
 | `objective_not_open` | The objective is {…}; The parent is {…} | `cardea.service.objectives` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
+| `operation_not_allowed` | That operation is not allowed on this API | `cardea_http_ops.__init__` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |
 | `output_too_large` | The objective is too large to return | `cardea.service.objectives` |
