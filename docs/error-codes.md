@@ -39,6 +39,11 @@ errors answer 409. A request that fails schema validation answers
 | `body_too_large` | 413 | A message body is at most {…} bytes | `cardea.service.mailbox` |
 | `budget_exhausted` | 403, 429 | run budget exhausted; The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
 | `builtin_operation` | 422 | Built-in mailbox operations run in agent runs | `cardea.service.kernel` |
+| `callback_invalid` | 400 | Callback is malformed | `cardea.service.webhook_channel` |
+| `callback_replayed` | 409 | Callback was already applied | `cardea.service.webhook_channel` |
+| `callback_signature` | 401 | Callback signature is invalid | `cardea.service.webhook_channel` |
+| `callback_stale` | 401 | Callback timestamp is outside the window | `cardea.service.webhook_channel` |
+| `callback_user` | 403 | The channel user is not mapped to a principal | `cardea.service.webhook_channel` |
 | `cancel_requested` | 403 | Cancellation requested; Task or ancestor was cancelled | `cardea.service.agent_run_runtime`, `cardea.service.delegation`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `capacity_exceeded` | 429 | M1 profile permits at most 100 active tasks | `cardea.service.kernel` |
 | `channel_not_found` | 404 | No such channel on this board | `cardea.service.board_owner` |
