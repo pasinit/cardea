@@ -105,8 +105,9 @@ function renderAnswers() {
     .join(" · ");
   if (blocked.length) {
     const one = blocked.length === 1;
-    tile("tile-blocked", "bad", one ? `${blocked[0].name} is blocked` : `${blocked.length} teams are blocked`,
-      blocked.map((t) => (one ? t.health.headline : `${t.name}: ${t.health.headline}`)).join(" · ") + (stuck.length ? ` · ${stuck.length} more need a look` : ""));
+    const q = (t) => `\u201c${t.name}\u201d`;
+    tile("tile-blocked", "bad", one ? `Team ${q(blocked[0])} is blocked` : `${blocked.length} teams need a look`,
+      blocked.map((t) => (one ? `Cause: ${t.health.headline}` : `${q(t)} (blocked): ${t.health.headline}`)).join(" · ") + (one ? ` · Open ${blocked[0].name} for what to do` : "") + (stuck.length ? ` · ${stuck.length} more need a look` : ""));
   } else if (stuck.length) {
     const one = stuck.length === 1;
     const word = (t) => (levelOf(t) === "unreachable" ? "cannot be reached" : "is stalled");
