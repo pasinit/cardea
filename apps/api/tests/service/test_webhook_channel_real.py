@@ -1,7 +1,7 @@
 """Signed webhook callbacks against the real approval code and database."""
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 import pytest
