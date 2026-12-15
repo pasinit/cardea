@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: help install screenshots acceptance-check error-codes try try-test try-check teams teams-test test api-test check check-test kernel-test standards-test m1-test m1-demo kernel-openapi spire-fit dbos-fit dbos-integration-fit temporal-fit absurd-fit hatchet-fit cel-fit kernel-schema kernel-demo lint lint-api fix-lint format typecheck typecheck-api check-uv
+.PHONY: help install docs-site demo screenshots acceptance-check error-codes try try-test try-check teams teams-test test api-test check check-test kernel-test standards-test m1-test m1-demo kernel-openapi spire-fit dbos-fit dbos-integration-fit temporal-fit absurd-fit hatchet-fit cel-fit kernel-schema kernel-demo lint lint-api fix-lint format typecheck typecheck-api check-uv
 
 API_DIR := apps/api
 UV ?= $(shell command -v uv 2>/dev/null || printf "%s/bin/uv" "$$(python3 -m site --user-base)")
@@ -100,6 +100,14 @@ api-test: check-uv
 # The `check` scenario of env.try: lint, typecheck and the tests that need no TCP loopback.
 check:
 	python3 packaging/check.py
+
+# The `docs` scenario of env.try: the static docs site built from docs/, no external loads.
+docs-site:
+	python3 packaging/docssite.py --out site
+
+# The demo team: recorded, made-up teams (running, stalled, paused) in mock mode, no credentials.
+demo:
+	python3 -I deploy/team-kit/dashboard_teams.py --fixtures running=deploy/team-kit/dashboard.fixture.json stalled=deploy/team-kit/dashboard.fixture.stalled.json paused=deploy/team-kit/dashboard.fixture.paused.json
 
 # The `screenshots` scenario of env.try: the mock pages the commit adds under docs/mocks/,
 # full page, at 390 px and desktop width.
