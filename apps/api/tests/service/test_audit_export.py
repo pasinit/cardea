@@ -1,6 +1,7 @@
 """Tamper-evident audit export and cost per work item."""
 
 import json
+from collections.abc import Iterator
 
 import pytest
 import sqlalchemy as sa
@@ -21,7 +22,7 @@ SECRET = "sk-ant-secret-token"
 
 
 @pytest.fixture
-def conn() -> sa.Connection:
+def conn() -> Iterator[sa.Connection]:
     engine = sa.create_engine("sqlite://")
     with engine.begin() as c:
         for statement in SCHEMA:
