@@ -69,6 +69,7 @@ from cardea.service.operations import (
     OperationRejected,
     Reconciliation,
 )
+from cardea_vcs_ops.bitbucket import Bitbucket
 from cardea_vcs_ops.config import Repository, VcsConfig, member_of
 from cardea_vcs_ops.credentials import (
     Credential,
@@ -489,7 +490,9 @@ class Vcs:
         return self.host(repository, credential)
 
     def host(self, repository: Repository, credential: Credential) -> GitHub:
-        """The REST client for the repository's provider; GitLab answers in GitHub's shapes."""
+        """The REST client for the provider; GitLab and Bitbucket answer in GitHub's shapes."""
+        if repository.provider == "bitbucket":
+            return cast(GitHub, Bitbucket(repository, credential, self.transport))
         if repository.provider == "gitlab":
             return cast(GitHub, GitLab(repository, credential, self.transport))
         return GitHub(repository, credential, self.transport)
