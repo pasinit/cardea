@@ -930,8 +930,9 @@ def server(
     port: int = DEFAULT_PORT,
     bind: str = base.LOOPBACK,
     users: Any = None,
+    oidc: Any = None,
 ) -> Any:
-    return base.server(backend, port, bind, static=STATIC, writable=False, users=users)
+    return base.server(backend, port, bind, static=STATIC, writable=False, users=users, oidc=oidc)
 
 
 def main(argv: list[str]) -> int:
@@ -953,6 +954,11 @@ def main(argv: list[str]) -> int:
         "--users",
         type=Path,
         help="a host file of named users [{name, role: owner|viewer, token_hash}]; token login",
+    )
+    parser.add_argument(
+        "--oidc",
+        type=Path,
+        help="an OIDC login host file (see dashboard_oidc.py); needs --users with `oidc` entries",
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--bind", default=base.LOOPBACK, help="loopback only; others are refused")
@@ -982,7 +988,15 @@ def main(argv: list[str]) -> int:
             now = None if args.recorded_clock else datetime.now(UTC)
             backend = fixture_backend(pairs, args.preview_controls, now)
         users = base.Users.load(args.users) if args.users else None
-        httpd = server(backend, args.port, args.bind, users)
+        oidc = None
+        if args.oidc:
+            if users is None:
+                raise DashboardError("oidc_needs_users")
+            try:
+                oidc = load("dashboard_oidc").Oidc.load(args.oidc)
+            except Exception as error:
+                raise DashboardError(str(getattr(error, "code", "invalid_oidc"))) from None
+        httpd = server(backend, args.port, args.bind, users, oidc)
     except DashboardError as error:
         print(f"dashboard: {error.code}", file=sys.stderr)
         return 2
