@@ -56,7 +56,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from pydantic import JsonValue
@@ -79,6 +79,7 @@ from cardea_vcs_ops.credentials import (
 )
 from cardea_vcs_ops.git import BundleInvalid, Pusher, PushRejected, Workspace, push
 from cardea_vcs_ops.github import DuplicatePull, GitHub, HostRefused
+from cardea_vcs_ops.gitlab import GitLab
 
 BRANCH = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
 MAX_BODY = 4096
@@ -373,6 +374,7 @@ class Vcs:
                     name=str(entry.name),
                     api_url=str(entry.api_url),
                     git_url=str(entry.git_url),
+                    provider=entry.provider,
                 )
                 if entry is not None and entry.hosted
                 else None
@@ -484,6 +486,12 @@ class Vcs:
         review: bool = False,
     ) -> GitHub:
         credential = await self.credential(repository, context, permissions, review)
+        return self.host(repository, credential)
+
+    def host(self, repository: Repository, credential: Credential) -> GitHub:
+        """The REST client for the repository's provider; GitLab answers in GitHub's shapes."""
+        if repository.provider == "gitlab":
+            return cast(GitHub, GitLab(repository, credential, self.transport))
         return GitHub(repository, credential, self.transport)
 
     # vcs.push_branch
@@ -531,7 +539,7 @@ class Vcs:
             # The new commits' added lines and messages, before anything is sent.
             self.gate(context, "vcs.push_branch", diff=diff, texts=messages)
             try:
-                async with GitHub(repository, credential, self.transport) as host:
+                async with self.host(repository, credential) as host:
                     current = await host.branch_head(branch)
                 if current == head:
                     # Already there (an earlier attempt or another task): nothing to send.
@@ -551,7 +559,7 @@ class Vcs:
     async def default_branch(self, repository: Repository, credential: Credential) -> str:
         """The repository's default branch, as the host names it."""
         try:
-            async with GitHub(repository, credential, self.transport) as host:
+            async with self.host(repository, credential) as host:
                 name = (await host.metadata()).get("default_branch")
         except HostRefused as refused:
             raise OperationRejected(str(refused), "host_refused") from None

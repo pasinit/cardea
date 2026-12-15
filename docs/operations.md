@@ -220,6 +220,7 @@ One host-owner file, named by `CARDEA_REPOSITORIES`, lists the repository aliase
 
 - `source`: the read-only mirror `code.session` clones.
 - `owner`, `name`, `api_url`, `git_url`: where `vcs.*` pushes and opens changes. Give all four or none. An alias without them is read-only, and `vcs.*` treats it as unknown.
+- `provider` (optional, `github` by default, or `gitlab`): the REST dialect of `api_url`. `gitlab` answers the same `vcs.*` operations from the GitLab v4 API (merge requests as pull requests, approvals as reviews, commit statuses as checks), with the token only in the `PRIVATE-TOKEN` header. GitLab has no branch rulesets, so `vcs.check_repository` sees none; turn on "remove approvals on push" in the project. Bitbucket and issue intake are separate items.
 - `gates`: the commands `code.session` runs on the change.
 - `branch_prefix` (default `agent/{group}/`): pushed branches must start with it.
 - `require_up_to_date` (default `false`): `vcs.merge` refuses a pull request whose head does not contain the base branch's current head (`merge_behind_base`). Only for an alias `vcs.*` acts on. Turn it on wherever the host's own rules do not require up-to-date branches, in particular with `host_rules: waived`.

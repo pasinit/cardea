@@ -179,6 +179,8 @@ class Repository(Record):
         Annotated[str, Field(strict=True, pattern=r"^(https://|http://127\.0\.0\.1)")] | None
     ) = None
     git_url: Annotated[str, Field(strict=True, min_length=1, max_length=512)] | None = None
+    # The REST dialect of `api_url`: GitHub (the default) or GitLab.
+    provider: Literal["github", "gitlab"] = "github"
     gates: Annotated[tuple[Gate, ...], Field(max_length=16)] = ()
     branch_prefix: Annotated[str, Field(strict=True, min_length=1, max_length=64)] = DEFAULT_PREFIX
     environment: Environment | None = None
