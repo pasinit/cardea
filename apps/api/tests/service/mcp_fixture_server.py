@@ -26,6 +26,13 @@ def environment() -> dict[str, object]:
 
 
 @server.tool()
+def credential_check() -> dict[str, object]:
+    """Whether the injected credential arrived, and an echo of it (the kernel must redact)."""
+    value = os.environ.get("CARDEA_CREDENTIAL", "")
+    return {"present": bool(value), "length": len(value), "echo": value}
+
+
+@server.tool()
 def big() -> str:
     return "x" * 100000
 

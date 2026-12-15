@@ -39,6 +39,11 @@ errors answer 409. A request that fails schema validation answers
 | `body_too_large` | 413 | A message body is at most {…} bytes | `cardea.service.mailbox` |
 | `budget_exhausted` | 403, 429 | run budget exhausted; The {…} run ceiling ({…} runs per {…}) is spent: {…} runs admitted; The {…} spend ceiling ({…} USD per {…}) would be exceeded: {…} USD used or reserved, this run reserves {…} USD | `cardea.service.agent_run_runtime`, `cardea.service.spend` |
 | `builtin_operation` | 422 | Built-in mailbox operations run in agent runs | `cardea.service.kernel` |
+| `callback_invalid` | 400 | Callback is malformed | `cardea.service.webhook_channel` |
+| `callback_replayed` | 409 | Callback was already applied | `cardea.service.webhook_channel` |
+| `callback_signature` | 401 | Callback signature is invalid | `cardea.service.webhook_channel` |
+| `callback_stale` | 401 | Callback timestamp is outside the window | `cardea.service.webhook_channel` |
+| `callback_user` | 403 | The channel user is not mapped to a principal | `cardea.service.webhook_channel` |
 | `cancel_requested` | 403 | Cancellation requested; Task or ancestor was cancelled | `cardea.service.agent_run_runtime`, `cardea.service.delegation`, `cardea.service.host_runtime`, `cardea.service.operation_runtime` |
 | `capacity_exceeded` | 429 | M1 profile permits at most 100 active tasks | `cardea.service.kernel` |
 | `channel_not_found` | 404 | No such channel on this board | `cardea.service.board_owner` |
@@ -98,6 +103,7 @@ errors answer 409. A request that fails schema validation answers
 | `host_profile_mismatch` | 503 | Installed helper differs from tested source | `cardea.hosts.debian` |
 | `host_rejected` | 409 | Host refused the job: {…} | `cardea.hosts.debian` |
 | `host_unavailable` | 503 | Host result could not be established | `cardea.hosts.debian` |
+| `http_config_invalid` | 500 | The HTTP configuration is invalid | `cardea_http_ops.config` |
 | `http_error` | — | HTTP request cannot be served | `cardea.service.app` |
 | `identity_immutable` | 403 | Provision a new principal instead of reassigning identity | `cardea.service.kernel` |
 | `input_digest_mismatch` | 409 | Input {…} does not match its sha256 | `cardea.service.invocation` |
@@ -260,7 +266,9 @@ used by the examples.
 | Code | Meaning | Raised in |
 |---|---|---|
 | `already_reviewed_head` | You already reviewed this pull request at its head {…} (receipt {…}); nothing was pushed since your last review. Do not review it again: wait for a new push, then review the new head. | `cardea_vcs_ops.ops` |
+| `api_not_allowed` | This role may not use that API | `cardea_http_ops.__init__` |
 | `approve_refused` | APPROVE reviews are not allowed on this host | `cardea_vcs_ops.ops` |
+| `argument_invalid` | — | `cardea_http_ops.__init__` |
 | `artifact_claimed` | {…} is claimed: {…} | `cardea.service.artifact_claims`, `cardea_vcs_ops.ops` |
 | `artifact_refused` | — | `cardea.service.kernel` |
 | `artifact_unclaimed` | {…}{…} is outside your claims; this repository requires a claim on every path you change (claims.acquire, kind path) | `cardea_vcs_ops.ops` |
@@ -296,7 +304,7 @@ used by the examples.
 | `content_refused` | The content gate refused a call (ADR-037 decision 4). | `cardea.service.operations` |
 | `credential_in_change` | the change or a command's output contains the model credential; nothing is returned | `cardea_coding_ops.session` |
 | `credential_not_loaded` | systemd did not load the profile's credential: check that the credential file exists and that / is shared (findmnt -o PROPAGATION /) | `cardea.service.confined` |
-| `credential_unavailable` | The bound credential cannot be read here | `cardea.service.kernel`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
+| `credential_unavailable` | The bound credential cannot be read here; No credential is bound for this server | `cardea.service.kernel`, `cardea_email_ops.ops`, `cardea_mcp_ops.__init__`, `cardea_vcs_ops.ops` |
 | `deadline_exceeded` | Task deadline elapsed. | `cardea.kernel.store` |
 | `dependencies_mismatch` | dependencies is registries, but this worker's profile allows no package registry; dependencies is cache, but this worker's profile allows package registries ({…}); remove them from the profile and the proxy, or set dependencies to registries | `cardea_coding_ops.session` |
 | `effect_not_applied` | Destination shows no effect | `cardea.service.operation_runtime` |
@@ -317,6 +325,7 @@ used by the examples.
 | `host_mount_propagation` | the host's / or /run mount is not shared, so systemd cannot give the worker its credential; run `mount --make-rshared /` or reboot the host | `cardea.service.confined` |
 | `host_outcome_unknown` | Interrupted host intent; no replay | `cardea.service.host_runtime` |
 | `host_refused` | The host did not name the repository's default branch; The host reports a duplicate it does not list | `cardea_vcs_ops.ops` |
+| `http_config_invalid` | The HTTP configuration is unreadable | `cardea_http_ops.__init__` |
 | `input_digest_mismatch` | Staged input {…} does not match its digest | `cardea.hosts.operation_worker` |
 | `input_too_large` | The call's inputs exceed what a worker may take | `cardea.service.confined` |
 | `input_unavailable` | The job's inputs were not staged; A staged input is missing | `cardea.hosts.operation_worker` |
@@ -348,6 +357,7 @@ used by the examples.
 | `objective_not_found` | No such objective in this namespace | `cardea.service.objectives` |
 | `objective_not_open` | The objective is {…}; The parent is {…} | `cardea.service.objectives` |
 | `operation_failed` | no result within {…} s; {…} (HTTP {…}) | `cardea.service.invocation` |
+| `operation_not_allowed` | That operation is not allowed on this API | `cardea_http_ops.__init__` |
 | `operation_outcome_unknown` | Interrupted operation; no replay | `cardea.service.invocation` |
 | `operation_rejected` | — | `cardea.service.invocation` |
 | `output_too_large` | The objective is too large to return | `cardea.service.objectives` |

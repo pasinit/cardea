@@ -13,7 +13,9 @@ One private JSON file, named by `CARDEA_MCP_CONFIG` (default `/etc/cardea/mcp.js
 - The model names a server alias and a tool; the command, URL and credential live only here.
 - `tools` is an allow-list of tool names; `roles` lists the roles (`<group>.<pool>`) that may
   call the server. The kernel's own grant for `mcp.call` is checked first, on every call.
-- `credential` is only a named reference; the kernel resolves it in a later slice (4c).
+- `credential` is only a named reference. The kernel resolves it per call from the host's
+  credential bindings, purpose `tool:<name>`, and injects it: an `Authorization: Bearer` header
+  for http, the `CARDEA_CREDENTIAL` variable for stdio. The model never sees it.
   Never put a secret in this file: there is no field for one (no `env`, no headers).
 """
 

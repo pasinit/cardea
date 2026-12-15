@@ -22,7 +22,15 @@ SERVER = str(Path(__file__).with_name("mcp_fixture_server.py"))
 SECRET = "tok_TEST" + "q7Xz" * 6
 
 
-def context(role: str = "eng.dev") -> OperationContext:
+BOUND = "bound_TEST" + "k3Wm" * 6
+
+
+def reader(bindings: dict[str, str] | None = None) -> Any:
+    table = {"ledger-token": BOUND} if bindings is None else bindings
+    return table.get
+
+
+def context(role: str = "eng.dev", bindings: dict[str, str] | None = None) -> OperationContext:
     group, pool = role.split(".")
     return OperationContext(
         task_id="t",
@@ -32,6 +40,7 @@ def context(role: str = "eng.dev") -> OperationContext:
         effect_key="k",
         group=group,
         pool=pool,
+        read_tool_credential=reader(bindings),
     )
 
 
@@ -43,7 +52,7 @@ def config(**changes: Any) -> McpConfig:
     server = {
         "transport": "stdio",
         "command": [sys.executable, SERVER],
-        "tools": ["add_entry", "environment", "big"],
+        "tools": ["add_entry", "environment", "big", "credential_check"],
         "roles": ["eng.dev"],
         "credential": "ledger-token",
         **changes,
@@ -86,6 +95,32 @@ def test_the_server_sees_a_clean_environment_and_no_credential(
     assert out["structured"]["secret"] == ""
     assert "CARDEA_TOKEN" not in out["structured"]["env"]
     assert "cardea-mcp-" in out["structured"]["cwd"]
+
+
+def test_a_bound_credential_is_injected_and_never_returned() -> None:
+    out = run(Mcp(config()).call(args("credential_check"), context()))
+    assert out["structured"]["present"] is True and out["structured"]["length"] == len(BOUND)
+    assert BOUND not in json.dumps(out) and "[redacted]" in json.dumps(out)
+
+
+def test_a_server_without_a_bound_credential_is_refused() -> None:
+    with pytest.raises(OperationRejected) as refused:
+        run(Mcp(config()).call(args("credential_check"), context(bindings={})))
+    assert refused.value.code == "credential_unavailable"
+    # No binding for the caller means the call never reached the server.
+    assert BOUND not in str(refused.value)
+
+
+def test_a_server_naming_no_credential_gets_none() -> None:
+    out = run(Mcp(config(credential=None)).call(args("credential_check"), context()))
+    assert out["structured"]["present"] is False
+
+
+def test_the_secret_is_not_in_an_error() -> None:
+    mcp = Mcp(config(tools=["nope"], command=[sys.executable, "-c", "import sys;sys.exit(3)"]))
+    with pytest.raises(RuntimeError) as failed:
+        run(mcp.call(args("nope"), context()))
+    assert BOUND not in str(failed.value)
 
 
 def test_output_is_bounded() -> None:
@@ -147,8 +182,9 @@ from test_agent_runs import FakeSession, call  # noqa: E402
 
 from cardea.runtime.agent_session import SessionResult  # noqa: E402
 from cardea.service.agent_run_runtime import AgentRunRuntime  # noqa: E402
+from cardea.service.credentials import Credentials  # noqa: E402
 from cardea.service.kernel import Kernel  # noqa: E402
-from cardea.service.models import RIGHTS, AgentRunRequest  # noqa: E402
+from cardea.service.models import RIGHTS, AgentRunRequest, CredentialsConfig  # noqa: E402
 
 MCP_GRANTS = (*RIGHTS, "models.invoke", "mcp.call", "mailbox.inbox")
 SESSION = FakeSession()
@@ -176,6 +212,17 @@ def kernel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Kernel]:
     monkeypatch.setattr(base, "descriptors", descriptors)
     monkeypatch.setattr(base, "handlers", lambda _: handlers(Mcp(config())))
     instance = base.build_kernel(tmp_path, monkeypatch, SESSION, None)  # type: ignore[arg-type]
+    path = tmp_path / "ledger-secret"
+    path.write_text(BOUND + "\n")
+    path.chmod(0o600)
+    instance.credentials = Credentials(
+        CredentialsConfig.model_validate(
+            {
+                "secrets": {"ledger": {"file": str(path)}},
+                "bindings": [{"purpose": "tool:ledger-token", "default": True, "secret": "ledger"}],
+            }
+        )
+    )
     try:
         yield instance
     finally:
@@ -213,3 +260,13 @@ def test_through_the_kernel_a_call_needs_the_grant(
     assert ok.structured_content["structured"] == {"account": "a", "cents": 9, "ok": True}
     denied = run_member(kernel, "eng.product.0", arguments)
     assert denied.is_error
+
+
+@pytest.mark.loopback
+def test_through_the_kernel_the_bound_secret_reaches_the_server_only(kernel: Kernel) -> None:
+    ok = run_member(kernel, "eng.dev.0", args("credential_check"))
+    assert not ok.is_error, base.text(ok)
+    assert ok.structured_content["structured"]["present"] is True
+    with kernel.database.read() as conn:
+        stored = json.dumps([tuple(r) for r in conn.exec_driver_sql("SELECT * FROM operations")])
+    assert BOUND not in stored and BOUND not in json.dumps(ok.structured_content)

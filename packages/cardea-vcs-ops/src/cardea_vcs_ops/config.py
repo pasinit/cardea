@@ -65,6 +65,8 @@ class Repository(Record):
     api_url: Annotated[str, Field(strict=True, pattern=r"^(https://|http://127\.0\.0\.1)")]
     # Where branches are pushed, for example `https://github.com/<owner>/<name>.git`.
     git_url: Annotated[str, Field(strict=True, min_length=1, max_length=512)]
+    # Which REST dialect `api_url` speaks. Set by the host's registry, never by a caller.
+    provider: Literal["github", "gitlab"] = "github"
 
 
 class FixedTokenConfig(Record):

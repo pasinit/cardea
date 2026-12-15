@@ -876,11 +876,12 @@ class ContentGateConfig(Record):
 # A name in the credential configuration (ADR-043): a secret, or an egress upstream.
 SecretName = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9-]{0,31}$")]
 # What a bound secret is for. `vcs:review` falls back to `vcs`; `http:<upstream>` names one
-# egress upstream.
+# egress upstream; `tool:<name>` is the credential a host-file tool server names (ADR-047).
 Purpose = Annotated[
     str,
     Field(
-        strict=True, pattern=r"^(model:anthropic|vcs|vcs:review|email|http:[a-z][a-z0-9-]{0,31})$"
+        strict=True,
+        pattern=r"^(model:anthropic|vcs|vcs:review|email|http:[a-z][a-z0-9-]{0,31}|tool:[a-z][a-z0-9-]{0,63})$",
     ),
 ]
 # The principals a binding can select, most specific first (ADR-043 decision 2).
