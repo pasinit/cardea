@@ -864,3 +864,13 @@ def test_the_board_page_and_its_nav_entry_exist_only_when_a_board_is_on() -> Non
     assert call(off, "GET", "/board")[0] == 404
     script = (KIT / "dashboard_board.js").read_text()
     assert "innerHTML" not in script and "author:" not in script
+
+
+def test_health_tile_names_the_team_and_offers_an_open_button() -> None:
+    script = (KIT / "dashboard_teams.js").read_text()
+    assert "renderHealthActions(blocked, q)" in script
+    assert 'el("strong", "What to do: ")' in script and "stallAdvice(t)" in script
+    assert "selectTeam(t.name, true)" in script
+    # the name is always quoted, so a team named "blocked" reads correctly
+    assert "Team ${q(blocked[0])} is blocked" in script
+    assert 'id="health-actions"' in (KIT / "dashboard_teams.html").read_text()

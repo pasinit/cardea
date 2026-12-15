@@ -91,6 +91,25 @@ function tile(id, className, big, sub) {
   setText(node.querySelector(".sub"), sub);
 }
 
+// One row per blocked team under the Health tile: its next step and a button that selects it.
+function renderHealthActions(blocked, q) {
+  const box = document.getElementById("health-actions");
+  box.replaceChildren();
+  box.hidden = blocked.length === 0;
+  blocked.forEach((t) => {
+    const row = el("div", null, "health-row");
+    const text = el("p", null, "health-todo");
+    if (blocked.length > 1) text.append(el("strong", `${q(t)} `), `${t.health.headline} `);
+    text.append(el("strong", "What to do: "), stallAdvice(t));
+    const open = el("button", blocked.length === 1 ? `Open ${t.name}` : "Open", "primary");
+    open.type = "button";
+    open.setAttribute("aria-label", `Open ${t.name}`);
+    open.addEventListener("click", () => selectTeam(t.name, true));
+    row.append(text, open);
+    box.append(row);
+  });
+}
+
 function renderAnswers() {
   const levels = teams.map(levelOf);
   const blocked = teams.filter((t, i) => levels[i] === "blocked");
@@ -105,18 +124,23 @@ function renderAnswers() {
     .join(" · ");
   if (blocked.length) {
     const one = blocked.length === 1;
-    tile("tile-blocked", "bad", one ? `${blocked[0].name} is blocked` : `${blocked.length} teams are blocked`,
-      blocked.map((t) => (one ? t.health.headline : `${t.name}: ${t.health.headline}`)).join(" · ") + (stuck.length ? ` · ${stuck.length} more need a look` : ""));
+    const q = (t) => `\u201c${t.name}\u201d`;
+    tile("tile-blocked", "bad", one ? `Team ${q(blocked[0])} is blocked` : `${blocked.length} teams need a look`,
+      one ? `Cause: ${blocked[0].health.headline}` : blocked.map((t) => `${q(t)} (blocked): ${t.health.headline}`).join(" · ") + (stuck.length ? ` · ${stuck.length} more need a look` : ""));
+    renderHealthActions(blocked, q);
   } else if (stuck.length) {
+    renderHealthActions([]);
     const one = stuck.length === 1;
     const word = (t) => (levelOf(t) === "unreachable" ? "cannot be reached" : "is stalled");
     tile("tile-blocked", "warn", one ? `${stuck[0].name} ${word(stuck[0])}` : `${stuck.length} teams need a look`,
       stuck.map((t) => (levelOf(t) === "unreachable" ? `${t.name}: no answer` : `${t.name}: ${t.health.headline}`)).join(" · "));
   } else if (allPaused) {
+    renderHealthActions([]);
     const was = paused.filter((t) => t.health && t.health.was_blocked_headline);
     tile("tile-blocked", "", paused.length === 1 ? `${paused[0].name} is paused` : `${paused.length} teams are paused`,
       was.length ? was.map((t) => `${t.name} was blocked: ${lowerFirst(t.health.was_blocked_headline)}`).join(" · ") : "Nothing runs until you resume");
   } else {
+    renderHealthActions([]);
     tile("tile-blocked", "ok", "Nothing is blocked", status);
   }
   const needs = { questions: 0, items: 0, approvals: 0, dead_mail: 0, total: 0 };
