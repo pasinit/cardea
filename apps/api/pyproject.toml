@@ -35,6 +35,7 @@ dev = [
     "cardea-coding-ops",
     "cardea-email-ops",
     "cardea-env-ops",
+    "cardea-mcp-ops",
     "cardea-reference-ops",
     "cardea-vcs-ops",
     "cryptography==50.0.1",
@@ -74,5 +75,6 @@ markers = [
 cardea-coding-ops = { path = "../../packages/cardea-coding-ops", editable = true }
 cardea-email-ops = { path = "../../packages/cardea-email-ops", editable = true }
 cardea-env-ops = { path = "../../packages/cardea-env-ops", editable = true }
+cardea-mcp-ops = { path = "../../packages/cardea-mcp-ops", editable = true }
 cardea-reference-ops = { path = "../../packages/cardea-reference-ops", editable = true }
 cardea-vcs-ops = { path = "../../packages/cardea-vcs-ops", editable = true }
