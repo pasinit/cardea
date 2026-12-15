@@ -54,8 +54,18 @@ class Mcp:
             raise OperationRejected("That tool is not allowed on this server", "tool_not_allowed")
         raw = arguments.get("arguments") or {}
         assert isinstance(raw, dict)
+        secret: str | None = None
+        if server.credential is not None:
+            # The kernel resolves the host's binding for this caller; the value goes only into
+            # the call to the server, never into arguments, output, errors or the receipt.
+            reader = ctx.read_tool_credential
+            secret = reader(server.credential) if reader is not None else None
+            if secret is None:
+                raise OperationRejected(
+                    "No credential is bound for this server", "credential_unavailable"
+                )
         try:
-            result = await call_tool(server, tool, raw)
+            result = await call_tool(server, tool, raw, secret)
         except CallFailed as error:
             # The server may have acted before failing: leave the effect uncertain.
             raise RuntimeError(f"The MCP call failed ({error})") from None
