@@ -254,3 +254,19 @@ def test_board_storage_exists_off_or_on_and_posts_survive_toggling() -> None:
         db.execute("UPDATE board_posts SET body='x'")
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("UPDATE board_posts SET pinned_by=NULL")
+
+
+@pytest.mark.parametrize("name", ["dev-team", "finance-desk"])
+def test_team_templates_load_and_validate(name: str) -> None:
+    kit = load("teamkit")
+    path = KIT / "templates" / f"{name}.host.json"
+    host = kit.load_host(path)
+    assert host["namespace"] and kit.team_problems(host) == []
+    # The owner must still fill in the placeholders; provisioning refuses them.
+    assert kit.placeholders(host)
+
+
+def test_quickstart_names_the_templates() -> None:
+    text = (KIT.parents[1] / "docs" / "quickstart.md").read_text()
+    for name in ("dev-team", "finance-desk"):
+        assert (KIT / "templates" / f"{name}.host.json").exists() and name in text
