@@ -5,11 +5,12 @@ import json
 import runpy
 import sys
 import webbrowser
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from uuid import uuid4
 
-from cardea.service import admin, harnesses, maintenance
+from cardea.service import admin, audit_export, harnesses, maintenance
 from cardea.service.client import ClientError, KernelClient
 from cardea.service.database import Database, Fault, private_file
 from cardea.service.kernel import provision
@@ -58,10 +59,17 @@ def main() -> None:
         "verify",
         "diagnostics",
         "prune-backups",
+        "audit-export",
+        "audit-verify",
     }
     for name in sorted(administrative):
         command = commands.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
+        if name in {"audit-export", "audit-verify"}:
+            command.add_argument("path", type=Path)
+            command.add_argument("--key-file", type=Path, help="HMAC key to sign or check")
+        if name == "audit-verify":
+            command.add_argument("--head", help="expected head digest (detects a cut tail)")
         if name in {"provision", "backup", "restore"}:
             command.add_argument("path", type=Path)
         if name == "prune-backups":
@@ -122,6 +130,18 @@ def main() -> None:
             print(json.dumps(maintenance.verify(config.data_dir)))
         elif args.command == "diagnostics":
             print(json.dumps(maintenance.diagnostics(config)))
+        elif args.command == "audit-export":
+            count = audit_export.write(config.data_dir, args.path, args.key_file)
+            print(json.dumps({"entries": count}))
+        elif args.command == "audit-verify":
+            verdict = audit_export.verify(
+                args.path.read_text().splitlines(),
+                key=private_file(args.key_file) if args.key_file else None,
+                head=args.head,
+            )
+            print(json.dumps(asdict(verdict)))
+            if not verdict.ok:
+                raise SystemExit(1)
         elif args.command == "prune-backups":
             print(
                 json.dumps(
