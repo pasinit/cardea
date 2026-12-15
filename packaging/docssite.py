@@ -31,7 +31,8 @@ CSS = (
     "@media(prefers-color-scheme:dark){body{background:#14161a;color:#e6e8eb}"
     "nav,pre,code{background:#232830}a{color:#7db7f2}td,th{border-color:#444}}"
 )
-NAV = (("index.html", "Home"), ("site/concepts.html", "Concepts"), ("quickstart.html", "Quickstart"),
+NAV = (("index.html", "Home"), ("site/concepts.html", "Concepts"),
+       ("quickstart.html", "Quickstart"),
        ("operations.html", "Operations"), ("site/security.html", "Security model"),
        ("site/demo.html", "Demo team"), ("site/editions.html", "Licence and editions"))
 
@@ -76,7 +77,8 @@ def inline(text: str, page: str, known: set[str]) -> str:
             resolved = "root/" + posixpath.basename(resolved)
         if resolved in known:
             rel = posixpath.relpath(target(resolved), posixpath.dirname(target(page)) or ".")
-            return f'<a href="{html.escape(rel)}{"#" + html.escape(frag) if frag else ""}">{label}</a>'
+            anchor = "#" + html.escape(frag) if frag else ""
+            return f'<a href="{html.escape(rel)}{anchor}">{label}</a>'
         return label
 
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", link, out)
@@ -116,7 +118,8 @@ def render(md: str, page: str, known: set[str]) -> tuple[str, str]:
             while i < len(lines) and re.match(r"\s*[-*]\s+", lines[i]):
                 items.append(re.sub(r"^\s*[-*]\s+", "", lines[i]))
                 i += 1
-            body.append("<ul>" + "".join(f"<li>{inline(t, page, known)}</li>" for t in items) + "</ul>")
+            lis = "".join(f"<li>{inline(t, page, known)}</li>" for t in items)
+            body.append("<ul>" + lis + "</ul>")
             continue
         elif line.startswith("|"):
             flush()
@@ -128,7 +131,8 @@ def render(md: str, page: str, known: set[str]) -> tuple[str, str]:
             tag = "th"
             out = []
             for row in rows:
-                out.append("<tr>" + "".join(f"<{tag}>{inline(c, page, known)}</{tag}>" for c in row) + "</tr>")
+                cells = "".join(f"<{tag}>{inline(c, page, known)}</{tag}>" for c in row)
+                out.append("<tr>" + cells + "</tr>")
                 tag = "td"
             body.append("<table>" + "".join(out) + "</table>")
             continue
