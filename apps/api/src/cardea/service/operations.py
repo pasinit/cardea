@@ -168,6 +168,11 @@ class OperationContext:
     # reads its value for this call. It raises `OperationRejected` (`credential_unavailable`)
     # when the secret cannot be read. The value is never recorded or returned.
     read_credential: Callable[[], str] | None = None
+    # Bound for in-process installed operations (ADR-047 slice c): reads the secret the host
+    # bound to `tool:<name>` for the caller, for one call. Returns None when no binding applies;
+    # raises `OperationRejected` (`credential_unavailable`) when the secret cannot be read.
+    # The value is never recorded or returned.
+    read_tool_credential: Callable[[str], str | None] | None = None
     # The repository's live path claims, when the descriptor declares `claims.paths` (ADR-044
     # decision 7): `{"ours": [...], "theirs": [...], "required": bool}`, each entry
     # `{key, holder, epoch, expires_at}`, read by the kernel when the call was dispatched.

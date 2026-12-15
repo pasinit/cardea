@@ -818,6 +818,7 @@ class Kernel:
                     check_content=check,
                     count_calls=count,
                     read_credential=self._secret_reader(context),
+                    read_tool_credential=self._tool_secret_reader(context),
                 ),
             )
 
@@ -832,6 +833,25 @@ class Kernel:
         def read() -> str:
             try:
                 return credentials.read(name).value
+            except Fault as unreadable:
+                raise OperationRejected(unreadable.message, "credential_unavailable") from None
+
+        return read
+
+    def _tool_secret_reader(self, context: OperationContext) -> Callable[[str], str | None] | None:
+        """How an in-process operation reads the secret bound to `tool:<name>` for its caller
+        (ADR-047). The identity is the task's own, never an argument."""
+        credentials = self.credentials
+        if credentials is None:
+            return None
+
+        def read(name: str) -> str | None:
+            try:
+                with self.database.read() as conn:
+                    chosen = credentials.resolve(conn, context.task_id, f"tool:{name}")
+                if chosen is None:
+                    return None
+                return credentials.read(chosen.secret).value
             except Fault as unreadable:
                 raise OperationRejected(unreadable.message, "credential_unavailable") from None
 

@@ -23,3 +23,7 @@ MCP ([specification](https://modelcontextprotocol.io)) is the protocol; the call
 - **stdio network isolation.** The server process is not in a network namespace: a stdio server can open connections. Moving it into a confined executor (ADR-028) with a profile that has no route is the follow-up; until then a stdio server is host-owner code, trusted as the host file's author trusts it. HTTP egress is limited because the client only connects to the declared URL.
 - **Credential injection** (4c) and the **API-tool spec** (4b).
 - Verified only against a fixture server on loopback.
+
+## Slice c: kernel-held credentials (2026-12-15)
+
+A host-file server's `credential` is a name. The host owner binds a kernel secret to the purpose `tool:<name>` in the credential configuration (ADR-043 selectors: agent, pool, group, supervisor, namespace, default). On each call the kernel resolves the binding for the caller's own identity (the task's, never an argument), reads the secret file and hands the value to the handler through `OperationContext.read_tool_credential`. The handler injects it as an `Authorization: Bearer` header (http) or the `CARDEA_CREDENTIAL` variable (stdio) and nowhere else. The value is scrubbed from the server's text and structured output, is absent from errors and the receipt, and a server that names a credential with no binding is refused (`credential_unavailable`) before it is contacted.

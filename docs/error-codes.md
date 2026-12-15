@@ -299,7 +299,7 @@ used by the examples.
 | `content_refused` | The content gate refused a call (ADR-037 decision 4). | `cardea.service.operations` |
 | `credential_in_change` | the change or a command's output contains the model credential; nothing is returned | `cardea_coding_ops.session` |
 | `credential_not_loaded` | systemd did not load the profile's credential: check that the credential file exists and that / is shared (findmnt -o PROPAGATION /) | `cardea.service.confined` |
-| `credential_unavailable` | The bound credential cannot be read here | `cardea.service.kernel`, `cardea_email_ops.ops`, `cardea_vcs_ops.ops` |
+| `credential_unavailable` | The bound credential cannot be read here; No credential is bound for this server | `cardea.service.kernel`, `cardea_email_ops.ops`, `cardea_mcp_ops.__init__`, `cardea_vcs_ops.ops` |
 | `deadline_exceeded` | Task deadline elapsed. | `cardea.kernel.store` |
 | `dependencies_mismatch` | dependencies is registries, but this worker's profile allows no package registry; dependencies is cache, but this worker's profile allows package registries ({…}); remove them from the profile and the proxy, or set dependencies to registries | `cardea_coding_ops.session` |
 | `effect_not_applied` | Destination shows no effect | `cardea.service.operation_runtime` |
