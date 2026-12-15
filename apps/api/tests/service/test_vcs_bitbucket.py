@@ -162,7 +162,8 @@ async def _open_read_review_merge(bb: FixtureBitbucket) -> None:
         assert pull["number"] == 1 and pull["state"] == "open" and pull["head"]["sha"] == HEAD
         with pytest.raises(DuplicatePull):
             await host.create_pull("agent/x/1", "main", "Title", "Body", False)
-        assert (await host.find_pull("agent/x/1"))["number"] == 1
+        found = await host.find_pull("agent/x/1")
+        assert found is not None and found["number"] == 1
         assert [p["number"] for p in await host.open_pulls(5)] == [1]
         files = await host.pull_files(1)
         assert files[0]["filename"] == "a.txt" and files[0]["additions"] == 2
