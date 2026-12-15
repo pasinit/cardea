@@ -229,6 +229,7 @@ def run_member(kernel: Kernel, member: str, arguments: dict[str, Any]) -> Any:
     return results[0]
 
 
+@pytest.mark.loopback
 def test_through_the_kernel_a_call_needs_the_grant(kernel: Kernel) -> None:
     arguments = args("create_invoice", body={"cents": 9})
     ok = run_member(kernel, "eng.dev.0", arguments)
