@@ -122,8 +122,8 @@ def decide(
     raise its own result by omission.
 
     `attempt` and `spent_before` are kernel state (`grade` reads `rubric_grades`), never
-    values the grader reports: a grader that misreported them could dodge the retry cap or the budget, so
-    the caller must take them from the kernel's own record of the item.
+    values the grader reports: a grader that misreported them could dodge the retry cap
+    or the budget, so the caller must take them from the kernel's own record of the item.
     """
     total = sum(c.weight for c in rubric.checks)
     got = 0.0
