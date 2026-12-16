@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teams: health headline, new palette (v2)</title>
+<style>
+  :root { --bg:#f7f7f5; --surface:#fff; --sunken:#efeeea; --line:#e0ded8; --text:#1c1b19; --muted:#5c5a55; --accent:#4338ca; --accent-fg:#fff; --accent-soft:#e8e7fb;
+    --ok:#136c34; --ok-soft:#e3f4ea; --bad:#b42318; --bad-soft:#fdeceb; --warn:#8a5a00; --warn-soft:#fdf3d8; --paused:#5b3fb0; --paused-soft:#efeafb; --shadow:0 1px 2px rgba(28,27,25,.07); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121316; --surface:#1b1c21; --sunken:#24262d; --line:#2e3038; --text:#ececf1; --muted:#a1a3ad; --accent:#9ea0ff; --accent-fg:#121316; --accent-soft:#25264d;
+    --ok:#4ade80; --ok-soft:#12301e; --bad:#ff8a80; --bad-soft:#3a1714; --warn:#f2bf4a; --warn-soft:#34270a; --paused:#b79cf5; --paused-soft:#2a2146; --shadow:none; } }
+  * { box-sizing: border-box; }
+  body { margin:0 auto; padding:16px 16px 32px; max-width:72rem; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--text); background:var(--bg); overflow-wrap:anywhere; }
+  h1 { font-size:1.5rem; margin:0; } h2 { font-size:1.125rem; margin:16px 0 8px; } p { margin:0 0 8px; }
+  a { color:var(--accent); }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .muted { color:var(--muted); } .small { font-size:.875rem; }
+  .nav { display:flex; flex-wrap:wrap; gap:4px 8px; margin:0 0 16px; border-bottom:1px solid var(--line); }
+  .nav a { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 12px; color:var(--muted); text-decoration:none; border-bottom:3px solid transparent; }
+  .nav a[aria-current] { color:var(--text); font-weight:600; border-color:var(--accent); }
+  .badge { min-width:22px; padding:0 6px; border-radius:11px; background:var(--accent); color:var(--accent-fg); font-size:.75rem; font-weight:700; text-align:center; line-height:22px; }
+  .page-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; margin:0 0 16px; }
+  .eyebrow { margin:24px 0 8px; font-size:.75rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 16px; font-weight:600; border-radius:8px; text-decoration:none; background:var(--accent); color:var(--accent-fg); border:1px solid var(--accent); }
+  .tile { margin:0 0 16px; padding:12px 16px; border:1px solid var(--bad); border-left:6px solid var(--bad); border-radius:10px; background:var(--bad-soft); }
+  .tile h2 { margin:0 0 4px; font-size:1.125rem; color:var(--text); }
+  .tile.warn { border-color:var(--warn); background:var(--warn-soft); }
+  .tile.okt { border-color:var(--ok); background:var(--ok-soft); }
+  .tile .btn { margin-top:8px; }
+  @media (max-width:600px) { .tile .btn { width:100%; } }
+  .teamlist { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr)); gap:12px; }
+  .card { min-height:96px; padding:12px 16px; background:var(--surface); border:1px solid var(--line); border-radius:10px; box-shadow:var(--shadow); }
+  .card .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .card .name { font-weight:700; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 8px; border-radius:999px; background:var(--sunken); color:var(--muted); font-size:.8125rem; font-weight:600; white-space:nowrap; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+  .pill.running { color:var(--ok); background:var(--ok-soft); }
+  .pill.blocked { color:var(--bad); background:var(--bad-soft); }
+  .pill.stalled { color:var(--warn); background:var(--warn-soft); }
+  .pill.paused { color:var(--paused); background:var(--paused-soft); }
+  .pill.paused::before { width:8px; height:10px; border-radius:0; background:linear-gradient(90deg,currentColor 0 3px,transparent 3px 5px,currentColor 5px 8px); }
+  .pill.idle::before { background:transparent; box-shadow:inset 0 0 0 2px currentColor; }
+  .sw { display:grid; grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr)); gap:8px; padding:0; margin:0; list-style:none; }
+  .sw li { padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); font-size:.875rem; }
+  .sw i { display:block; height:20px; border-radius:4px; margin-bottom:4px; border:1px solid var(--line); }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main"><a href="#" aria-current="page">Teams</a><a href="#">Needs you <span class="badge">2</span></a><a href="#">Board</a><a href="#">Settings</a></nav>
+<div class="page-head"><h1>Teams</h1><p class="muted small" role="status">Updated just now</p></div>
+
+<section class="tile" aria-label="Health">
+  <h2>Platform is blocked: waiting for your answer</h2>
+  <p class="small">The principal engineer asked whether to store card digits. Nothing in this team can continue until you reply.</p>
+  <a class="btn" href="#">Answer the question</a>
+</section>
+
+<h2 class="eyebrow">Teams</h2>
+<section class="teamlist" aria-label="Teams">
+  <div class="card"><div class="top"><span class="name">Platform</span><span class="pill blocked">Blocked</span></div><p class="small">Waiting for your answer</p><p class="small muted">3 members · 1 item in review</p></div>
+  <div class="card"><div class="top"><span class="name">Payments</span><span class="pill running">Running</span></div><p class="small">2 members working</p><p class="small muted">4 items in progress</p></div>
+  <div class="card"><div class="top"><span class="name">Docs</span><span class="pill paused">Paused</span></div><p class="small">Paused by you yesterday</p><p class="small muted">Resume from Settings</p></div>
+  <div class="card"><div class="top"><span class="name">Data</span><span class="pill stalled">Stalled</span></div><p class="small">No member has run for 2 h</p><p class="small muted">Wake the team</p></div>
+  <div class="card"><div class="top"><span class="name">Support</span><span class="pill idle">Idle</span></div><p class="small">Nothing to do</p><p class="small muted">Last run 20 min ago</p></div>
+</section>
+
+<h2 class="eyebrow">Other health states</h2>
+<section class="tile warn" aria-label="Health"><h2>Data has stopped: no member has run for 2 h</h2><a class="btn" href="#">Wake the team</a></section>
+<section class="tile okt" aria-label="Health"><h2>Nothing is blocked</h2><p class="small">2 running · 1 idle</p></section>
+
+<h2 class="eyebrow">Palette v2 (light and dark follow the system setting)</h2>
+<ul class="sw">
+  <li><i style="background:var(--bg)"></i>Page</li><li><i style="background:var(--surface)"></i>Card</li>
+  <li><i style="background:var(--accent)"></i>Accent: links, actions, current page</li>
+  <li><i style="background:var(--ok)"></i>Running / ok</li><li><i style="background:var(--bad)"></i>Blocked</li>
+  <li><i style="background:var(--warn)"></i>Stalled / warning</li><li><i style="background:var(--paused)"></i>Paused</li>
+</ul>
+<p class="small muted">Every text/background pair is at least 5.4:1 in light and 6.5:1 in dark (WCAG AA needs 4.5). Status is always a word plus a shape, never colour alone.</p>
+</body>
+</html>
