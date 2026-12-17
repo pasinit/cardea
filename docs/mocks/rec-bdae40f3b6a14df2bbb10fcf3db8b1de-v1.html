@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Team setup</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --fg: #1b1f24; --bg: #fafafa; --card: #fff; --line: #d0d7de; --muted: #57606a; --link: #0969da; --ok: #1a7f37; --bad: #b42318; --warn: #9a6700; --pin: #bf8700; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --bg: #0d1117; --card: #161b22; --line: #30363d; --muted: #9198a1; --link: #58a6ff; --ok: #3fb950; --bad: #ff7b72; --warn: #d29922; --pin: #d29922; }
+  }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 1rem; color: var(--fg); background: var(--bg); overflow-wrap: anywhere; max-width: 72rem; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 1rem 0 .3rem; border-bottom: 1px solid var(--line); }
+  a { color: var(--link); }
+  a, button, input, textarea { min-height: 44px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .5rem; }
+  .nav a { display: inline-flex; align-items: center; padding: 0 .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); text-decoration: none; }
+  .nav a[aria-current="page"] { border-color: var(--fg); font-weight: 600; }
+  .top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+  .search { display: flex; gap: .4rem; flex: 1 1 18rem; }
+  .search input { flex: 1; }
+  input, textarea { font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 100%; }
+  textarea { min-height: 7rem; }
+  button { font: inherit; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--link); border-color: var(--link); color: #fff; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .layout { display: grid; gap: 1rem; margin-top: .8rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } body { margin: 1.5rem; } }
+  @media (max-width: 600px) { body { margin: .6rem; font-size: 15px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  @media (min-width: 900px) { .chips { flex-direction: column; flex-wrap: nowrap; } }
+  .chip { display: inline-flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 0 .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); text-decoration: none; color: var(--fg); }
+  .chip[aria-current="true"] { border-color: var(--fg); font-weight: 600; }
+  .badge { font-size: .75rem; padding: 0 .4rem; border-radius: 10px; background: var(--link); color: #fff; }
+  .post { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .7rem; margin-bottom: .5rem; }
+  .post.pinned { border-left: 4px solid var(--pin); }
+  .post h3 { margin: 0; font-size: 1rem; }
+  .post h3 a { display: inline-flex; align-items: center; }
+  .meta { font-size: .85rem; color: var(--muted); }
+  .tag { font-size: .75rem; padding: 0 .35rem; border: 1px solid currentColor; border-radius: 4px; color: var(--warn); }
+  .replies { margin: .5rem 0 .5rem 1rem; border-left: 2px solid var(--line); padding-left: .7rem; }
+  .field { display: block; margin: .6rem 0; }
+  .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .banner { border: 1px solid currentColor; border-radius: 6px; padding: .4rem .7rem; margin: .5rem 0; background: var(--card); }
+  .sub { font-size: .9rem; margin: .2rem 0; }
+  .roles { display: grid; gap: .5rem; }
+  .role { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; text-decoration: none; color: var(--fg); min-height: 44px; }
+  .role[aria-current="true"] { border-color: var(--fg); border-left-width: 4px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; margin-bottom: .8rem; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: .6rem 0; padding: .4rem .7rem; }
+  legend { font-weight: 600; padding: 0 .3rem; }
+  .check { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
+  .check input { width: 1.4rem; height: 1.4rem; min-height: 0; }
+  .err { color: var(--bad); font-size: .9rem; margin: .2rem 0 0; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; overflow-x: auto; font-size: .85rem; }
+  .stick { position: sticky; bottom: 0; background: var(--bg); padding: .5rem 0; border-top: 1px solid var(--line); }
+  .stick button { width: 100%; }
+  @media (min-width: 900px) { .stick { position: static; border: 0; } .stick button { width: auto; } }
+</style>
+</head><body>
+<nav class="nav" aria-label="Team console"><a href="#">Overview</a><a href="#">Work</a><a href="#">Mail</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<p><a href="#">Back to Settings</a></p>
+<h1>Team setup</h1>
+<p class="muted">Add or change roles. Changes are written to the host file after you review them.</p>
+<div class="layout">
+<section aria-labelledby="rl"><h2 id="rl">Roles</h2>
+<div class="roles">
+<a class="role" href="#editor" aria-current="true"><strong>Developer</strong><br><span class="meta">3 running · starts on new work</span></a>
+<a class="role" href="#editor"><strong>Reviewer</strong><br><span class="meta">1 running · starts on a pull request</span></a>
+<a class="role" href="#editor"><strong>Product manager</strong><br><span class="meta">1 running · starts every hour</span></a>
+</div>
+<p><button type="button">Add role</button></p></section>
+<section id="editor" aria-labelledby="ed"><a href="#rl" class="meta">Back to roles</a>
+<h2 id="ed">Edit role: Developer</h2>
+<div class="card">
+<label class="field"><span>Name</span><input value="Developer"></label>
+<label class="field"><span>Count</span><input type="number" value="3" min="0" aria-describedby="c-e"></label>
+<p class="err" id="c-e" role="alert">Count must be between 0 and 10.</p>
+<label class="field"><span>Starts</span><select style="min-height:44px;width:100%;font:inherit"><option>When new work arrives</option><option>On a pull request</option><option>Every hour</option></select></label>
+<label class="field"><span>Budget per day (US dollars)</span><input type="number" value="20" min="0"></label>
+<fieldset><legend>Grants</legend>
+<label class="check"><input type="checkbox" checked> Read and write code in the repository</label>
+<label class="check"><input type="checkbox" checked> Open pull requests</label>
+<label class="check"><input type="checkbox" disabled> Merge pull requests</label>
+<p class="meta">Merge pull requests: You do not hold this grant, so you cannot give it.</p>
+</fieldset></div>
+<div class="stick"><button type="button" class="primary">Review changes</button></div>
+</section></div>
+<h2>Review step</h2>
+<div class="card"><h3 style="margin:0">Review changes</h3>
+<ul><li>Developer: count 3 to 4</li><li>Developer: budget 20 to 25 dollars per day</li></ul>
+<details><summary style="min-height:44px;display:flex;align-items:center">Host-file diff</summary><pre>- developer.count = 3
++ developer.count = 4</pre></details>
+<div class="row"><button type="button" class="primary">Confirm and apply</button><button type="button">Back to editing</button></div></div>
+<h2>States</h2>
+<p class="muted" role="status">Loading team setup...</p>
+<p class="muted">No roles yet. Add your first role.</p>
+<p class="muted" role="status">Applying...</p>
+<p class="ok" role="status">Team updated. Running team now matches the host file.</p>
+<div class="banner bad" role="alert">Could not apply: <em>reason</em> <button type="button">Retry</button></div>
+</body></html>
