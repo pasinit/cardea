@@ -279,6 +279,8 @@ async function start() {
       option.value = t.name;
       $("team").append(option);
     });
+    const wanted = new URLSearchParams(location.search).get("team");
+    if (wanted && found.teams.some((t) => t.name === wanted)) $("team").value = wanted;
     $("team").addEventListener("change", load);
     await load();
   } catch (error) {

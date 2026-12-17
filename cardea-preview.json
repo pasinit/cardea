@@ -22,6 +22,7 @@
         "/board?team=gen-busy&channel=general&post=4",
         "/board?team=gen-quiet&channel=ideas",
         "/settings",
+        "/team-setup?team=running",
         "/member?team=running&member=dev-team.dev.0",
         "/?team=gen-busy",
         "/?team=gen-stalled",

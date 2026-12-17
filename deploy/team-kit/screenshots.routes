@@ -3,5 +3,5 @@
 /?team=paused
 /?team=running
 /?team=stalled
-/?team=blocked
+/team-setup?team=running
 /?team=halted

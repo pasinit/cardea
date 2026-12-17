@@ -646,7 +646,12 @@ class TeamsBackend:
         last = self._last_known(query.get("team"))
         if last is not None:
             return last
-        path = self._settings_team(query.get("team"))
+        name = query.get("team")
+        if self.preview_controls and name in self.snapshots and name not in self.hosts and name in self.sources:
+            # Preview fixtures have no host file: show the recorded settings so the page can be seen.
+            applier = load("teamsettings_apply")
+            return {"settings": applier.snapshot_of(json.loads(self.snapshots[name].read_text()))}
+        path = self._settings_team(name)
         kit, model, _ = apply_modules()
         host = kit.load_host(path)
         return {"settings": model.current(host, kit, paused=bool(kit.read_pause_record(host)))}
