@@ -529,7 +529,6 @@ def test_the_page_shows_work_as_counts_and_what_is_in_flight() -> None:
         "Waiting on ${item.waiting_name}",
         "no change for",
         "In flight",
-        "without states",
         "Show ",
     ):
         assert text in script

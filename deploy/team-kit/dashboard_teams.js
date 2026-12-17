@@ -553,11 +553,7 @@ function workBlock(team) {
       return;
     }
     if (!w.stateful) {
-      if (!w.total) return;
-      const line = el("p", `${label}: ${plural(w.total, "record")}, without states.`, "quiet");
-      line.style.marginTop = "16px";
-      out.push(line);
-      return;
+      return; // a collection without states is not shown: it tells the owner nothing to act on
     }
     if (index) {
       const line = el("p", `${label}: ${w.summary}.`, "quiet");
