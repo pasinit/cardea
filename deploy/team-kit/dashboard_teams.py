@@ -647,8 +647,12 @@ class TeamsBackend:
         if last is not None:
             return last
         name = query.get("team")
-        fixture = isinstance(name, str) and self.preview_controls and name in self.snapshots
-        if fixture and name not in self.hosts:
+        if (
+            isinstance(name, str)
+            and self.preview_controls
+            and name in self.snapshots
+            and name not in self.hosts
+        ):
             # Preview fixtures have no host file: show the recorded settings to see the page.
             applier = load("teamsettings_apply")
             return {"settings": applier.snapshot_of(json.loads(self.snapshots[name].read_text()))}
