@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock v1: sign in and viewer role</title>
+<style>
+* { box-sizing: border-box; }
+:root { --bg:#f6f8fa; --surface:#fff; --sunken:#eef1f4; --line:#d0d7de; --text:#1f2328; --muted:#59636e; --accent:#0969da; --accent-fg:#fff; --ok:#1a7f37; --bad:#c4281c; --bad-soft:#ffebe9; --warn:#8a5a00; --warn-soft:#fff8c5; --radius:10px; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --surface:#161b22; --sunken:#1c232c; --line:#30363d; --text:#e6edf3; --muted:#9da7b3; --accent:#4493f8; --accent-fg:#0d1117; --ok:#3fb950; --bad:#ff7b72; --bad-soft:#3d1512; --warn:#e3b341; --warn-soft:#33270a; } }
+body { margin:0 auto; padding:16px 16px 32px; max-width:72rem; font:16px/1.5 system-ui,sans-serif; color:var(--text); background:var(--bg); overflow-wrap:anywhere; }
+h1 { font-size:1.5rem; line-height:1.25; margin:0 0 8px; } h2 { font-size:1.125rem; margin:24px 0 8px; } p { margin:0 0 8px; }
+.muted { color:var(--muted); } .small { font-size:.875rem; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px; margin:12px 0; }
+a { color:var(--accent); }
+a, button, input { min-height:44px; } :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+input { font:inherit; width:100%; padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); }
+label { display:block; font-weight:600; margin-bottom:4px; }
+button { font:inherit; padding:0 16px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); }
+button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); font-weight:600; width:100%; margin-top:12px; }
+button[aria-disabled="true"] { opacity:.6; cursor:not-allowed; }
+.err { background:var(--bad-soft); color:var(--bad); border:1px solid var(--bad); border-radius:6px; padding:8px 12px; margin:0 0 12px; }
+.bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+.who { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+.pill { font-size:.8rem; padding:0 8px; border:1px solid currentColor; border-radius:12px; color:var(--warn); background:var(--warn-soft); }
+.note { background:var(--sunken); border-radius:6px; padding:8px 12px; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+@media (min-width:900px) { body { padding:24px; } .login { max-width:26rem; } }
+</style>
+</head>
+<body>
+<p class="small muted">Mock v1 · Sellable 1a. Section A: sign-in page (<code>/login</code>). Section B: dashboard as a viewer. Section C: owner for comparison.</p>
+
+<h2>A. Sign in</h2>
+<main class="login card">
+  <h1>Sign in to Cardea</h1>
+  <p class="muted">Paste your access token. Your owner gives you one.</p>
+  <form>
+    <label for="tok">Access token</label>
+    <input id="tok" type="password" autocomplete="current-password" aria-describedby="tokhelp">
+    <p id="tokhelp" class="small muted">The token is kept in this browser only and is never shown again.</p>
+    <button class="primary" type="submit">Sign in</button>
+  </form>
+  <p class="small muted" style="margin-top:12px">States: while checking the button reads “Signing in…” and is disabled. Success: go to the page you asked for.</p>
+  <p class="err" role="alert">That token was not accepted. Check it and try again, or ask your owner for a new one.</p>
+  <p class="small muted">(Error state shown above; it appears over the form, focus returns to the field.)</p>
+</main>
+
+<h2>B. Dashboard as a viewer</h2>
+<div class="card">
+  <div class="bar">
+    <strong>Dev team</strong>
+    <span class="who">Signed in as <strong>Sam</strong> <span class="pill">Viewer · read-only</span> <a href="#">Sign out</a></span>
+  </div>
+  <p class="note small" role="note">You can watch this team but not change it. Ask an owner to pause, approve or edit settings.</p>
+  <h3>Needs you</h3>
+  <p>Approve merge of PR 360?</p>
+  <p class="muted small">Only owners can answer. Hidden buttons: Approve, Reject.</p>
+  <h3>Team controls</h3>
+  <div class="actions">
+    <button aria-disabled="true" title="Owners only">Pause team</button>
+    <button aria-disabled="true" title="Owners only">Release stuck claim</button>
+  </div>
+  <p class="small muted">Actions that stay visible are disabled and say why: “Owners only”. Actions that make no sense for a viewer (approve, send message, settings form) are hidden.</p>
+  <p class="err" role="alert">Not allowed: Sam is a viewer. Only owners can pause this team.</p>
+  <p class="small muted">Refusal appears if a viewer reaches an action anyway (API returns 403); shown in a banner, not a blank error.</p>
+</div>
+
+<h2>C. Owner (unchanged, plus identity)</h2>
+<div class="card">
+  <div class="bar"><strong>Dev team</strong><span class="who">Signed in as <strong>Alex</strong> <span class="pill">Owner</span> <a href="#">Sign out</a></span></div>
+  <div class="actions"><button>Pause team</button><button class="primary" style="width:auto;margin:0">Approve</button></div>
+</div>
+</body>
+</html>
