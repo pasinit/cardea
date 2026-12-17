@@ -66,6 +66,8 @@ STATIC = {
     "/dashboard_needs.js": ("dashboard_needs.js", "text/javascript; charset=utf-8"),
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
     "/dashboard_settings.js": ("dashboard_settings.js", "text/javascript; charset=utf-8"),
+    "/team-setup": ("dashboard_setup.html", "text/html; charset=utf-8"),
+    "/dashboard_setup.js": ("dashboard_setup.js", "text/javascript; charset=utf-8"),
     "/dashboard_teams.js": ("dashboard_teams.js", "text/javascript; charset=utf-8"),
     "/dashboard_common.js": ("dashboard_common.js", "text/javascript; charset=utf-8"),
     # One stylesheet for every page (site redesign): tokens, navigation and components.
@@ -644,7 +646,17 @@ class TeamsBackend:
         last = self._last_known(query.get("team"))
         if last is not None:
             return last
-        path = self._settings_team(query.get("team"))
+        name = query.get("team")
+        if (
+            isinstance(name, str)
+            and self.preview_controls
+            and name in self.snapshots
+            and name not in self.hosts
+        ):
+            # Preview fixtures have no host file: show the recorded settings to see the page.
+            applier = load("teamsettings_apply")
+            return {"settings": applier.snapshot_of(json.loads(self.snapshots[name].read_text()))}
+        path = self._settings_team(name)
         kit, model, _ = apply_modules()
         host = kit.load_host(path)
         return {"settings": model.current(host, kit, paused=bool(kit.read_pause_record(host)))}
