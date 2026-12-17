@@ -66,6 +66,8 @@ STATIC = {
     "/dashboard_needs.js": ("dashboard_needs.js", "text/javascript; charset=utf-8"),
     "/settings": ("dashboard_settings.html", "text/html; charset=utf-8"),
     "/dashboard_settings.js": ("dashboard_settings.js", "text/javascript; charset=utf-8"),
+    "/team-setup": ("dashboard_setup.html", "text/html; charset=utf-8"),
+    "/dashboard_setup.js": ("dashboard_setup.js", "text/javascript; charset=utf-8"),
     "/dashboard_teams.js": ("dashboard_teams.js", "text/javascript; charset=utf-8"),
     "/dashboard_common.js": ("dashboard_common.js", "text/javascript; charset=utf-8"),
     # One stylesheet for every page (site redesign): tokens, navigation and components.

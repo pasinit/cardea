@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team setup</title>
+<link rel="stylesheet" href="/dashboard.css">
+<style>
+  main { padding: 0; }
+  .layout { display: grid; gap: 1rem; margin-top: .8rem; }
+  @media (min-width: 900px) { .layout { grid-template-columns: 15rem 1fr; } }
+  .roles { display: grid; gap: .5rem; }
+  .role { display: block; width: 100%; text-align: left; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+  .role[aria-current="true"] { border-color: var(--text); border-left-width: 4px; }
+  .role .meta { display: block; font-size: .85rem; color: var(--muted); }
+  .field { display: block; margin: .6rem 0; }
+  .field span { display: block; font-weight: 600; margin-bottom: .2rem; }
+  .field input, .field select { width: 100%; min-height: 44px; font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+  .err { color: var(--bad); font-size: .9rem; margin: .2rem 0 0; }
+  .stick { position: sticky; bottom: 0; background: var(--bg); padding: .5rem 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .5rem; }
+  .stick button { min-height: 44px; }
+  @media (max-width: 600px) { .stick button { flex: 1 1 100%; } .layout.editing #rolebox { display: none; } .layout:not(.editing) #editor { display: none; } }
+  @media (min-width: 601px) { #backroles { display: none; } }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; font: 13px/1.4 ui-monospace, monospace; overflow-x: auto; }
+  .del { color: var(--bad); } .add { color: var(--ok); }
+  details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main"><a href="/">Teams</a><a href="/needs">Needs you</a><!--board-nav--><a href="/settings" aria-current="page">Settings</a></nav>
+<main>
+<a class="back" href="/settings">← Back to Settings</a>
+<h1>Team setup</h1>
+<p class="muted">Add or change roles. Changes are written to the host file after you review them. Only the team's supervisor may apply them; the kernel checks that on every step.</p>
+<label for="team">Team</label>
+<select id="team"></select>
+<div id="status" role="status" aria-live="polite"></div>
+<div id="app" class="layout" hidden>
+<section id="rolebox" aria-labelledby="rl"><h2 id="rl">Roles</h2>
+<div id="roles" class="roles"></div>
+<p class="muted" id="empty" hidden>No roles yet. Add your first role.</p>
+</section>
+<section id="editor" aria-labelledby="ed">
+<button type="button" id="backroles" class="back">Back to roles</button>
+<h2 id="ed">Edit role</h2>
+<div class="card" id="fields"></div>
+<div class="stick"><button type="button" class="primary" id="review">Review changes</button></div>
+</section>
+</div>
+<section id="reviewbox" class="card" aria-labelledby="rv" hidden>
+<h2 id="rv">Review changes</h2>
+<ul id="changelist"></ul>
+<details><summary>Host-file diff</summary><pre id="diff"></pre></details>
+<div class="stick"><button type="button" class="primary" id="confirm">Confirm and apply</button><button type="button" id="backedit">Back to editing</button></div>
+</section>
+</main>
+<script src="/dashboard_setup.js"></script>
+</body>
+</html>

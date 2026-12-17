@@ -4,6 +4,7 @@ confirmation change nothing, only the team's supervisor gets through (the kernel
 and no secret reaches the page, the API or the audit."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -273,3 +274,16 @@ def test_the_paused_page_offers_resume_and_no_retry_or_write() -> None:
     assert 'action: "resume", confirm: true' in paused
     assert "read_only === true" in script and "if (!current || readOnly) return;" in script
     assert 'if (code === "settings_paused") return pausedBanner(null);' in script
+
+
+@pytest.mark.loopback
+def test_the_team_setup_page_is_served_and_writes_only_through_preview_and_apply() -> None:
+    backend = teams().TeamsBackend({"dev": lambda: {}})
+    status, page = call(backend, "GET", "/team-setup")
+    assert status == 200 and '<script src="/dashboard_setup.js">' in page
+    assert "Review changes" in page and "Host-file diff" in page
+    assert call(backend, "GET", "/dashboard_setup.js")[0] == 200
+    script = (KIT / "dashboard_setup.js").read_text()
+    for path in re.findall(r'"(/api/[a-z/]+)"', script):
+        assert path in ("/api/settings/preview", "/api/settings/apply", "/api/status")
+    assert "innerHTML" not in script
