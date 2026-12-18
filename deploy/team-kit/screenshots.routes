@@ -1,6 +1,7 @@
 /settings
+/?team=paused
 /?team=running
+/?team=stalled
+/?team=blocked
 /team-setup?team=running
-/team-setup?team=running&view=role
-/team-setup?team=running&view=rename
-/team-setup?team=running&view=add
+/?team=halted
