@@ -41,6 +41,23 @@ MAX_SCHEDULES = 32
 MAX_MODEL = 128
 MAX_REASON = 200
 MAX_PRODUCT_BYTES = 8192
+MAX_ROLES = 32
+MAX_GRANTS = 128
+NEW_ROLE_INSTRUCTIONS = "Role added from Team setup. The team lead writes its instructions."
+_ROLE_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+_GRANT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/*-]{0,127}")
+# Grants Team setup may give a role (the same names as the page's list). A grant already in the
+# host file stays valid, so an existing file still loads. The kernel checks authority on apply.
+ALLOWED_GRANTS = (
+    "records:work",
+    "env.try",
+    "vcs.merge",
+    "claims:read",
+    "claims:acquire",
+    "web.fetch",
+    "groups.manage",
+)
+SENSITIVE_GRANTS = ("vcs.merge", "groups.manage")
 _CRON = re.compile(r"[0-9*,/\- ]{1,64}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -55,6 +72,7 @@ SETTINGS = (
     "developers",
     "model",
     "product_goals",
+    "roles",
 )
 # Fields a settings document may never carry: they hold or point at secrets.
 SECRET_FIELDS = ("credentials", "token", "secret", "password", "kernel", "supervisor")
@@ -199,7 +217,37 @@ def _product_goals(value: object, path: str) -> dict[str, str]:
     return {k: v.strip() for k, v in out.items()}
 
 
+def _roles(value: object, path: str) -> dict[str, Any]:
+    """Roles of the host file's team section: each names its grants, and may be renamed from
+    an existing role (`rename_from`). A role is never deleted here."""
+    if not isinstance(value, dict) or not value or len(value) > MAX_ROLES:
+        raise SettingsError(f"{path} must name 1 to {MAX_ROLES} roles")
+    out: dict[str, Any] = {}
+    for name, spec in value.items():
+        if not isinstance(name, str) or not _ROLE_NAME.fullmatch(name):
+            raise SettingsError(f"{path} has a role name that is not lowercase letters, digits, -")
+        where = f"{path}.{name}"
+        found = _object(spec, where, ("grants", "rename_from"))
+        grants = found.get("grants")
+        if not isinstance(grants, list) or len(grants) > MAX_GRANTS:
+            raise SettingsError(f"{where}.grants must be a list of at most {MAX_GRANTS} grants")
+        for index, grant in enumerate(grants):
+            if not isinstance(grant, str) or not _GRANT.fullmatch(grant):
+                raise SettingsError(f"{where}.grants[{index}] must be a grant name")
+        if len(set(grants)) != len(grants):
+            raise SettingsError(f"{where}.grants repeats a grant")
+        role: dict[str, Any] = {"grants": list(grants)}
+        if "rename_from" in found:
+            old = found["rename_from"]
+            if not isinstance(old, str) or not _ROLE_NAME.fullmatch(old):
+                raise SettingsError(f"{where}.rename_from must be a role name")
+            role["rename_from"] = old
+        out[name] = role
+    return out
+
+
 _CHECKS = {
+    "roles": _roles,
     "run_limits": _run_limits,
     "spend_limits": _spend_limits,
     "paused": _paused,
@@ -261,6 +309,10 @@ def current(host: dict[str, Any], kit: ModuleType, *, paused: bool) -> dict[str,
         "developers": int(host.get("developers", 2)),
         "model": host.get("model"),
         "product_goals": {k: shown[k] for k in ("goals", "non_goals") if k in shown},
+        "roles": {
+            name: {"grants": list(role.get("grants", [])), "count": role.get("count", 1)}
+            for name, role in ((host.get("team") or {}).get("roles") or {}).items()
+        },
     }
 
 
@@ -298,10 +350,50 @@ def apply_to(host: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
         out["developers"] = settings["developers"]
     if "model" in settings:
         out["model"] = settings["model"]
+    if "roles" in settings:
+        _apply_roles(out, settings["roles"])
     if "product_goals" in settings:
         # An inline value replaces a goals_file: the section holds exactly one of them.
         out["product"] = dict(settings["product_goals"])
     return out
+
+
+def _apply_roles(out: dict[str, Any], roles: dict[str, Any]) -> None:
+    table = out.setdefault("team", {}).setdefault("roles", {})
+    pins = (out.get("board") or {}).get("pin_roles")
+    for name, spec in roles.items():
+        old = spec.get("rename_from")
+        if old and old != name and old in table and name not in table:
+            table[name] = table.pop(old)
+            if isinstance(pins, list):
+                pins[:] = [name if pin == old else pin for pin in pins]
+        entry = table.setdefault(name, {"instructions": NEW_ROLE_INSTRUCTIONS, "grants": []})
+        entry["grants"] = list(spec["grants"])
+
+
+def _role_problems(host: dict[str, Any], roles: dict[str, Any]) -> list[str]:
+    host_roles = ((host.get("team") or {}).get("roles")) or {}
+    known = set(host_roles)
+    held = {g for r in host_roles.values() if isinstance(r, dict) for g in r.get("grants") or []}
+    problems = []
+    for name, spec in roles.items():
+        for index, grant in enumerate(spec["grants"]):
+            if grant not in ALLOWED_GRANTS and grant not in held:
+                problems.append(f"roles.{name}.grants[{index}]: unknown grant {grant!r}")
+    taken = set(known)
+    for name, spec in roles.items():
+        old = spec.get("rename_from")
+        if old and old != name:
+            if old not in known:
+                problems.append(f"roles.{name}.rename_from: there is no role {old!r}")
+            elif name in taken:
+                problems.append(f"roles.{name}: Name already used")
+            taken.add(name)
+        elif not old and name not in known:
+            if name in taken:
+                problems.append(f"roles.{name}: Name already used")
+            taken.add(name)
+    return problems
 
 
 def _leaves(value: Any, path: str = "") -> dict[str, Any]:
@@ -350,12 +442,17 @@ def preview(host_path: Path, settings: object, *, paused: bool | None = None) ->
     except ValueError as error:
         problems.append(str(error))
     problems += _budget_problems(changed.get("budgets") or {})
+    if "roles" in wanted:
+        problems += _role_problems(host, wanted["roles"])
     if "email_rate_limit" in wanted and not (host.get("email") or {}).get("alias"):
         problems.append("email_rate_limit needs an email alias in the host file")
     if "product_goals" in wanted and "product" in host and "goals_file" in host["product"]:
         problems.append("product.goals_file is replaced by inline goals")
     after = copy.deepcopy(before)
     for setting, value in wanted.items():
+        if setting == "roles":
+            after["roles"] = current(changed, kit, paused=paused)["roles"]
+            continue
         replaces = setting == "product_goals" or not isinstance(value, dict)
         after[setting] = value if replaces else _merge(before[setting], value)
     old, new = _leaves(before), _leaves(after)
@@ -364,7 +461,8 @@ def preview(host_path: Path, settings: object, *, paused: bool | None = None) ->
     unchanged = []
     for field in sorted(set(old) | set(new)):
         setting = field.split(".", 1)[0]
-        if setting not in wanted or (setting != "product_goals" and field not in named):
+        whole = setting in ("product_goals", "roles")
+        if setting not in wanted or (not whole and field not in named):
             continue
         if old.get(field) != new.get(field):
             changes.append(

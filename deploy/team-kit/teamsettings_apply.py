@@ -172,6 +172,7 @@ SNAPSHOT_KEYS = (
     "developers",
     "model",
     "product_goals",
+    "roles",
 )
 
 

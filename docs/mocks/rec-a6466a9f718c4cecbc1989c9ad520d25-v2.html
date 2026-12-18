@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team setup (mock v2)</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { --bg:#fafafa; --surface:#fff; --text:#1b1f24; --line:#d0d7de; --muted:#57606a; --link:#0969da; --ok:#1a7f37; --bad:#b42318; --warn:#9a6700; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0d1117; --surface:#161b22; --text:#e6edf3; --line:#30363d; --muted:#9198a1; --link:#58a6ff; --ok:#3fb950; --bad:#ff7b72; --warn:#d29922; } }
+  body { font:14px/1.4 system-ui,sans-serif; margin:1rem; color:var(--text); background:var(--bg); max-width:72rem; overflow-wrap:anywhere; }
+  @media (max-width:600px) { body { font-size:15px; margin:.6rem; } }
+  h1 { font-size:1.3rem; margin:.6rem 0 0; } h2 { font-size:1rem; margin:1rem 0 .3rem; border-bottom:1px solid var(--line); } h3 { font-size:.95rem; margin:.8rem 0 .2rem; }
+  a { color:var(--link); } .muted { color:var(--muted); }
+  a, button, input, select { min-height:44px; }
+  :focus-visible { outline:3px solid var(--link); outline-offset:2px; }
+  .nav { display:flex; flex-wrap:wrap; gap:.4rem; }
+  .nav a, .back { display:inline-flex; align-items:center; padding:0 .7rem; }
+  .nav a { border:1px solid var(--line); border-radius:6px; background:var(--surface); text-decoration:none; color:var(--text); }
+  .nav a[aria-current] { border-color:var(--text); font-weight:600; }
+  .back { padding:0; }
+  .layout { display:grid; gap:1rem; margin-top:.8rem; }
+  @media (min-width:900px) { .layout { grid-template-columns:15rem 1fr; } }
+  .roles { display:grid; gap:.5rem; }
+  .role { text-align:left; padding:.5rem .7rem; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; width:100%; }
+  .role[aria-current] { border-color:var(--text); border-left-width:4px; }
+  .role .meta { display:block; font-size:.85rem; color:var(--muted); }
+  button { font:inherit; padding:0 .9rem; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); }
+  button.primary { background:var(--link); border-color:var(--link); color:#fff; font-weight:600; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:.6rem 1rem 1rem; }
+  .head { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; justify-content:space-between; }
+  .field { display:block; margin:.6rem 0; } .field span { display:block; font-weight:600; margin-bottom:.2rem; }
+  .field input, select { width:100%; font:inherit; padding:.4rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--text); }
+  .hint { font-size:.85rem; color:var(--muted); margin:.2rem 0 0; }
+  .err { color:var(--bad); font-size:.9rem; margin:.2rem 0 0; }
+  fieldset { border:1px solid var(--line); border-radius:6px; margin:.8rem 0 0; padding:.2rem .8rem .6rem; }
+  legend { font-weight:600; padding:0 .3rem; }
+  .grants { display:grid; gap:0 1rem; } @media (min-width:900px) { .grants { grid-template-columns:1fr 1fr; } }
+  .check { display:flex; gap:.6rem; align-items:flex-start; min-height:44px; padding:.4rem 0; }
+  .check input { width:22px; height:22px; min-height:22px; margin:.1rem 0 0; flex:none; }
+  .check small { display:block; color:var(--muted); }
+  .stick {  background:var(--bg); padding:.5rem 0; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1rem; }
+  @media (max-width:600px) { .stick button, .addrole { flex:1 1 100%; width:100%; } .layout .hide-phone { display:none; } }
+  pre { background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:.6rem .8rem; font:13px/1.4 ui-monospace,monospace; overflow-x:auto; }
+  .add { color:var(--ok); } .del { color:var(--bad); }
+  .warn { border:1px solid var(--warn); border-radius:6px; padding:.4rem .8rem; }
+  .states li { margin:.2rem 0; }
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main"><a href="#">Teams</a><a href="#">Needs you</a><a href="#">Board</a><a href="#" aria-current="page">Settings</a></nav>
+<a class="back" href="#">← Back to Settings</a>
+<h1>Team setup</h1>
+<p class="muted">Add or change roles and what each role may do (its grants). Changes are written to the host file after you review them. Only the team's supervisor may apply them; the kernel checks that on every step.</p>
+<label for="team">Team</label>
+<select id="team"><option>aerarium</option></select>
+<div role="status" aria-live="polite"></div>
+
+<div class="layout">
+<section aria-labelledby="rl"><h2 id="rl">Roles</h2>
+  <div class="roles">
+    <button class="role" aria-current="true">developer<span class="meta">3 members · 4 grants</span></button>
+    <button class="role">reviewer<span class="meta">1 member · 2 grants</span></button>
+    <button class="role">designer<span class="meta">1 member · 3 grants · new</span></button>
+  </div>
+  <button type="button" class="addrole" style="margin-top:.5rem">+ Add role</button>
+  <p class="muted" hidden>Empty state: No roles yet. Add the first role to give members permissions.</p>
+</section>
+
+<section aria-labelledby="ed">
+  <div class="head"><h2 id="ed" style="flex:1">Edit role: developer</h2><button type="button">Rename</button></div>
+  <div class="card">
+    <h3>Rename (shown after pressing Rename; Esc cancels, focus returns to Rename)</h3>
+    <label class="field"><span>Role name</span><input value="developer" aria-describedby="nh"></label>
+    <p class="hint" id="nh">Lowercase letters, digits and dashes.</p>
+    <p class="err">Name already used. Pick another name.</p>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="primary">Save name</button><button>Cancel</button></div>
+
+    <h3>Count, trigger, budget, run limit</h3>
+    <p class="muted">Unchanged: the fields from the current page stay here.</p>
+
+    <fieldset><legend>Grants</legend>
+      <div class="grants">
+        <label class="check"><input type="checkbox" checked><span>Read work items<small>See items and their history.</small></span></label>
+        <label class="check"><input type="checkbox" checked><span>Change work items<small>Start, submit and update items.</small></span></label>
+        <label class="check"><input type="checkbox" checked><span>Open pull requests<small>Push branches and open changes.</small></span></label>
+        <label class="check"><input type="checkbox"><span>Merge pull requests<small>Merge approved changes.</small></span></label>
+        <label class="check"><input type="checkbox"><span>Send email to the owner<small>Questions and mock rounds only.</small></span></label>
+      </div>
+    </fieldset>
+    <p class="warn">3 members use this role. Removing a grant takes it from all of them.</p>
+  </div>
+  <div class="stick"><button class="primary">Review changes</button></div>
+</section>
+</div>
+
+<section class="card" style="margin-top:1rem" aria-labelledby="rv">
+  <h2 id="rv">Review changes</h2>
+  <ul><li class="add">+ developer: grant “Merge pull requests” added</li><li class="del">− designer: grant “Send email to the owner” removed</li><li class="add">+ new role “tester” (2 grants)</li><li>developer renamed to “engineer”</li></ul>
+  <p class="warn">3 members use “developer”.</p>
+  <details><summary style="min-height:44px;display:flex;align-items:center">Host-file diff</summary><pre><span class="add">+ grants = ["items.read", "pr.merge"]</span></pre></details>
+  <div class="stick"><button class="primary">Confirm and apply</button><button>Back to editing</button></div>
+</section>
+
+<section class="card" style="margin-top:1rem" aria-labelledby="add">
+  <h2 id="add">Add role (replaces the editor; Add / Cancel stacked full-width at 390px)</h2>
+  <label class="field"><span>Role name</span><input aria-describedby="h2"></label><p class="hint" id="h2">Lowercase letters, digits and dashes.</p>
+  <p class="muted">Then the same Grants checkboxes, none ticked. Buttons: <b>Add</b> (primary) and <b>Cancel</b>.</p>
+</section>
+
+<section class="card" style="margin-top:1rem" aria-labelledby="st">
+  <h2 id="st">States and copy</h2>
+  <ul class="states">
+    <li>Loading: “Loading roles…” (role=status).</li>
+    <li>Empty: “No roles yet. Add the first role to give members permissions.”</li>
+    <li>Error: existing red alert with headline, code and a “Try again” button.</li>
+    <li>Success: “Changes applied. Roles saved.”</li>
+    <li>Not the supervisor: fields and checkboxes disabled, with the existing note.</li>
+    <li>Roles can be renamed, not deleted, in this version.</li>
+  </ul>
+</section>
+</body>
+</html>
