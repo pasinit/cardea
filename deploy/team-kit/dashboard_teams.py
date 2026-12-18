@@ -667,11 +667,9 @@ class TeamsBackend:
         if not isinstance(body, dict) or set(body) != wanted:
             raise DashboardError("invalid_change")
         team = body["team"]
-        if self.preview_controls and team in self.snapshots and team not in self.hosts and step == "preview":
-            # Preview fixtures have no host file: a recorded-looking reply, so the review step shows.
-            roles = body["settings"].get("roles", {}) if isinstance(body["settings"], dict) else {}
-            lines = [f"+ [team.roles.{n}] grants = {json.dumps(r.get('grants', []))}" for n, r in roles.items() if isinstance(r, dict)]
-            return {"status": "needs_confirmation", "confirm": "0" * 64, "changes": [], "problems": [], "lines": lines or ["(no host-file change)"]}
+        fixture = self.preview_controls and team in self.snapshots and team not in self.hosts
+        if fixture and step == "preview":
+            return fixture_preview(body["settings"])
         path = self._settings_team(body["team"], write=True)
         confirm = body.get("confirm")
         if step == "apply" and not (isinstance(confirm, str) and CONFIRM.match(confirm)):
@@ -698,6 +696,22 @@ class TeamsBackend:
             "problems": found["preview"]["problems"],
             "lines": model.render(found["preview"]),
         }
+
+
+def fixture_preview(settings: object) -> dict[str, Any]:
+    """Preview only: a fixture team has no host file, so the review step shows made-up lines."""
+    roles = settings.get("roles", {}) if isinstance(settings, dict) else {}
+    lines = []
+    for name, role in roles.items():
+        if isinstance(role, dict):
+            lines.append(f"+ [team.roles.{name}] grants = {json.dumps(role.get('grants', []))}")
+    return {
+        "status": "needs_confirmation",
+        "confirm": "0" * 64,
+        "changes": [],
+        "problems": [],
+        "lines": lines or ["(no host-file change)"],
+    }
 
 
 def apply_modules() -> tuple[ModuleType, ModuleType, ModuleType]:
