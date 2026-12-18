@@ -1,0 +1,16 @@
+{
+  "valid": {
+    "roles": {
+      "tester": {"grants": ["records:work", "env.try"]}
+    }
+  },
+  "invalid": [
+    {"settings": {"roles": {}}, "field": "roles"},
+    {"settings": {"roles": {"Bad Name": {"grants": []}}}, "field": "roles"},
+    {"settings": {"roles": {"a": {}}}, "field": "roles.a.grants"},
+    {"settings": {"roles": {"a": {"grants": ["x", "x"]}}}, "field": "roles.a.grants"},
+    {"settings": {"roles": {"a": {"grants": ["bad grant"]}}}, "field": "roles.a.grants[0]"},
+    {"settings": {"roles": {"a": {"grants": [], "rename_from": "Q"}}}, "field": "roles.a.rename_from"},
+    {"settings": {"roles": {"a": {"grants": [], "delete": true}}}, "field": "roles.a.delete"}
+  ]
+}

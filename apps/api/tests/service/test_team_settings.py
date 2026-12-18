@@ -116,6 +116,7 @@ def test_the_preview_diffs_each_setting_against_the_host_file(
     assert changes["email_rate_limit.count"] == (5, 10)
     assert changes["email_rate_limit.window_days"] == (2, 1)
     assert changes["model"] == ("claude-sonnet-4-5", "claude-opus-5-5")
+    assert changes["roles.tester.grants"] == (None, ["records:work", "env.try"])
     assert changes["product_goals.goals"][0] == "Original goals."
     assert changes["product_goals.non_goals"][1] == "No mobile app."
     assert result["problems"] == []
@@ -241,3 +242,50 @@ def test_the_example_host_file_can_be_previewed(settings: ModuleType, tmp_path: 
     shutil.copy(kit / "team.host.example.json", copy)
     result = settings.preview(copy, {"developers": 5}, paused=False)
     assert [(c["from"], c["to"]) for c in result["changes"]] == [(2, 5)]
+
+
+def _with_roles(host_file: Path) -> None:
+    document = json.loads(host_file.read_text())
+    document["team"] = {
+        "roles": {
+            "developer": {"instructions": "Build.", "grants": ["records:work"], "count": 3},
+            "reviewer": {"instructions": "Review.", "grants": ["records:work"]},
+        }
+    }
+    host_file.write_text(json.dumps(document))
+
+
+def test_roles_get_grants_a_new_role_and_a_rename(settings: ModuleType, host_file: Path) -> None:
+    _with_roles(host_file)
+    wanted = {
+        "roles": {
+            "developer": {"grants": ["records:work", "vcs.merge"]},
+            "engineer": {"grants": ["records:work"], "rename_from": "reviewer"},
+            "tester": {"grants": []},
+        }
+    }
+    result = settings.preview(host_file, wanted)
+    assert result["problems"] == []
+    changes = {c["field"]: (c["from"], c["to"]) for c in result["changes"]}
+    assert changes["roles.developer.grants"] == (["records:work"], ["records:work", "vcs.merge"])
+    assert changes["roles.reviewer.grants"] == (["records:work"], None)
+    assert changes["roles.engineer.grants"] == (None, ["records:work"])
+    assert changes["roles.tester.grants"] == (None, [])
+    host = json.loads(host_file.read_text())
+    after = settings.apply_to(host, settings.validate(wanted))
+    assert sorted(after["team"]["roles"]) == ["developer", "engineer", "tester"]
+    assert after["team"]["roles"]["developer"]["count"] == 3
+    assert after["team"]["roles"]["tester"]["instructions"]
+    assert "tester" not in host["team"]["roles"]  # the original is untouched
+
+
+def test_a_rename_that_collides_or_names_no_role_is_a_problem(
+    settings: ModuleType, host_file: Path
+) -> None:
+    _with_roles(host_file)
+    clash = settings.preview(
+        host_file, {"roles": {"developer": {"grants": [], "rename_from": "reviewer"}}}
+    )
+    assert any("Name already used" in p for p in clash["problems"])
+    missing = settings.preview(host_file, {"roles": {"x": {"grants": [], "rename_from": "nobody"}}})
+    assert any("no role 'nobody'" in p for p in missing["problems"])

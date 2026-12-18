@@ -22,6 +22,20 @@
   @media (max-width: 600px) { .stick button { flex: 1 1 100%; } .layout.editing #rolebox { display: none; } .layout:not(.editing) #editor { display: none; } }
   @media (min-width: 601px) { #backroles { display: none; } }
   pre { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .8rem; font: 13px/1.4 ui-monospace, monospace; overflow-x: auto; }
+  .head { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .head h2 { flex: 1; margin: 0; }
+  .head button { min-height: 44px; }
+  .addrole { margin-top: .5rem; min-height: 44px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: .6rem 0; padding: .4rem .7rem; }
+  .grants { display: grid; gap: 0 1rem; }
+  @media (min-width: 900px) { .grants { grid-template-columns: 1fr 1fr; } }
+  .check { display: flex; gap: .6rem; align-items: flex-start; min-height: 44px; padding: .4rem 0; cursor: pointer; }
+  .check input { width: 22px; height: 22px; margin-top: .1rem; flex: none; }
+  .check small { display: block; color: var(--muted); }
+  .warn { color: var(--text); border-left: 4px solid var(--line); padding-left: .6rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .bar button { min-height: 44px; }
+  @media (max-width: 600px) { .bar button, .addrole { flex: 1 1 100%; width: 100%; } }
   .del { color: var(--bad); } .add { color: var(--ok); }
   details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 </style>
@@ -31,18 +45,19 @@
 <main>
 <a class="back" href="/settings">← Back to Settings</a>
 <h1>Team setup</h1>
-<p class="muted">Add or change roles. Changes are written to the host file after you review them. Only the team's supervisor may apply them; the kernel checks that on every step.</p>
+<p class="muted">Add or change roles and what each role may do (its grants). Changes are written to the host file after you review them. Only the team's supervisor may apply them; the kernel checks that on every step.</p>
 <label for="team">Team</label>
 <select id="team"></select>
 <div id="status" role="status" aria-live="polite"></div>
 <div id="app" class="layout" hidden>
 <section id="rolebox" aria-labelledby="rl"><h2 id="rl">Roles</h2>
 <div id="roles" class="roles"></div>
-<p class="muted" id="empty" hidden>No roles yet. Add your first role.</p>
+<button type="button" class="addrole" id="addrole">+ Add role</button>
+<p class="muted" id="empty" hidden>No roles yet. Add the first role to give members permissions.</p>
 </section>
 <section id="editor" aria-labelledby="ed">
 <button type="button" id="backroles" class="back">Back to roles</button>
-<h2 id="ed">Edit role</h2>
+<div class="head"><h2 id="ed">Edit role</h2><button type="button" id="rename" hidden>Rename</button></div>
 <div class="card" id="fields"></div>
 <div class="stick"><button type="button" class="primary" id="review">Review changes</button></div>
 </section>
@@ -50,6 +65,7 @@
 <section id="reviewbox" class="card" aria-labelledby="rv" hidden>
 <h2 id="rv">Review changes</h2>
 <ul id="changelist"></ul>
+<div id="members"></div>
 <details><summary>Host-file diff</summary><pre id="diff"></pre></details>
 <div class="stick"><button type="button" class="primary" id="confirm">Confirm and apply</button><button type="button" id="backedit">Back to editing</button></div>
 </section>
