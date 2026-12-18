@@ -85,7 +85,8 @@ const customOf = () => custom.find((c) => `role:${c.id}` === selected);
 function summary(r) {
   const d = draft[r];
   const t = d.trigger === "keep" ? "custom schedule" : TRIGGERS.find((x) => x[0] === d.trigger)[1].toLowerCase();
-  return `${d.count} running · starts ${t}`;
+  const n = r === "dev" ? d.count : 1;
+  return `${n} ${n === 1 ? "member" : "members"} · grants set by host file · starts ${t}`;
 }
 
 function drawRoles() {
@@ -293,9 +294,7 @@ function drawEditor() {
   fields.push(trig);
   fields.push(...numberField("f-budget", "Budget per day (US dollars)", d.budget, 0.01, "any", (v) => (d.budget = v)));
   fields.push(...numberField("f-runs", "Runs per day", d.runs, 1, "1", (v) => (d.runs = v)));
-  const grants = el("fieldset");
-  grants.append(el("legend", "Grants"), el("p", "Grants are set by the team's host file and are not editable here yet. A role is never given more than the supervisor holds.", "hint"));
-  fields.push(grants);
+  fields.push(el("p", "Grants for this role are set by the team's host file and are not editable here. A role is never given more than the supervisor holds.", "hint"));
   $("fields").replaceChildren(...fields);
 }
 
@@ -441,6 +440,20 @@ async function load() {
   }
 }
 
+// ?view=role|rename|add|review opens that state, so a link (and a screenshot route) can show it.
+async function openView(view) {
+  if (!view) return;
+  if (view === "add") return $("addrole").click();
+  if (!custom.length) return;
+  pick(`role:${custom[0].id}`);
+  if (view === "rename") $("rename").click();
+  if (view === "review") {
+    const box = document.querySelector("#fields input[type=checkbox]:not(:checked)");
+    if (box) box.click();
+    await review();
+  }
+}
+
 async function start() {
   $("review").addEventListener("click", review);
   $("confirm").addEventListener("click", confirmApply);
@@ -458,6 +471,7 @@ async function start() {
     if (wanted && found.teams.some((t) => t.name === wanted)) $("team").value = wanted;
     $("team").addEventListener("change", load);
     await load();
+    await openView(new URLSearchParams(location.search).get("view"));
   } catch (error) {
     say(`Cannot read the dashboard: ${error.message}`, "bad", true);
   }

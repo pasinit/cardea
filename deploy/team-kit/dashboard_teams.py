@@ -666,6 +666,12 @@ class TeamsBackend:
         wanted = {"team", "settings"} | ({"confirm"} if step == "apply" else set())
         if not isinstance(body, dict) or set(body) != wanted:
             raise DashboardError("invalid_change")
+        team = body["team"]
+        if self.preview_controls and team in self.snapshots and team not in self.hosts and step == "preview":
+            # Preview fixtures have no host file: a recorded-looking reply, so the review step shows.
+            roles = body["settings"].get("roles", {}) if isinstance(body["settings"], dict) else {}
+            lines = [f"+ [team.roles.{n}] grants = {json.dumps(r.get('grants', []))}" for n, r in roles.items() if isinstance(r, dict)]
+            return {"status": "needs_confirmation", "confirm": "0" * 64, "changes": [], "problems": [], "lines": lines or ["(no host-file change)"]}
         path = self._settings_team(body["team"], write=True)
         confirm = body.get("confirm")
         if step == "apply" and not (isinstance(confirm, str) and CONFIRM.match(confirm)):
