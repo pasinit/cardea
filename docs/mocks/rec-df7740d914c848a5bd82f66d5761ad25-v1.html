@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mock v1: team detail on phones</title>
+<style>body{font:16px system-ui;margin:0;color:#1a1a1a;background:#f6f6f4}main{max-width:1100px;margin:auto;padding:16px}
+.grid{display:grid;gap:12px}@media(min-width:900px){.grid{grid-template-columns:1fr 1fr}.back{display:none}}
+.card,.detail{background:#fff;border:1px solid #ccc;border-radius:8px;padding:12px;min-height:44px}
+a,button{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;font:inherit}
+button{background:#1d4ed8;color:#fff;border:0;border-radius:6px}a:focus,button:focus{outline:3px solid #f59e0b;outline-offset:2px}
+.note{color:#444;font-size:14px}h2:focus{outline:3px solid #f59e0b}</style></head><body><main>
+<p class="note">Phone (&lt;900px): tapping a team card swaps the list for the detail view (below). Desktop: list left, detail right, unchanged. Shown here: the detail view; the list is the existing cards.</p>
+<div class="grid"><section aria-label="Teams"><div class="card">Team cards (existing list)</div></section>
+<section class="detail" aria-labelledby="h"><a class="back" href="#">← Back to teams</a><h2 id="h" tabindex="-1">Aerarium team</h2><p>Status: stalled for 2 h</p><button>Wake</button><p class="note">Alerts and members follow.</p></section></div>
+<p class="note">Back returns to the list at the same scroll position; focus returns to the card tapped. Empty/loading/error states unchanged.</p></main></body></html>
