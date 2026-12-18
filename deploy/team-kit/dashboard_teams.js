@@ -169,6 +169,7 @@ function cardFoot(team) {
 function renderTeamList() {
   const root = document.getElementById("teamlist");
   root.hidden = teams.length < 2;
+  document.getElementById("back-to-teams").hidden = teams.length < 2;
   document.getElementById("teams-label").hidden = teams.length < 2;
   if (teams.length < 2) return root.replaceChildren();
   const signature = JSON.stringify([selected, teams.map((t) => [t.name, levelOf(t), cardLine(t), cardFoot(t), t.health && t.health.was_blocked_headline])]);
@@ -186,7 +187,7 @@ function renderTeamList() {
       if (levelOf(team) === "paused" && was) card.append(span(`Was blocked: ${lowerFirst(was)}`, "foot"));
       const foot = cardFoot(team);
       if (foot) card.append(span(foot, "foot"));
-      card.addEventListener("click", () => selectTeam(team.name, false));
+      card.addEventListener("click", () => { selectTeam(team.name, false); openDetail(card); });
       return card;
     }),
   );
@@ -200,8 +201,40 @@ function selectTeam(name, scroll) {
     history.replaceState(null, "", url);
   }
   render();
-  if (scroll) document.getElementById("team").scrollIntoView({ block: "start" });
+  if (scroll) {
+    if (teams.length > 1 && window.matchMedia("(max-width: 899px)").matches) openDetail(null);
+    else document.getElementById("team").scrollIntoView({ block: "start" });
+  }
 }
+
+// ---- phone: the list and a team's detail are two views --------------------------------------
+
+let listScroll = 0;
+let lastCard = null;
+
+function openDetail(card) {
+  if (document.body.classList.contains("detail")) return;
+  listScroll = window.scrollY;
+  lastCard = card ? card.querySelector(".name").textContent : selected;
+  history.pushState({ detail: true }, "");
+  document.body.classList.add("detail");
+  window.scrollTo(0, 0);
+  const h = document.querySelector("#team h2");
+  if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+}
+
+function closeDetail(fromHistory) {
+  if (!document.body.classList.contains("detail")) return;
+  document.body.classList.remove("detail");
+  if (!fromHistory && history.state && history.state.detail) history.back();
+  window.scrollTo(0, listScroll);
+  const card = [...document.querySelectorAll(".team-card")].find((c) => c.querySelector(".name").textContent === lastCard);
+  if (card) card.focus({ preventScroll: true });
+}
+
+window.addEventListener("popstate", () => closeDetail(true));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeDetail(false); });
+document.getElementById("back-to-teams").addEventListener("click", () => closeDetail(false));
 
 // ---- the selected team --------------------------------------------------------------------
 

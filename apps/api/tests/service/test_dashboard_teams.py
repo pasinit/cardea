@@ -878,3 +878,12 @@ def test_a_failed_member_card_offers_wake_and_a_real_link() -> None:
     assert "Wake requested" in script
     css = (KIT / "dashboard.css").read_text()
     assert ".see-link" in css and "min-height: 44px" in css
+
+
+def test_back_to_teams_is_hidden_unless_a_team_is_open_on_a_phone() -> None:
+    css = CSS
+    # button.link sets display:inline, so the hiding rule must out-rank it
+    assert "button.back-link { display: none;" in css
+    assert "body.detail button.back-link:not([hidden]) { display: inline-flex; }" in css
+    phone = css.split("@media (max-width: 899px) {")[-1]
+    assert "body.detail button.back-link" in phone

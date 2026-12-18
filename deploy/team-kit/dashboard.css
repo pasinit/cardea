@@ -235,3 +235,11 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 .person .failed-row .see-link { box-sizing: border-box; width: 100%; min-height: 44px; }
 .person .failed-row .see-link:focus-visible { outline: 3px solid var(--focus, currentColor); outline-offset: 2px; }
 @media (min-width: 900px) { .person .failed-row .see-link { width: auto; padding: 0 16px; } }
+
+/* phone: the team list and one team's detail are separate views */
+button.back-link { display: none; color: var(--accent); }
+#team h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 899px) {
+  body.detail #teamlist, body.detail #teams-label, body.detail .answers { display: none; }
+  body.detail button.back-link:not([hidden]) { display: inline-flex; }
+}
