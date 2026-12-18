@@ -20,6 +20,7 @@ const GRANTS = [
   ["web.fetch", "Fetch web pages", "Read pages the host allows."],
   ["groups.manage", "Manage groups", "Add or remove members of the team."],
 ];
+const SENSITIVE = ["vcs.merge", "groups.manage"];
 const NAME_OK = /^[a-z][a-z0-9-]{0,31}$/;
 let current = null;
 let selected = "pool:dev";
@@ -139,6 +140,7 @@ function grantsFieldset(held, prefix) {
       drawRoles();
     });
     const words = el("span", label);
+    if (SENSITIVE.includes(name)) text = `${text} Sensitive grant.`;
     words.append(el("small", text));
     row.append(box, words);
     grid.append(row);
@@ -294,7 +296,7 @@ function drawEditor() {
   fields.push(trig);
   fields.push(...numberField("f-budget", "Budget per day (US dollars)", d.budget, 0.01, "any", (v) => (d.budget = v)));
   fields.push(...numberField("f-runs", "Runs per day", d.runs, 1, "1", (v) => (d.runs = v)));
-  fields.push(el("p", "Grants for this role are set by the team's host file and are not editable here. A role is never given more than the supervisor holds.", "hint"));
+  fields.push(el("p", "Grants for this role are set by the team's host file and are not editable here.", "hint"));
   $("fields").replaceChildren(...fields);
 }
 
@@ -354,9 +356,9 @@ function plain(settings) {
   Object.entries(settings.schedules || {}).forEach(([r, v]) => lines.push(`${role(r)}: starts ${v.length ? v.join(", ") : "only when work arrives"}`));
   custom.forEach((c) => {
     const was = c.orig === null ? null : current.roles[c.orig];
-    if (!was) { lines.push(`+ new role “${c.name}” (${c.grants.length} ${c.grants.length === 1 ? "grant" : "grants"})`); return; }
+    if (!was) { lines.push(`+ new role “${c.name}” (${c.grants.length} ${c.grants.length === 1 ? "grant" : "grants"})`); c.grants.filter((g) => SENSITIVE.includes(g)).forEach((g) => lines.push(`+ grant: ${c.name} gets “${grantLabel(g)}” (sensitive)`)); return; }
     if (c.name !== c.orig) lines.push(`${c.orig} renamed to “${c.name}”`);
-    c.grants.filter((g) => !was.grants.includes(g)).forEach((g) => lines.push(`+ ${c.name}: grant “${grantLabel(g)}” added`));
+    c.grants.filter((g) => !was.grants.includes(g)).forEach((g) => lines.push(`+ grant: ${c.name} gets “${grantLabel(g)}”${SENSITIVE.includes(g) ? " (sensitive)" : ""}`));
     was.grants.filter((g) => !c.grants.includes(g)).forEach((g) => lines.push(`− ${c.name}: grant “${grantLabel(g)}” removed`));
   });
   return lines;

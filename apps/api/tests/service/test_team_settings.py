@@ -289,3 +289,26 @@ def test_a_rename_that_collides_or_names_no_role_is_a_problem(
     assert any("Name already used" in p for p in clash["problems"])
     missing = settings.preview(host_file, {"roles": {"x": {"grants": [], "rename_from": "nobody"}}})
     assert any("no role 'nobody'" in p for p in missing["problems"])
+
+
+def test_an_unknown_grant_is_a_problem_but_a_held_one_stays_valid(
+    settings: ModuleType, host_file: Path
+) -> None:
+    _with_roles(host_file)
+    bad = settings.preview(host_file, {"roles": {"developer": {"grants": ["vcs.merge2"]}}})
+    assert any("roles.developer.grants[0]" in p for p in bad["problems"])
+    document = json.loads(host_file.read_text())
+    document["team"]["roles"]["reviewer"]["grants"].append("legacy.grant")
+    host_file.write_text(json.dumps(document))
+    ok = settings.preview(host_file, {"roles": {"developer": {"grants": ["legacy.grant"]}}})
+    assert ok["problems"] == []
+
+
+def test_a_rename_moves_the_pin_roles_entry(settings: ModuleType, host_file: Path) -> None:
+    _with_roles(host_file)
+    document = json.loads(host_file.read_text())
+    document["board"] = {"pin_roles": ["reviewer"]}
+    host_file.write_text(json.dumps(document))
+    wanted = {"roles": {"engineer": {"grants": ["records:work"], "rename_from": "reviewer"}}}
+    after = settings.apply_to(document, settings.validate(wanted))
+    assert after["board"]["pin_roles"] == ["engineer"]

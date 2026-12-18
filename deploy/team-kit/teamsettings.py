@@ -46,6 +46,18 @@ MAX_GRANTS = 128
 NEW_ROLE_INSTRUCTIONS = "Role added from Team setup. The team lead writes its instructions."
 _ROLE_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
 _GRANT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/*-]{0,127}")
+# Grants Team setup may give a role (the same names as the page's list). A grant already in the
+# host file stays valid, so an existing file still loads. The kernel checks authority on apply.
+ALLOWED_GRANTS = (
+    "records:work",
+    "env.try",
+    "vcs.merge",
+    "claims:read",
+    "claims:acquire",
+    "web.fetch",
+    "groups.manage",
+)
+SENSITIVE_GRANTS = ("vcs.merge", "groups.manage")
 _CRON = re.compile(r"[0-9*,/\- ]{1,64}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@-]*")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -360,8 +372,14 @@ def _apply_roles(out: dict[str, Any], roles: dict[str, Any]) -> None:
 
 
 def _role_problems(host: dict[str, Any], roles: dict[str, Any]) -> list[str]:
-    known = set(((host.get("team") or {}).get("roles")) or {})
+    host_roles = ((host.get("team") or {}).get("roles")) or {}
+    known = set(host_roles)
+    held = {g for r in host_roles.values() if isinstance(r, dict) for g in r.get("grants") or []}
     problems = []
+    for name, spec in roles.items():
+        for index, grant in enumerate(spec["grants"]):
+            if grant not in ALLOWED_GRANTS and grant not in held:
+                problems.append(f"roles.{name}.grants[{index}]: unknown grant {grant!r}")
     taken = set(known)
     for name, spec in roles.items():
         old = spec.get("rename_from")
