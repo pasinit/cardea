@@ -234,7 +234,7 @@ function closeDetail(fromHistory) {
 
 window.addEventListener("popstate", () => closeDetail(true));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeDetail(false); });
-document.getElementById("back-to-teams").addEventListener("click", (e) => { e.preventDefault(); closeDetail(false); });
+document.getElementById("back-to-teams").addEventListener("click", () => closeDetail(false));
 
 // ---- the selected team --------------------------------------------------------------------
 

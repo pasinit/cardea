@@ -237,7 +237,7 @@ pre.expand { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 @media (min-width: 900px) { .person .failed-row .see-link { width: auto; padding: 0 16px; } }
 
 /* phone: the team list and one team's detail are separate views */
-.back-link { display: none; align-items: center; min-height: 44px; font-weight: 600; }
+.back-link { display: none; color: var(--accent); }
 #team h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 899px) {
   body.detail #teamlist, body.detail #teams-label, body.detail .answers { display: none; }
